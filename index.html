@@ -717,7 +717,80 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-01-c';
+const TCE_BUILD='2026-12-01-d';
+// ── Toast ───────────────────────────────────────────────────────────────────
+// This page never had one. Every message the drag-and-drop was written to show — including
+// the reason a move was refused — was guarded with `typeof toast==='function'` and so showed
+// nothing at all. The guards were right; the function was simply missing.
+function toast(msg,err){
+  let t=document.getElementById('tceToast');
+  if(!t){
+    t=document.createElement('div'); t.id='tceToast';
+    t.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(14px);'
+      +'z-index:2147483600;max-width:min(560px,92vw);padding:11px 18px;border-radius:9px;'
+      +'font:600 14px/1.45 system-ui,sans-serif;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.45);'
+      +'opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;text-align:center';
+    document.body.appendChild(t);
+  }
+  t.textContent=msg;
+  t.style.background=err?'#8a2b2b':'#1f7a4d';
+  requestAnimationFrame(()=>{ t.style.opacity='1'; t.style.transform='translateX(-50%) translateY(0)'; });
+  clearTimeout(t._h);
+  t._h=setTimeout(()=>{ t.style.opacity='0'; t.style.transform='translateX(-50%) translateY(14px)'; }, err?4200:2400);
+}
+
+// ── Scanning offcuts off the rack ───────────────────────────────────────────
+// The job lists the offcuts to collect and you tick them as you find them. With a handheld
+// scanner you tick them by scanning instead, which also proves you picked the RIGHT board —
+// a tick is a claim, a scan is evidence. Scanning something that is not on this job's list
+// says so, which is the case worth catching: the wrong board cut up is two boards wasted.
+function _ocFromScan(text){
+  const t=String(text||'').trim();
+  const m=t.match(/[?&]oc=([^&\s]+)/i);
+  if(m) return decodeURIComponent(m[1]).toUpperCase();
+  if(/^OC-[A-Z0-9]{3,}$/i.test(t)) return t.toUpperCase();
+  return null;
+}
+function _tickScannedOffcut(code){
+  const list=window._lastUsedOffcuts||[];
+  const hit=list.find(x=>String(x.code||'').toUpperCase()===code);
+  if(!hit){ toast(code+' is not on this job’s list — check you have the right board',true); return; }
+  const cb=document.querySelector('.oc-use[data-id="'+hit.id+'"]');
+  if(!cb){ toast(code+' is on the list but its row is not on screen',true); return; }
+  if(cb.disabled){ toast(code+' is already marked used'); return; }
+  if(cb.checked){ toast(code+' already ticked'); return; }
+  cb.checked=true;
+  const row=cb.closest('.oc-row');
+  if(row){
+    row.scrollIntoView({block:'center',behavior:'smooth'});
+    const was=row.style.background;
+    row.style.background='rgba(40,170,90,.35)';
+    setTimeout(()=>{ row.style.background=was; },900);
+  }
+  const all=[...document.querySelectorAll('.oc-use')].filter(c=>!c.disabled);
+  const done=all.filter(c=>c.checked).length;
+  toast('✓ '+code+' — '+done+' of '+all.length+' collected');
+  if(done===all.length && all.length) setTimeout(()=>toast('All offcuts collected — ready to cut'),1000);
+}
+// A handheld scanner is a keyboard: a burst of characters, far faster than typing, ending in
+// Enter. Typing in a real field is never touched, so the cutlist and every other input still
+// behave normally.
+let _scanBuf='', _scanAt=0;
+document.addEventListener('keydown',ev=>{
+  const el=ev.target, tag=el&&el.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(el&&el.isContentEditable)) return;
+  const now=Date.now();
+  if(now-_scanAt>120) _scanBuf='';
+  _scanAt=now;
+  if(ev.key==='Enter'){
+    const code=_ocFromScan(_scanBuf); _scanBuf='';
+    if(code){ ev.preventDefault(); _tickScannedOffcut(code); }
+    return;
+  }
+  if(ev.key&&ev.key.length===1) _scanBuf+=ev.key;
+  if(_scanBuf.length>200) _scanBuf='';
+});
+
 function _tceShowUpdateBar(serverBuild){
   if(document.getElementById('tceUpdateBar')) return;
   const b=document.createElement('div');
