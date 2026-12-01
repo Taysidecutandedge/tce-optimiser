@@ -158,7 +158,7 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
           <div class="field"><label>Width (mm)</label><input id="f-w" type="number" inputmode="numeric" placeholder="480"></div>
           <div class="field"><label>Thickness (mm)</label><input id="f-thick" type="number" inputmode="decimal" step="0.1" placeholder="18"></div>
           <div class="field"><label>Quantity</label><input id="f-qty" type="number" inputmode="numeric" value="1" min="1"></div>
-          <div class="field"><label>Bay / location</label><input id="f-loc" placeholder="e.g. Rack B3"></div>
+          <div class="field"><label>Bay / location</label><select id="f-loc"></select></div>
           <div class="field"><label>Colour swatch</label><input id="f-color" type="color" value="#4e9af1" style="height:46px;padding:4px"></div>
           <div class="field full">
             <div class="chk"><input id="f-grain" type="checkbox" checked><label for="f-grain" style="font-size:14px">Grain runs along the length</label></div>
@@ -205,7 +205,52 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
 // material snap all looked broken when they had shipped fine. Bump this whenever the file
 // changes. Phones hold a cached page far longer than a desktop does, which is exactly why
 // the page that lives on a phone needed this most.
-const TCE_BUILD='2026-11-22-b';
+const TCE_BUILD='2026-12-01-a';
+// ── Where offcuts live ──────────────────────────────────────────────────────
+// A fixed list, chosen on purpose. Free typing had produced four spellings of "top rack",
+// two of "standing up" and one "comtainer", which makes searching by bay useless and means
+// a board can be in the rack but effectively lost.
+// The VALUE stored is just the bay number — "Bay 5". What that bay holds is written beside
+// it in the list but not saved, so changing what lives in a bay never means rewriting
+// hundreds of rows.
+const TCE_BAYS=[
+  {v:'Bay 1', t:'Bay 1 — Birch plywood'},
+  {v:'Bay 2', t:'Bay 2 — MDF 25 / 9 / 12mm'},
+  {v:'Bay 3', t:'Bay 3 — MDF 22mm'},
+  {v:'Bay 4', t:'Bay 4 — MDF 18mm'},
+  {v:'Bay 5', t:'Bay 5 — MFC woodgrains'},
+  {v:'Bay 6', t:'Bay 6 — MFC colours + PM'},
+  {v:'Bay 7', t:'Bay 7 — MDF veneer'},
+  {v:'Top rack',    t:'Top rack'},
+  {v:'Standing up', t:'Standing up'},
+  {v:'Container',   t:'Container'}
+];
+// Map anything already stored, or set by code, onto the list. Used by the tidy-up and by
+// older saved values — the picker itself can no longer produce a typo.
+function _canonBay(v){
+  const s=String(v==null?'':v).trim(); if(!s) return null;
+  const t=s.toLowerCase().replace(/[._-]+/g,' ').replace(/\s+/g,' ').trim();
+  const m=t.match(/^(?:press\s*)?(?:bay|b|pb)\s*0*(\d+)$/);
+  if(m && +m[1]>=1 && +m[1]<=7) return 'Bay '+(+m[1]);
+  if(/rack/.test(t))                  return 'Top rack';
+  if(/stand|stood/.test(t))           return 'Standing up';
+  if(/cont?ai?ner|comtainer/.test(t)) return 'Container';
+  return s;
+}
+// Fill a <select>. Anything already on the record that is not one of ours is added at the
+// bottom and marked, so an old value is visible and editable rather than silently wiped.
+function _fillBaySelect(el, current){
+  if(!el) return;
+  const cur=String(current==null?'':current).trim();
+  const known=TCE_BAYS.some(b=>b.v===cur);
+  el.innerHTML='<option value="">— not set —</option>'
+    +TCE_BAYS.map(b=>'<option value="'+b.v+'">'+b.t+'</option>').join('')
+    +((cur&&!known)?'<option value="'+cur.replace(/"/g,'&quot;')+'">'+cur+' (old entry)</option>':'');
+  el.value=cur;
+}
+// Populate on load as well, so the picker is never an empty box on a fresh page.
+try{ document.addEventListener('DOMContentLoaded',()=>{ try{ _fillBaySelect(document.getElementById('f-loc'),''); }catch(e){} }); }catch(e){}
+
 async function _tceCheckBuild(){
   try{
     const r=await fetch(location.pathname+'?buildcheck='+Date.now(),{cache:'reload'});
@@ -534,7 +579,7 @@ async function addOffcut(){
   const base={
     name,l,w,thick:thick||0,cost:0,notes:$('f-cust').value.trim(),descr:$('f-descr').value.trim()||null,
     grain_len:$('f-grain').checked,color:$('f-color').value,
-    is_offcut:true,location:$('f-loc').value.trim()||null
+    is_offcut:true,location:_canonBay($('f-loc').value)
   };
   const sep=$('f-sep')&&$('f-sep').checked;
   try{
@@ -565,7 +610,8 @@ function exitEditMode(){
   _editingId=null;
   const b=$('addBtn'); if(b)b.textContent='+ Add to stock';
   const c=$('cancelEditBtn'); if(c)c.style.display='none';
-  ['f-name','f-thick','f-l','f-w','f-loc','f-cust','f-descr'].forEach(id=>$(id).value='');
+  ['f-name','f-thick','f-l','f-w','f-cust','f-descr'].forEach(id=>$(id).value='');
+  _fillBaySelect($('f-loc'),'');
   const sp=$('f-sep'); if(sp)sp.checked=false;
   $('f-qty').value='1';$('f-grain').checked=true;$('f-color').value='#4e9af1';
 }
@@ -574,7 +620,7 @@ function editOffcut(id){
   _editingId=id;
   $('f-name').value=o.name||'';
   $('f-l').value=o.l||'';$('f-w').value=o.w||'';$('f-thick').value=o.thick||'';
-  $('f-qty').value=o.qty||1;$('f-loc').value=o.location||'';$('f-cust').value=o.notes||'';$('f-descr').value=o.descr||'';
+  $('f-qty').value=o.qty||1;_fillBaySelect($('f-loc'),o.location||'');$('f-cust').value=o.notes||'';$('f-descr').value=o.descr||'';
   $('f-color').value=o.color||'#4e9af1';$('f-grain').checked=!!o.grain_len;
   $('addBtn').textContent='Save changes';
   $('cancelEditBtn').style.display='block';

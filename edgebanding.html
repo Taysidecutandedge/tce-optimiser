@@ -73,7 +73,7 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
   <div class="card">
     <h1>Edgebanding Stock</h1>
     <p>Sign in with your TCE optimiser account.</p>
-    <div class="field" style="margin-bottom:10px"><label>Email</label><input id="li-email" type="email" autocomplete="username"></div>
+    <div class="field" style="margin-bottom:10px"><label>Email</label><input id="li-email" type="email" autocomplete="username" value="cutlist@taysidecutandedge.co.uk"></div>
     <div class="field" style="margin-bottom:16px"><label>Password</label><input id="li-pass" type="password" autocomplete="current-password"></div>
     <button class="btn btn-acc" style="width:100%" onclick="doLogin()">Sign in</button>
     <div id="li-err" style="color:#ff8a80;font-size:13px;margin-top:10px"></div>
@@ -195,7 +195,7 @@ async function loadRolls(){
   try{
     const r=await fetch(SB_URL+'/rest/v1/tce_eb_rolls?select=*&status=eq.in_stock&order=decor',{headers:H()});
     if(!r.ok){toast('Could not load stock',true);return;}
-    _rolls=await r.json(); renderList();
+    _rolls=await r.json(); renderList(); _openScanned();
   }catch(e){toast('Network error',true);}
 }
 function genCode(){const a='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';return 'EB-'+Array.from({length:4},()=>a[Math.floor(Math.random()*a.length)]).join('');}
@@ -236,6 +236,20 @@ async function addRoll(){
 function exitEditMode(){
   _editingId=null; $('addBtn').textContent='+ Add roll'; $('cancelEditBtn').style.display='none';
   ['f-decor','f-width','f-thick','f-total','f-rem','f-supp','f-loc','f-od','f-cd','f-order'].forEach(id=>$(id).value=''); $('f-low').value='5';
+}
+// ── Opened by scanning a roll's QR code ─────────────────────────────────────
+// The label carries a link to this page with ?eb=CODE. Scanning it pulls that roll straight
+// up for editing, so the metres can be corrected standing at the rack rather than hunting
+// for it in the list. Done once, then the code is dropped from the address bar so a refresh
+// does not keep re-opening it.
+let _scanEb=(new URLSearchParams(location.search).get('eb')||'').trim().toUpperCase();
+function _openScanned(){
+  if(!_scanEb) return;
+  const o=_rolls.find(x=>String(x.code||'').toUpperCase()===_scanEb);
+  const code=_scanEb; _scanEb='';
+  try{ history.replaceState(null,'',location.pathname); }catch(e){}
+  if(o){ editRoll(o.id); }
+  else { toast('No roll found for '+code,true); }
 }
 function editRoll(id){
   const o=_rolls.find(x=>x.id===id);if(!o)return; _editingId=id;

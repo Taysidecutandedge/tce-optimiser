@@ -108,7 +108,7 @@
       <div style="flex:1"><label style="font-size:12px;color:#a8b0bd">Qty</label><input id="of-qty" type="number" value="1" min="1" style="width:100%;background:#1e2128;border:1px solid #2a2e38;color:#f0eeea;border-radius:8px;padding:10px;font-size:16px"></div>
     </div>
     <div style="display:flex;gap:10px;margin-top:8px">
-      <div style="flex:1"><label style="font-size:12px;color:#a8b0bd">Bay / location</label><input id="of-bay" placeholder="e.g. Rack B3" style="width:100%;background:#1e2128;border:1px solid #2a2e38;color:#f0eeea;border-radius:8px;padding:10px;font-size:15px"></div>
+      <div style="flex:1"><label style="font-size:12px;color:#a8b0bd">Bay / location</label><select id="of-bay" style="width:100%;background:#1e2128;border:1px solid #2a2e38;color:#f0eeea;border-radius:8px;padding:10px;font-size:15px"></select></div>
       <div style="flex:1"><label style="font-size:12px;color:#a8b0bd">Customer / job</label><input id="of-cust" style="width:100%;background:#1e2128;border:1px solid #2a2e38;color:#f0eeea;border-radius:8px;padding:10px;font-size:15px"></div>
     </div>
     <div style="margin-top:8px"><label style="font-size:12px;color:#a8b0bd">Description / notes <span style="color:#6b7280">(stored, not on label)</span></label><input id="of-descr" placeholder="e.g. chip on one corner" style="width:100%;background:#1e2128;border:1px solid #2a2e38;color:#f0eeea;border-radius:8px;padding:10px;font-size:15px"></div>
@@ -156,7 +156,52 @@
 // says so. A device can run week-old code while you are told a fix is live. So the app asks
 // the server what the current build is and says plainly when it is behind. It never reloads
 // by itself — that is your call, not the app's.
-const TCE_BUILD='2026-11-22-a';
+const TCE_BUILD='2026-12-01-a';
+// ── Where offcuts live ──────────────────────────────────────────────────────
+// A fixed list, chosen on purpose. Free typing had produced four spellings of "top rack",
+// two of "standing up" and one "comtainer", which makes searching by bay useless and means
+// a board can be in the rack but effectively lost.
+// The VALUE stored is just the bay number — "Bay 5". What that bay holds is written beside
+// it in the list but not saved, so changing what lives in a bay never means rewriting
+// hundreds of rows.
+const TCE_BAYS=[
+  {v:'Bay 1', t:'Bay 1 — Birch plywood'},
+  {v:'Bay 2', t:'Bay 2 — MDF 25 / 9 / 12mm'},
+  {v:'Bay 3', t:'Bay 3 — MDF 22mm'},
+  {v:'Bay 4', t:'Bay 4 — MDF 18mm'},
+  {v:'Bay 5', t:'Bay 5 — MFC woodgrains'},
+  {v:'Bay 6', t:'Bay 6 — MFC colours + PM'},
+  {v:'Bay 7', t:'Bay 7 — MDF veneer'},
+  {v:'Top rack',    t:'Top rack'},
+  {v:'Standing up', t:'Standing up'},
+  {v:'Container',   t:'Container'}
+];
+// Map anything already stored, or set by code, onto the list. Used by the tidy-up and by
+// older saved values — the picker itself can no longer produce a typo.
+function _canonBay(v){
+  const s=String(v==null?'':v).trim(); if(!s) return null;
+  const t=s.toLowerCase().replace(/[._-]+/g,' ').replace(/\s+/g,' ').trim();
+  const m=t.match(/^(?:press\s*)?(?:bay|b|pb)\s*0*(\d+)$/);
+  if(m && +m[1]>=1 && +m[1]<=7) return 'Bay '+(+m[1]);
+  if(/rack/.test(t))                  return 'Top rack';
+  if(/stand|stood/.test(t))           return 'Standing up';
+  if(/cont?ai?ner|comtainer/.test(t)) return 'Container';
+  return s;
+}
+// Fill a <select>. Anything already on the record that is not one of ours is added at the
+// bottom and marked, so an old value is visible and editable rather than silently wiped.
+function _fillBaySelect(el, current){
+  if(!el) return;
+  const cur=String(current==null?'':current).trim();
+  const known=TCE_BAYS.some(b=>b.v===cur);
+  el.innerHTML='<option value="">— not set —</option>'
+    +TCE_BAYS.map(b=>'<option value="'+b.v+'">'+b.t+'</option>').join('')
+    +((cur&&!known)?'<option value="'+cur.replace(/"/g,'&quot;')+'">'+cur+' (old entry)</option>':'');
+  el.value=cur;
+}
+// Populate on load as well, so the picker is never an empty box on a fresh page.
+try{ document.addEventListener('DOMContentLoaded',()=>{ try{ _fillBaySelect(document.getElementById('of-bay'),''); }catch(e){} }); }catch(e){}
+
 function _tceShowUpdateBar(serverBuild){
   if(document.getElementById('tceUpdateBar')) return;
   const b=document.createElement('div');
@@ -894,14 +939,26 @@ async function pollPendingOffcuts(){
   _printingPending=false;
 }
 // ── Edgebanding roll labels (queued from the phone, printed here with current metres) ──
+// ── Edgebanding roll label ─────────────────────────────────────────────────
+// Only 18mm of this label is visible once it is in the holder, so everything that matters
+// lives in the top 18mm (0.709") and the rest of the stock is left blank.
+// What is on it, and what is deliberately NOT:
+//   • QR  — scanning opens this roll on the edgebanding page, ready to correct the metres
+//           at the rack. 16mm square, which scans comfortably.
+//   • Decor, big — you are usually hunting for one decor among a row of rolls, and that has
+//           to read at arm's length without scanning anything.
+//   • Metres left are GONE. A printed "23m left" is wrong the moment anyone uses a metre,
+//           and a confidently wrong number is worse than none. The QR always has the truth.
+const EB_PAGE_URL='https://taysidecutandedge.github.io/tce-optimiser/edgebanding.html';
+function ebScanUrl(code){ return EB_PAGE_URL+'?eb='+encodeURIComponent(code||''); }
+function _qrObj(name,b64,x,y,w,h){ return _ocQrObj(b64,x,y,w,h).replace('<Name>OcQR</Name>','<Name>'+name+'</Name>'); }
 function ebRollLabelXml(o){
-  const rem=(o.remaining_m!=null?o.remaining_m+'m left':'');
   const spec=[(o.tape_width?o.tape_width+'mm':'')+(o.tape_thick?(' x '+o.tape_thick+'mm'):''), o.supplier||''].filter(Boolean).join('  ·  ');
+  // 18mm visible band = 0.709in. Everything sits between y 0.06 and y 0.77.
   const body=
-    _to('EbCode',o.code||'',16,'Center',0.06,0.05,2.05,0.26)+
-    _to('EbDecor',o.decor||'',11,'Center',0.06,0.33,2.05,0.20)+
-    _to('EbRem',rem,17,'Center',0.06,0.55,2.05,0.28)+
-    _to('EbSpec',spec,8,'Center',0.06,0.86,2.05,0.20);
+    _qrObj('EbQR',qrPngB64(ebScanUrl(o.code)),0.08,0.09,0.62,0.62)+
+    _to('EbDecor',o.decor||'',22,'Left',0.78,0.08,1.36,0.40)+
+    _to('EbSpec',[o.code||'',spec].filter(Boolean).join('   ·   '),9,'Left',0.78,0.50,1.36,0.21);
   return `<?xml version="1.0" encoding="utf-8"?><DesktopLabel Version="1"><DYMOLabel Version="4"><Description>DYMO Label</Description><Orientation>Portrait</Orientation><LabelName>S0722540 multipurpose</LabelName><InitialLength>0</InitialLength><BorderStyle>SolidLine</BorderStyle><DYMORect><DYMOPoint><X>0.04</X><Y>0.06</Y></DYMOPoint><Size><Width>2.17</Width><Height>1.13</Height></Size></DYMORect><BorderColor><SolidColorBrush><Color A="1" R="0" G="0" B="0"></Color></SolidColorBrush></BorderColor><BorderThickness>1</BorderThickness><Show_Border>False</Show_Border><HasFixedLength>False</HasFixedLength><FixedLengthValue>0</FixedLengthValue><DynamicLayoutManager><RotationBehavior>ClearObjects</RotationBehavior><LabelObjects>${body}</LabelObjects></DynamicLayoutManager></DYMOLabel></DesktopLabel>`;
 }
 async function printEbLabel(o){
@@ -944,7 +1001,7 @@ function showRemainderPrompt(info){
   if(g('of-l'))     g('of-l').value='';
   if(g('of-w'))     g('of-w').value='';
   if(g('of-qty'))   g('of-qty').value='1';
-  if(g('of-bay'))   g('of-bay').value=info.location||'';
+  if(g('of-bay'))   _fillBaySelect(g('of-bay'), info.location||'');
   if(g('of-thick')) g('of-thick').value=(info.thick!=null?info.thick:'');
   if(g('of-err'))   g('of-err').textContent='';
   // Where it came from, in words, so the rack list reads sensibly a month later. A fresh
@@ -973,7 +1030,7 @@ async function openOffcutForm(){
   document.getElementById('of-decor').value=p.sheetName||'';
   document.getElementById('of-cust').value=(p.company||'').replace(/\s*[-—]\s*Rev\s*\d+\s*$/i,'');
   document.getElementById('of-l').value=''; document.getElementById('of-w').value='';
-  document.getElementById('of-qty').value='1'; document.getElementById('of-bay').value='';
+  document.getElementById('of-qty').value='1'; _fillBaySelect(document.getElementById('of-bay'),'');
   document.getElementById('of-thick').value=''; document.getElementById('of-err').textContent='';
   document.getElementById('of-descr').value=''; document.getElementById('of-sep').checked=false;
   document.getElementById('offcutModal').style.display='flex';
@@ -992,7 +1049,7 @@ async function saveOffcut(){
   const l=parseInt(document.getElementById('of-l').value), w=parseInt(document.getElementById('of-w').value);
   const thick=parseFloat(document.getElementById('of-thick').value);
   const qty=Math.max(1,parseInt(document.getElementById('of-qty').value)||1);
-  const bay=document.getElementById('of-bay').value.trim();
+  const bay=document.getElementById('of-bay').value;
   const cust=document.getElementById('of-cust').value.trim();
   const err=document.getElementById('of-err');
   if(!decor){err.textContent='Enter a decor.';return;}
@@ -1003,7 +1060,7 @@ async function saveOffcut(){
     const uid=u&&u.user?u.user.id:null;
     const descr=document.getElementById('of-descr').value.trim()||null;
     const sep=document.getElementById('of-sep').checked;
-    const baseRow={name:decor,l,w,thick:thick||0,cost:0,notes:cust,descr,grain_len:_ofBoard.grain_len,color:_ofBoard.color,is_offcut:true,location:bay||null,status:'in_stock',user_id:uid,label_printed:true};
+    const baseRow={name:decor,l,w,thick:thick||0,cost:0,notes:cust,descr,grain_len:_ofBoard.grain_len,color:_ofBoard.color,is_offcut:true,location:_canonBay(bay),status:'in_stock',user_id:uid,label_printed:true};
     const rows = (sep && qty>1)
       ? Array.from({length:qty},()=>({...baseRow,qty:1,code:genOffcutCode()}))
       : [{...baseRow,qty,code:genOffcutCode()}];
