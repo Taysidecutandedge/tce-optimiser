@@ -717,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-01-a';
+const TCE_BUILD='2026-12-01-b';
 function _tceShowUpdateBar(serverBuild){
   if(document.getElementById('tceUpdateBar')) return;
   const b=document.createElement('div');
@@ -7066,45 +7066,65 @@ function buildPalletPlan(){
     return out; };
   const smallBundles=bundle(smalls).map(b=>({kind:'bundle',...b}));
   const stripBundles=bundle(strips);
-  // 4) Every item goes on the SMALLEST band it fits. Pack each band separately, so a job
-  //    with four small doors and one long worktop books as one 1.2×1.2 and one 2.4×1.2
-  //    rather than everything sharing one invented footprint.
+  // 4) Which pallets to send.
+  //    Packing each band separately looks tidy and is wrong: on Sarah's job it sent a
+  //    1.2×1.2 of small parts alongside a 2.4×1.2 that was carrying 133mm of stack on a
+  //    1000mm allowance. Anything that fits a small pallet also fits a big one, so if a big
+  //    one is going anyway, the small parts should ride on it.
+  //    But the opposite is just as wrong: putting fifty small parts on 2.4×1.2 pallets to
+  //    avoid one extra small pallet costs more, not less.
+  //    So build one option per band — "everything that fits THIS band goes on it, anything
+  //    bigger gets its own" — and keep the cheapest.
   const panelItems=larges.map(pc=>({kind:'panel', l:pc.l, w:pc.w, h:pc.thick, wt:pc.wt, count:1, label:pc.label, contents:[pc.label]}));
   const bundleItems=smallBundles.slice();
-  // Long narrow parts used to be thrown on the truck floor as "loose strips", which is the
-  // bit that is a nuisance to load and the bit most likely to arrive bent or missing. They
-  // are bundled and banded like anything else now; only something too long for the biggest
-  // band stays loose.
+  // Long narrow parts used to be thrown on the truck floor as "loose strips" — the bit that
+  // is a nuisance to load and most likely to arrive bent. They are bundled and banded like
+  // anything else now; only something too long for the biggest band travels separately.
   const stripItems=stripBundles.map(b=>({kind:'strip', ...b}));
   const oversize=[];
-  const byBand=new Map();
-  const assign=(it)=>{
-    const band=_bandFor(it.l,it.w);
-    if(!band){ oversize.push({l:it.l,w:it.w,thick:it.h,wt:it.wt,label:it.label,count:it.count}); return; }
-    if(!byBand.has(band.id)) byBand.set(band.id,{band,panels:[],bundles:[],strips:[]});
-    const g=byBand.get(band.id);
-    (it.kind==='panel'?g.panels:it.kind==='bundle'?g.bundles:g.strips).push(it);
-  };
-  panelItems.forEach(assign); bundleItems.forEach(assign); stripItems.forEach(assign);
-  // Anything too long even for the biggest band falls through to the bearer stacks above,
-  // so nothing travels loose any more. Kept as an empty list so the old print section and
-  // any saved plan that still refers to it stay valid.
-  const looseStrips=[];
-  // Pack the base PANELS first, then wrapped BUNDLES, then banded STRIPS on top — so panels
-  // form the lower levels and nothing heavy ends up on something flimsy.
-  const pallets=[];
-  [..._palletBands].sort((x,y)=>(x.L*x.W)-(y.L*y.W)).forEach(band=>{
-    const g=byBand.get(band.id); if(!g) return;
-    const bySize=(a,b)=>(b.l*b.w)-(a.l*a.w)||b.wt-a.wt;
-    const layers=[
-      ...(g.panels.length ?_packLayers(g.panels.sort(bySize),  band.W, band.L):[]),
-      ...(g.bundles.length?_packLayers(g.bundles.sort(bySize), band.W, band.L):[]),
-      ...(g.strips.length ?_packLayers(g.strips.sort(bySize),  band.W, band.L):[])
-    ];
-    _sliceToPallets(layers, band.maxH||cfg.maxHeight, band.maxWt||cfg.maxWeight)
-      .forEach(pl=>{ pl.band=band; pallets.push(pl); });
+  const placeable=[];
+  [...panelItems,...bundleItems,...stripItems].forEach(it=>{
+    if(_bandFor(it.l,it.w)) placeable.push(it);
+    else oversize.push({l:it.l,w:it.w,thick:it.h,wt:it.wt,label:it.label,count:it.count});
   });
-  const stripsWeight=looseStrips.reduce((a,b)=>a+b.wt,0);
+  const bySize=(x,y)=>(y.l*y.w)-(x.l*x.w)||y.wt-x.wt;
+  const area=b=>b.L*b.W;
+  const buildOption=(floor)=>{
+    const groups=new Map();
+    placeable.forEach(it=>{
+      const need=_bandFor(it.l,it.w);
+      const band=area(need)<=area(floor)?floor:need;      // ride on the bigger pallet if it fits
+      if(!groups.has(band.id)) groups.set(band.id,{band,panels:[],bundles:[],strips:[]});
+      const g=groups.get(band.id);
+      (it.kind==='panel'?g.panels:it.kind==='bundle'?g.bundles:g.strips).push(it);
+    });
+    const out=[];
+    [...groups.values()].sort((x,y)=>area(x.band)-area(y.band)).forEach(g=>{
+      // panels low, wrapped bundles above them, banded strips on top
+      const layers=[
+        ...(g.panels.length ?_packLayers(g.panels.slice().sort(bySize),  g.band.W, g.band.L):[]),
+        ...(g.bundles.length?_packLayers(g.bundles.slice().sort(bySize), g.band.W, g.band.L):[]),
+        ...(g.strips.length ?_packLayers(g.strips.slice().sort(bySize),  g.band.W, g.band.L):[])
+      ];
+      _sliceToPallets(layers, g.band.maxH||cfg.maxHeight, g.band.maxWt||cfg.maxWeight)
+        .forEach(pl=>{ pl.band=g.band; out.push(pl); });
+    });
+    return out;
+  };
+  // Cost proxy: total pallet footprint sent. No carriage rates in the system yet, and this
+  // picks the sensible answer either way round — one 2.4×1.2 beats a 2.4×1.2 plus a 1.2×1.2,
+  // and one 2.4×1.2 plus three 1.2×1.2 beats three 2.4×1.2.
+  const cost=pls=>pls.reduce((a,pl)=>a+area(pl.band),0);
+  let pallets=[];
+  if(placeable.length){
+    const options=[..._palletBands].sort((x,y)=>area(x)-area(y)).map(buildOption);
+    pallets=options.reduce((best,o)=>{
+      const c=cost(o), cb=cost(best);
+      return (c<cb-1 || (Math.abs(c-cb)<=1 && o.length<best.length)) ? o : best;
+    });
+  }
+  const looseStrips=[];        // nothing travels loose now — over-length goes on its own bearers
+  const stripsWeight=0;
   const bearerStacks=_bearerStacks(oversize, cfg);
   const bearerWeight=bearerStacks.reduce((a,b)=>a+b.weight,0);
   const big=_biggestBand();
