@@ -86,11 +86,28 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
     <div class="right">
       <a class="btn btn-sm btn-ghost" href="./hub.html" title="Workshop hub">🏠 Hub</a>
       <a class="btn btn-sm btn-ghost" href="./index.html">◀ Optimiser</a>
+      <button class="btn btn-sm btn-acc" onclick="openScanner()" title="Scan a roll label">📷 Scan</button>
       <a class="btn btn-sm btn-ghost" href="./offcuts.html" title="Offcut stock">🧩 Offcuts</a>
       <button class="btn btn-sm btn-ghost" onclick="signOut()">Sign out</button>
     </div>
   </header>
   <div class="wrap">
+    <!-- SCANNED ROLL (from the QR on a label) -->
+    <section id="scanSec" class="hidden" style="padding-bottom:0"><div id="scanCard"></div></section>
+
+    <!-- CAMERA SCANNER -->
+    <div id="scanOverlay" class="hidden" style="position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column">
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:#111;color:#fff;font-size:15px">
+        <span style="font-weight:700">Scan a roll label</span>
+        <span id="scanState" style="margin-left:auto;font-size:13px;opacity:.8">starting camera…</span>
+        <button class="btn btn-sm" onclick="closeScanner()" style="background:#333;color:#fff;border-color:#555">Close</button>
+      </div>
+      <div style="flex:1;position:relative;overflow:hidden;background:#000">
+        <video id="scanVideo" playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:62vw;max-width:300px;aspect-ratio:1;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)"></div>
+      </div>
+      <div id="scanHint" style="padding:10px 12px;background:#111;color:#bbb;font-size:13px;text-align:center">Hold the QR square inside the box</div>
+    </div>
     <section>
       <div class="card">
         <h2>Add roll</h2>
@@ -237,6 +254,131 @@ function exitEditMode(){
   _editingId=null; $('addBtn').textContent='+ Add roll'; $('cancelEditBtn').style.display='none';
   ['f-decor','f-width','f-thick','f-total','f-rem','f-supp','f-loc','f-od','f-cd','f-order'].forEach(id=>$(id).value=''); $('f-low').value='5';
 }
+// ── Camera scanner ──────────────────────────────────────────────────────────
+// Same scanner as the offcut page. Standing at the rack with a roll in one hand, opening a
+// camera app and coming back to the browser is enough friction that the metres never get
+// updated — which is the whole point of the label.
+let _scanStream=null, _scanRAF=null, _jsqrLoading=null, _scanRoll=null;
+function _loadJsQR(){
+  if(typeof jsQR==='function') return Promise.resolve(true);
+  if(_jsqrLoading) return _jsqrLoading;
+  _jsqrLoading=new Promise(res=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+    sc.onload=()=>res(typeof jsQR==='function');
+    sc.onerror=()=>res(false);
+    document.head.appendChild(sc);
+  });
+  return _jsqrLoading;
+}
+// A label gives a full URL; a bare code is accepted too, in case a different scanner or a
+// typed value gets here. Anything that is not ours is reported, not silently ignored.
+function _codeFromScan(text){
+  const t=String(text||'').trim();
+  const m=t.match(/[?&]eb=([^&\s]+)/i);
+  if(m) return decodeURIComponent(m[1]).toUpperCase();
+  if(/^EB-[A-Z0-9]{3,}$/i.test(t)) return t.toUpperCase();
+  return null;
+}
+function _setScanState(msg){ const el=$('scanState'); if(el) el.textContent=msg; }
+async function openScanner(){
+  const ov=$('scanOverlay'); if(!ov) return;
+  ov.classList.remove('hidden');
+  _setScanState('starting camera…');
+  const ok=await _loadJsQR();
+  if(!ok){ _setScanState('scanner unavailable'); $('scanHint').textContent='Could not load the scanner. Use your phone camera, or type the code into the search box.'; return; }
+  try{
+    _scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  }catch(e){
+    _setScanState('no camera');
+    $('scanHint').textContent='Camera not allowed. Allow it in your browser settings, or type the code into the search box.';
+    return;
+  }
+  const v=$('scanVideo');
+  v.srcObject=_scanStream;
+  try{ await v.play(); }catch(e){}
+  _setScanState('looking…');
+  const c=document.createElement('canvas'), g=c.getContext('2d',{willReadFrequently:true});
+  let frame=0;
+  const tick=()=>{
+    if(!_scanStream) return;
+    _scanRAF=requestAnimationFrame(tick);
+    if(v.readyState!==4) return;
+    if((frame++ % 2)) return;                      // every other frame is plenty, and halves the battery cost
+    const w=Math.min(v.videoWidth,640); const h=Math.round(v.videoHeight*(w/v.videoWidth));
+    if(!w||!h) return;
+    c.width=w; c.height=h;
+    g.drawImage(v,0,0,w,h);
+    let res=null;
+    try{ res=jsQR(g.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'}); }catch(e){}
+    if(!res) return;
+    const code=_codeFromScan(res.data);
+    if(!code){ _setScanState('not a TCE roll label'); return; }
+    if(navigator.vibrate) try{ navigator.vibrate(60); }catch(e){}
+    closeScanner();
+    showScannedRoll(code);
+  };
+  tick();
+}
+function closeScanner(){
+  if(_scanRAF){ cancelAnimationFrame(_scanRAF); _scanRAF=null; }
+  // Release the camera properly — a stream left running keeps the lens busy and the light on.
+  if(_scanStream){ try{ _scanStream.getTracks().forEach(t=>t.stop()); }catch(e){} _scanStream=null; }
+  const v=$('scanVideo'); if(v){ try{ v.pause(); }catch(e){} v.srcObject=null; }
+  const ov=$('scanOverlay'); if(ov) ov.classList.add('hidden');
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden && _scanStream) closeScanner(); });
+
+// ── The card you get after a scan ───────────────────────────────────────────
+// One job, done in one tap: say how many metres are left. Everything else is read-only
+// context so you know you are looking at the right roll.
+function showScannedRoll(code){
+  const o=_rolls.find(x=>String(x.code||'').toUpperCase()===String(code).toUpperCase());
+  _scanRoll=o||null;
+  const sec=$('scanSec'), card=$('scanCard');
+  if(!sec||!card) return;
+  sec.classList.remove('hidden');
+  if(!o){
+    card.innerHTML='<div class="card" style="border:2px solid #5a2a2a">'
+      +'<div style="font-family:var(--mono);font-size:20px;font-weight:800;color:#ff8a80">'+esc(code)+'</div>'
+      +'<div style="margin-top:6px;color:var(--txt2)">No roll with that code is in stock. It may have been used up and removed.</div>'
+      +'<div style="margin-top:12px"><button class="btn btn-sm" onclick="closeScan()">Close</button></div></div>';
+    window.scrollTo({top:0,behavior:'smooth'});
+    return;
+  }
+  const spec=[(o.tape_width?o.tape_width+'mm':'')+(o.tape_thick?(' x '+o.tape_thick+'mm'):''), o.supplier||''].filter(Boolean).join('  ·  ');
+  card.innerHTML='<div class="card" style="border:2px solid var(--acc)">'
+    +'<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">'
+      +'<span style="font-family:var(--mono);font-size:22px;font-weight:800;color:var(--acc)">'+esc(o.code||'')+'</span>'
+      +'<button class="btn btn-sm" style="margin-left:auto" onclick="closeScan()">Close</button></div>'
+    +'<div style="font-size:19px;font-weight:700;margin-bottom:2px">'+esc(o.decor||'')+'</div>'
+    +(spec?'<div style="font-size:13px;color:var(--txt2);margin-bottom:10px">'+esc(spec)+'</div>':'')
+    +(o.location?'<div style="font-size:13px;color:var(--txt2);margin-bottom:10px">📍 '+esc(o.location)+'</div>':'')
+    +'<label style="font-size:12px;color:var(--txt3)">Metres left</label>'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-top:4px">'
+      +'<input id="scan-rem" type="number" step="0.5" min="0" value="'+(o.remaining_m!=null?o.remaining_m:'')+'" '
+        +'style="flex:1;font-family:var(--mono);font-size:22px;font-weight:700;text-align:center">'
+      +'<button class="btn btn-acc" onclick="saveScannedMetres()">Save</button></div>'
+    +'<div style="font-size:12px;color:var(--txt3);margin-top:6px">Was '+(o.remaining_m!=null?o.remaining_m+'m':'not recorded')
+      +(o.total_m?' of '+o.total_m+'m':'')+'</div>'
+    +'<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">'
+      +'<button class="btn btn-sm" onclick="editRoll('+o.id+')">Edit everything</button></div>'
+    +'</div>';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function closeScan(){ _scanRoll=null; const s=$('scanSec'); if(s) s.classList.add('hidden'); }
+async function saveScannedMetres(){
+  const o=_scanRoll; if(!o) return;
+  const v=parseFloat($('scan-rem').value);
+  if(isNaN(v)||v<0){ toast('Enter the metres left',true); return; }
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_eb_rolls?id=eq.'+o.id,{method:'PATCH',headers:H(),body:JSON.stringify({remaining_m:v})});
+    if(!r.ok){ toast('Could not save',true); return; }
+    o.remaining_m=v; toast((o.decor||o.code||'roll')+' → '+v+'m');
+    renderList(); closeScan();
+  }catch(e){ toast('Network error',true); }
+}
+
 // ── Opened by scanning a roll's QR code ─────────────────────────────────────
 // The label carries a link to this page with ?eb=CODE. Scanning it pulls that roll straight
 // up for editing, so the metres can be corrected standing at the rack rather than hunting
@@ -245,11 +387,9 @@ function exitEditMode(){
 let _scanEb=(new URLSearchParams(location.search).get('eb')||'').trim().toUpperCase();
 function _openScanned(){
   if(!_scanEb) return;
-  const o=_rolls.find(x=>String(x.code||'').toUpperCase()===_scanEb);
   const code=_scanEb; _scanEb='';
   try{ history.replaceState(null,'',location.pathname); }catch(e){}
-  if(o){ editRoll(o.id); }
-  else { toast('No roll found for '+code,true); }
+  showScannedRoll(code);
 }
 function editRoll(id){
   const o=_rolls.find(x=>x.id===id);if(!o)return; _editingId=id;
