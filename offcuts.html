@@ -205,7 +205,7 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
 // material snap all looked broken when they had shipped fine. Bump this whenever the file
 // changes. Phones hold a cached page far longer than a desktop does, which is exactly why
 // the page that lives on a phone needed this most.
-const TCE_BUILD='2026-12-01-a';
+const TCE_BUILD='2026-12-01-c';
 // ── Where offcuts live ──────────────────────────────────────────────────────
 // A fixed list, chosen on purpose. Free typing had produced four spellings of "top rack",
 // two of "standing up" and one "comtainer", which makes searching by bay useless and means
@@ -733,10 +733,12 @@ async function renderScanCard(){
     <div class="s-decor">${esc(o.name||'')}</div>
     <div class="s-size">${o.l} × ${o.w} · ${o.thick}mm${o.grain_len?' · grain ↕':''}</div>
     ${o.location?`<div class="s-bay">📍 ${esc(o.location)}</div>`:'<div class="s-line">📍 No bay set (tap Edit to add one)</div>'}
+    ${_ocAgeNote(o)}
     ${o.notes?`<div class="s-line">👤 ${esc(o.notes)}</div>`:''}
     ${o.descr?`<div class="s-line">📝 ${esc(o.descr)}</div>`:''}
     ${inStock?`<div class="s-acts">
-      <button class="btn btn-acc" onclick="useOne(${o.id})">Use 1</button>
+      <button class="btn btn-acc" onclick="useAll(${o.id})">Used it all</button>
+      <button class="btn btn-acc" onclick="usePart(${o.id})">Used part of it</button>
       <button class="btn" onclick="editOffcut(${o.id})">Edit</button>
       <button class="btn" onclick="printLabel(${o.id})">🏷 Reprint label</button>
     </div>`:`<div class="s-acts">
@@ -792,6 +794,166 @@ async function useOne(id){
     await loadOffcuts();
   }catch(e){toast('Network error',true);}
 }
+
+// ── How old is this offcut? ──────────────────────────
+// A board cut last week may still be wanted: the job it came off can come back with a
+// change, a damaged part, an extra door. After a month that is unlikely and it is fair game.
+// The system cannot know for certain, so it shows the age and whose job it came from and
+// lets you decide — a hard rule would either block a sensible use or wave through a board
+// somebody still needs.
+const OFFCUT_FRESH_DAYS=28;
+function _ocAgeDays(o){
+  const t=o&&o.created_at?Date.parse(o.created_at):NaN;
+  if(isNaN(t)) return null;
+  return Math.max(0,Math.floor((Date.now()-t)/86400000));
+}
+function _ocAgeText(o){
+  const d=_ocAgeDays(o);
+  if(d==null) return 'Age not recorded';
+  if(d===0) return 'Cut today';
+  if(d===1) return 'Cut yesterday';
+  if(d<14)  return 'Cut '+d+' days ago';
+  if(d<70)  return 'Cut '+Math.round(d/7)+' weeks ago';
+  return 'Cut '+Math.round(d/30)+' months ago';
+}
+function _ocAgeNote(o){
+  const d=_ocAgeDays(o);
+  const who=(o&&o.notes)?String(o.notes).replace(/\s*[-\u2014]\s*Rev\s*\d+\s*$/i,'').trim():'';
+  const from=who?(' \u00b7 from '+esc(who)):'';
+  if(d==null) return '<div class="s-line" style="color:var(--txt3)">Age not recorded'+from+'</div>';
+  if(d<OFFCUT_FRESH_DAYS){
+    return '<div class="s-warn" style="background:#3a2f16;border-color:#5a4a1f;color:#ffd79a">'
+      +'\u26a0 '+esc(_ocAgeText(o))+from+' \u2014 under '+OFFCUT_FRESH_DAYS+' days, so that job could still come back. Check before cutting it up.</div>';
+  }
+  return '<div class="s-line" style="color:#9fd6b4">\u2713 '+esc(_ocAgeText(o))+from+' \u2014 fair use.</div>';
+}
+// ── Using an offcut off-book ────────────────────────────────────────────────
+// Offcuts get cut up for the workshop, for samples, for a quick job that never went near a
+// cutlist — and none of that was ever logged, so the rack said boards were there that had
+// gone. A list that is confidently wrong is worse than no list: the optimiser plans around
+// stock that does not exist.
+// Scan the label, say whether it all went or only part, and the record keeps up.
+const USE_REASONS=['Workshop','Job','Sample','Scrap'];
+let _useCtx=null;
+function _useDlg(html){
+  let d=document.getElementById('useDlg');
+  if(!d){ d=document.createElement('div'); d.id='useDlg';
+    d.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    document.body.appendChild(d); }
+  d.innerHTML='<div class="card" style="max-width:420px;width:100%">'+html+'</div>';
+  d.style.display='flex';
+}
+function closeUseDlg(){ const d=document.getElementById('useDlg'); if(d) d.style.display='none'; _useCtx=null; }
+function _reasonRow(){
+  return '<label style="font-size:12px;color:var(--txt3)">What was it used for?</label>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">'
+    +USE_REASONS.map((r,i)=>'<button type="button" class="btn btn-sm" id="rsn-'+i+'" onclick="_pickReason('+i+')">'+r+'</button>').join('')
+    +'</div><input id="use-note" placeholder="note (optional) — job name, what it was for" style="width:100%">';
+}
+function _pickReason(i){
+  if(!_useCtx) return;
+  _useCtx.reason=USE_REASONS[i];
+  USE_REASONS.forEach((r,k)=>{ const b=document.getElementById('rsn-'+k); if(b) b.className='btn btn-sm'+(k===i?' btn-acc':''); });
+}
+function useAll(id){
+  const o=_offcuts.find(x=>x.id===id); if(!o) return;
+  _useCtx={o, mode:'all', reason:null};
+  _useDlg('<h2 style="margin-bottom:4px">Used it all</h2>'
+    +'<div style="font-family:var(--mono);font-size:15px;margin-bottom:8px">'+esc(o.code||'')+' · '+esc(o.name||'')+' · '+o.l+'×'+o.w+'</div>'
+    +_ocAgeNote(o)
+    +_reasonRow()
+    +'<div style="display:flex;gap:8px;margin-top:14px">'
+    +'<button class="btn" style="flex:1" onclick="closeUseDlg()">Cancel</button>'
+    +'<button class="btn btn-acc" style="flex:2" onclick="confirmUse()">Mark used</button></div>');
+}
+function usePart(id){
+  const o=_offcuts.find(x=>x.id===id); if(!o) return;
+  _useCtx={o, mode:'part', reason:null};
+  // Deliberately blank, not pre-filled with the old size. The old size is what it WAS; what
+  // matters is what is left in your hand, and a pre-filled number is one that gets accepted
+  // without measuring. The offload station learned this the hard way.
+  _useDlg('<h2 style="margin-bottom:4px">Used part of it</h2>'
+    +'<div style="font-family:var(--mono);font-size:15px;margin-bottom:4px">'+esc(o.code||'')+' · '+esc(o.name||'')+'</div>'
+    +'<div style="font-size:13px;color:var(--txt2);margin-bottom:10px">Was '+o.l+'×'+o.w+'×'+o.thick+'mm. Measure what is actually left — it gets a new code and label.</div>'
+    +_ocAgeNote(o)
+    +'<div style="display:flex;gap:8px;margin-bottom:10px">'
+    +'<div style="flex:1"><label style="font-size:12px;color:var(--txt3)">Length</label><input id="use-l" type="number" min="1" inputmode="numeric" style="width:100%"></div>'
+    +'<div style="flex:1"><label style="font-size:12px;color:var(--txt3)">Width</label><input id="use-w" type="number" min="1" inputmode="numeric" style="width:100%"></div>'
+    +'</div>'+_reasonRow()
+    +'<div style="display:flex;gap:8px;margin-top:14px">'
+    +'<button class="btn" style="flex:1" onclick="closeUseDlg()">Cancel</button>'
+    +'<button class="btn" style="flex:1" onclick="confirmUse(true)">Nothing left</button>'
+    +'<button class="btn btn-acc" style="flex:2" onclick="confirmUse()">Save remainder</button></div>');
+}
+// One PATCH, with a fallback: used_for is a new column and the database may not have it yet.
+// Rather than fail, the reason is folded into the description so nothing is lost.
+async function _patchUsed(id, reason, note, descr){
+  const stamp=[reason,note].filter(Boolean).join(' — ');
+  const base={qty:0,status:'used',used_at:new Date().toISOString()};
+  let r=await fetch(SB_URL+'/rest/v1/tce_library?id=eq.'+id,{method:'PATCH',headers:H(),
+        body:JSON.stringify({...base, used_for:stamp||null})});
+  if(!r.ok){
+    r=await fetch(SB_URL+'/rest/v1/tce_library?id=eq.'+id,{method:'PATCH',headers:H(),
+        body:JSON.stringify({...base, descr:[descr,stamp?('Used: '+stamp):''].filter(Boolean).join(' · ')})});
+  }
+  return r.ok;
+}
+async function confirmUse(nothingLeft){
+  const ctx=_useCtx; if(!ctx) return;
+  const o=ctx.o;
+  const note=(document.getElementById('use-note')||{}).value||'';
+  if(!ctx.reason){ toast('Pick what it was used for',true); return; }
+  let rem=null;
+  if(ctx.mode==='part' && !nothingLeft){
+    const L=parseFloat((document.getElementById('use-l')||{}).value);
+    const W=parseFloat((document.getElementById('use-w')||{}).value);
+    if(!(L>0)||!(W>0)){ toast('Measure the piece that is left',true); return; }
+    rem={l:Math.round(L), w:Math.round(W)};
+  }
+  try{
+    const ok=await _patchUsed(o.id, ctx.reason, note, o.descr||'');
+    if(!ok){ toast('Could not update',true); return; }
+    if(rem){
+      const row={name:o.name,l:rem.l,w:rem.w,thick:o.thick,cost:0,notes:o.notes||null,
+        grain_len:o.grain_len,color:o.color,is_offcut:true,qty:1,status:'in_stock',
+        location:o.location||null,code:genCode(),user_id:_user.id,label_printed:false,
+        descr:'From '+(o.code||'offcut')+(o.created_at?(' · originally cut '+new Date(o.created_at).toLocaleDateString('en-GB')):'')};
+      const r2=await fetch(SB_URL+'/rest/v1/tce_library',{method:'POST',headers:Hrep(),body:JSON.stringify(row)});
+      if(!r2.ok){ toast('Marked used, but the remainder did not save',true); }
+      else {
+        const saved=(await r2.json())[0]||row;
+        toast('Used → '+rem.l+'×'+rem.w+' left as '+(saved.code||'')+' · label queued');
+      }
+    } else {
+      toast('Marked used — '+ctx.reason);
+    }
+    closeUseDlg(); closeScan();
+    await loadOffcuts();
+  }catch(e){ toast('Network error',true); }
+}
+
+// ── Handheld scanner ────────────────────────────────────────────────────────
+// A cheap wireless QR scanner behaves as a keyboard: it types the decoded text and presses
+// Enter, wherever the cursor happens to be. So rather than asking anyone to click into a box
+// first, the page listens for the signature of a scanner — a burst of characters arriving
+// far faster than anyone types, ending in Enter — and treats that as a scan.
+// Typing into a real field is never intercepted, so the search and add forms still work.
+let _hidBuf='', _hidLast=0;
+document.addEventListener('keydown',ev=>{
+  const t=ev.target, tag=t&&t.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(t&&t.isContentEditable)) return;
+  const now=Date.now();
+  if(now-_hidLast>120) _hidBuf='';          // a gap this long means a human, so start again
+  _hidLast=now;
+  if(ev.key==='Enter'){
+    const code=_codeFromScan(_hidBuf);
+    _hidBuf='';
+    if(code){ ev.preventDefault(); _scanCode=code; _scanFetched=null; renderScanCard(); window.scrollTo({top:0,behavior:'smooth'}); }
+    return;
+  }
+  if(ev.key.length===1) _hidBuf+=ev.key;
+  if(_hidBuf.length>200) _hidBuf='';
+});
 
 // Scrap, not destroy. This button lives on a phone in a workshop, one tap behind a single
 // confirm — and a hard DELETE took the offcut's history with it, including whatever job it
