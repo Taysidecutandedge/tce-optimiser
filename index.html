@@ -717,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-11-26-e';
+const TCE_BUILD='2026-12-01-a';
 function _tceShowUpdateBar(serverBuild){
   if(document.getElementById('tceUpdateBar')) return;
   const b=document.createElement('div');
@@ -1404,6 +1404,7 @@ async function cloudSaveJob(quiet){
     quoteBasis:_quoteBasis,   // fresh-board count with offcuts OFF — the admin quotes from this
     sheetEquiv:_sheetEquiv,   // fresh-board count worked out independently of how it was nested
     pwsOrder:_pwsOrder,       // supply-only PWS parts (never cut) — kept with the job to order
+    palletDest:_palletDest,   // where this job is being delivered — printed on the labels
     handSheets:_handSheets,   // sheets you arranged by hand — the strip order, re-applied after every nest
     keepGroups:_keepGroups,   // panels dragged onto the same sheet — a constraint, not a layout
     customer: savedCustomer || null,
@@ -1545,6 +1546,7 @@ let _jobEpoch=0;
 var _importNotes=[], _pendingImportNotes=[];
 function _resetJobState(opts){
   _keepGroups=[]; _grpBroken=[]; _handSheets=[]; _handBroken=0;
+  _palletDest={address:'',contact:'',phone:'',notes:''};
   const o=opts||{};
   _jobEpoch++;
   _importNotes=[];   // notes belong to the cutlist that was imported, not to the next job
@@ -1584,6 +1586,7 @@ async function cloudLoadJob(id){
     parts=d.parts||[];
     _keepGroups=Array.isArray(d.keepGroups)?d.keepGroups:[];
     _handSheets=Array.isArray(d.handSheets)?d.handSheets:[];
+    _palletDest=(d.palletDest&&typeof d.palletDest==='object')?d.palletDest:{address:'',contact:'',phone:'',notes:''};
     // Set the project name. Website submissions send the company as projectName and the
     // customer's own job reference in contact.notes (e.g. "stephen office") — prefer that as
     // the project name, and remember the company so the Save dialog pre-picks the account.
@@ -4083,6 +4086,7 @@ function _calculateInner(opts){
     return {tally, unplaced:best.unplaced.length, sheets:best.sheets};
   }
   window._lastUsedOffcuts=Object.values(_usedOff);
+  best.sheets=_fillBands(best.sheets,kerf);
   best.sheets=_fillMargins(best.sheets,kerf);
   best.sheets=_applyGroups(best.sheets,kerf);
   best.sheets=_applyHand(best.sheets,kerf);
@@ -4470,6 +4474,94 @@ function _fillMargins(sheets,kerf){
         }
       }
       if(!(donor.placements||[]).length) break;
+    }
+  }
+  return sheets.filter(s=>(s.placements||[]).length);
+}
+
+// ── Fill the tail band ──────────────────────────────────────────────────────
+// The nester builds a sheet as vertical rip strips and only ever puts a panel INTO a strip.
+// So when every strip on a sheet stops short of the board length — three 2000-long shelf
+// rips on a 2410 board, say — the 400mm across the bottom is invisible to it. A 950 back
+// cannot fit a 300 strip, so it opens a 950 strip of its own and eventually a whole new
+// board.
+//
+// Rob hand-arranged a five-sheet oak job onto four by crosscutting that tail and laying the
+// backs and bases across it (tail-band-benchmark.md). That is one extra cut, and it is a cut
+// you would make anyway: crosscut below the strips, rip the top, and the band is one piece.
+//
+// Rules, learned from the three-level-cut change that had to be pulled in Nov 2026:
+//   • never move a panel that is already on the host — only bring panels IN from elsewhere
+//   • take from the sparsest sheets first, so a board can actually be emptied
+//   • validate with the real guillotine checker and revert the whole thing if it fails
+function _tailBand(sh,kerf){
+  const ps=sh.placements||[];
+  if(!ps.length) return null;
+  const bottom=Math.max(...ps.map(p=>p.y+p.h));
+  const y0=bottom+kerf;
+  const h=sh.uh-y0;
+  if(h<80) return null;                                  // not worth a crosscut
+  return {x:0, y:y0, w:sh.uw, h};
+}
+function _fillBands(sheets,kerf){
+  const live=sheets.filter(s=>(s.placements||[]).length);
+  const fill=s=>(s.placements||[]).reduce((a,p)=>a+p.w*p.h,0)/((s.uw*s.uh)||1);
+  // Hosts fullest first — the band on a nearly-full sheet is the one most likely to clear a
+  // board. Donors sparsest first, for the same reason in reverse.
+  const hosts=live.slice().sort((a,b)=>fill(b)-fill(a));
+  // A sheet is a giver or a taker, never both. Without this the pass undoes itself: it moves
+  // a back onto the shelf sheet, then treats the now-emptier donor as a host with a big band
+  // of its own and pulls the same panel straight back. The panel ping-pongs and nothing is
+  // gained.
+  const donated=new Set(), received=new Set();
+  for(const host of hosts){
+    if(donated.has(host)) continue;
+    let band=_tailBand(host,kerf);
+    if(!band) continue;
+    const donors=live.filter(s=>s!==host && s.jsid===host.jsid && !received.has(s))
+      .sort((a,b)=>fill(a)-fill(b));
+    // The band is worked out ONCE, before anything goes in it. Recomputing it per panel was
+    // wrong: the moment the first back landed, the sheet's lowest edge moved down and the
+    // band appeared to vanish, so only ever one panel went in. cursor tracks how far along
+    // it we have got, and carries across donors.
+    let cursor=0;
+    for(const donor of donors){
+      if(!(donor.placements||[]).length) continue;
+      if(cursor>=band.w) break;
+      let took=false;
+      // Widest first: a 950 back is the panel that forces a new board, so it gets the band.
+      let cands=(donor.placements||[]).slice().sort((a,b)=>b.w*b.h-a.w*a.h);
+      for(const p of cands){
+        if(!donor.placements.length) break;
+        const room=band.w-cursor;
+        if(room<20) break;
+        // as it lies, then turned — but only where the panel has no grain to respect
+        const tries=[{w:p.w,h:p.h,rot:p.rot}];
+        if(p.grain==='N'&&p.w!==p.h) tries.push({w:p.h,h:p.w,rot:!p.rot});
+        for(const t of tries){
+          if(t.w>room+1||t.h>band.h+1) continue;
+          // Undo by pushing and popping the actual objects, NOT by restoring a JSON copy of
+          // the list. A copy looks identical but is a different object, so the next panel's
+          // indexOf finds nothing, it is never removed from the donor, and the part ends up
+          // on two sheets at once — cut twice, and the one it replaced never cut at all.
+          const ix=donor.placements.indexOf(p); if(ix<0) break;
+          host.placements.push({...p, x:band.x+cursor, y:band.y, bandY:band.y, w:t.w, h:t.h, rot:t.rot});
+          donor.placements.splice(ix,1);
+          if(_hasOverlapOrOverhang(host)||!isSheetRippable(host)){
+            host.placements.pop();
+            donor.placements.splice(ix,0,p);
+          } else {
+            cursor+=t.w+kerf;
+            took=true;
+            received.add(host); donated.add(donor);
+          }
+          break;
+        }
+      }
+      // Tidy the donor only once we have finished with it. _compactSheet restores a JSON
+      // copy if its tidy fails, which would break the same identity the loop relies on.
+      if(took) _compactSheet(donor,kerf);
+      if(!(donor.placements||[]).length) break;          // that board is clear — move on
     }
   }
   return sheets.filter(s=>(s.placements||[]).length);
@@ -6890,7 +6982,28 @@ function closePrintLayout(){
 // palletL × palletW is the footprint everything is packed into — bearers cut to full-sheet
 // size by default. Anything that won't fit that footprint in either orientation gets its own
 // bearers cut to the panel, listed separately, rather than pretending it sits on the pallet.
+// Pallet couriers charge by SIZE BAND, not by how big the stack happens to come out. M&H
+// price a 1.2×1.2, a 2.4×1.2, and then "oversized" as its own thing. So the plan packs to
+// those bands: every piece goes on the SMALLEST band it fits, and each pallet is reported
+// against its band — which is the number you read out when booking.
+// Heights and weights per band are a guess until the carrier's own caps are to hand; they
+// are editable, and the summary says plainly that they are caps you set.
+let _palletBands=[
+  {id:'std',  name:'Standard',  L:1200, W:1200, maxH:1000, maxWt:1000},
+  {id:'long', name:'Full / long', L:2400, W:1200, maxH:1000, maxWt:1000}
+];
 let _palletCfg={ bundleMax:4, smallMax:900, stripNarrow:200, maxHeight:1000, maxWeight:1000, palletL:2440, palletW:1220 };
+// Smallest band a piece fits, either way round. null = oversize, travels on its own bearers.
+function _bandFor(l,w){
+  const fits=(b)=>(w<=b.W+1&&l<=b.L+1)||(l<=b.W+1&&w<=b.L+1);
+  const ok=_palletBands.filter(fits).sort((a,b)=>(a.L*a.W)-(b.L*b.W));
+  return ok.length?ok[0]:null;
+}
+// Where it is going. Nothing in the system held a delivery address before — only an email —
+// so a pallet label had nothing to print. Saved with the job, so it is there next time.
+let _palletDest={ address:'', contact:'', phone:'', notes:'' };
+function _destSet(k,v){ _palletDest[k]=v; try{ saveLocal(); }catch(e){} renderPalletPlan(); }
+function _biggestBand(){ return _palletBands.slice().sort((a,b)=>(b.L*b.W)-(a.L*a.W))[0]||null; }
 function _boardDensity(name){                 // kg/m³
   // Per-board figures set in admin win over the name guess, so pallet weights and quote
   // weights never disagree (a board named "U645 ST9 Light Weight" has no clue in the name).
@@ -6953,24 +7066,50 @@ function buildPalletPlan(){
     return out; };
   const smallBundles=bundle(smalls).map(b=>({kind:'bundle',...b}));
   const stripBundles=bundle(strips);
-  // 4) footprint comes from the settings, not from the biggest panel. Anything that won't
-  //    fit it either way round can't honestly be called "on the pallet" — it gets bearers
-  //    cut to its own size instead.
-  const Fw=Math.max(1,cfg.palletW||1220), Fl=Math.max(1,cfg.palletL||2440);
-  const fitsFootprint=(l,w)=>(w<=Fw+1&&l<=Fl+1)||(l<=Fw+1&&w<=Fl+1);
-  const onPallet=[], oversize=[];
-  larges.forEach(pc=>{ (fitsFootprint(pc.l,pc.w)?onPallet:oversize).push(pc); });
-  const panelItems=onPallet.map(pc=>({kind:'panel', l:pc.l, w:pc.w, h:pc.thick, wt:pc.wt, count:1, label:pc.label, contents:[pc.label]})).sort((a,b)=>(b.l*b.w)-(a.l*a.w)||b.wt-a.wt);
-  const bundleItems=smallBundles.filter(b=>fitsFootprint(b.l,b.w)).slice().sort((a,b)=>(b.l*b.w)-(a.l*a.w)||b.wt-a.wt);
-  smallBundles.filter(b=>!fitsFootprint(b.l,b.w)).forEach(b=>oversize.push({l:b.l,w:b.w,thick:b.h,wt:b.wt,label:b.label,count:b.count}));
-  // Pack the base PANELS first, then the wrapped BUNDLES — so panels form the lower levels and
-  // bundles sit on top, and no single level mixes a thin panel with a thick bundle.
-  const layers=[...(panelItems.length?_packLayers(panelItems,Fw,Fl):[]), ...(bundleItems.length?_packLayers(bundleItems,Fw,Fl):[])];
-  const pallets=_sliceToPallets(layers, cfg.maxHeight, cfg.maxWeight);
-  const stripsWeight=stripBundles.reduce((a,b)=>a+b.wt,0);
+  // 4) Every item goes on the SMALLEST band it fits. Pack each band separately, so a job
+  //    with four small doors and one long worktop books as one 1.2×1.2 and one 2.4×1.2
+  //    rather than everything sharing one invented footprint.
+  const panelItems=larges.map(pc=>({kind:'panel', l:pc.l, w:pc.w, h:pc.thick, wt:pc.wt, count:1, label:pc.label, contents:[pc.label]}));
+  const bundleItems=smallBundles.slice();
+  // Long narrow parts used to be thrown on the truck floor as "loose strips", which is the
+  // bit that is a nuisance to load and the bit most likely to arrive bent or missing. They
+  // are bundled and banded like anything else now; only something too long for the biggest
+  // band stays loose.
+  const stripItems=stripBundles.map(b=>({kind:'strip', ...b}));
+  const oversize=[];
+  const byBand=new Map();
+  const assign=(it)=>{
+    const band=_bandFor(it.l,it.w);
+    if(!band){ oversize.push({l:it.l,w:it.w,thick:it.h,wt:it.wt,label:it.label,count:it.count}); return; }
+    if(!byBand.has(band.id)) byBand.set(band.id,{band,panels:[],bundles:[],strips:[]});
+    const g=byBand.get(band.id);
+    (it.kind==='panel'?g.panels:it.kind==='bundle'?g.bundles:g.strips).push(it);
+  };
+  panelItems.forEach(assign); bundleItems.forEach(assign); stripItems.forEach(assign);
+  // Anything too long even for the biggest band falls through to the bearer stacks above,
+  // so nothing travels loose any more. Kept as an empty list so the old print section and
+  // any saved plan that still refers to it stay valid.
+  const looseStrips=[];
+  // Pack the base PANELS first, then wrapped BUNDLES, then banded STRIPS on top — so panels
+  // form the lower levels and nothing heavy ends up on something flimsy.
+  const pallets=[];
+  [..._palletBands].sort((x,y)=>(x.L*x.W)-(y.L*y.W)).forEach(band=>{
+    const g=byBand.get(band.id); if(!g) return;
+    const bySize=(a,b)=>(b.l*b.w)-(a.l*a.w)||b.wt-a.wt;
+    const layers=[
+      ...(g.panels.length ?_packLayers(g.panels.sort(bySize),  band.W, band.L):[]),
+      ...(g.bundles.length?_packLayers(g.bundles.sort(bySize), band.W, band.L):[]),
+      ...(g.strips.length ?_packLayers(g.strips.sort(bySize),  band.W, band.L):[])
+    ];
+    _sliceToPallets(layers, band.maxH||cfg.maxHeight, band.maxWt||cfg.maxWeight)
+      .forEach(pl=>{ pl.band=band; pallets.push(pl); });
+  });
+  const stripsWeight=looseStrips.reduce((a,b)=>a+b.wt,0);
   const bearerStacks=_bearerStacks(oversize, cfg);
   const bearerWeight=bearerStacks.reduce((a,b)=>a+b.weight,0);
-  return {pallets, stripBundles, stripsWeight, bearerStacks, bearerWeight, Fw, Fl, totalPieces:pieces.length, cfg};
+  const big=_biggestBand();
+  return {pallets, stripBundles:looseStrips, stripsWeight, bearerStacks, bearerWeight,
+          Fw:big?big.W:1220, Fl:big?big.L:2440, totalPieces:pieces.length, cfg, bands:_palletBands};
 }
 // Pack items into levels within a Fw (x) × Fl (y) footprint using free-rectangle (guillotine)
 // bin-packing. For each piece we search the free space of EVERY level already started — in either
@@ -7053,6 +7192,12 @@ function openPalletPlan(){
 }
 function _palletSet(k,v){ const n=parseFloat(v); if(!isNaN(n)&&n>0) _palletCfg[k]=n; renderPalletPlan(); }
 // Size the bearers to the biggest panel in the job — the old behaviour, now on demand.
+function _bandSet(i,k,v){ const n=parseFloat(v); if(!isNaN(n)&&n>0&&_palletBands[i]){ _palletBands[i][k]=n; renderPalletPlan(); } }
+function _bandReset(){
+  _palletBands=[{id:'std',name:'Standard',L:1200,W:1200,maxH:1000,maxWt:1000},
+                {id:'long',name:'Full / long',L:2400,W:1200,maxH:1000,maxWt:1000}];
+  renderPalletPlan();
+}
 function _palletFitLargest(){
   let L=0,W=0;
   (parts||[]).forEach(p=>{ const l=Number(p.l)||0, w=Number(p.w)||0;
@@ -7067,25 +7212,34 @@ function renderPalletPlan(){
   el.innerHTML=_palletParamsBar()+_palletSummary(plan)
     +plan.pallets.map((pl,i)=>_palletStackHtml(pl,i,plan.pallets.length)).join('')
     +_bearerStacksHtml(plan)
-    +_looseStripsHtml(plan);
+    +_looseStripsHtml(plan)
+    +_palletLabelsHtml(plan);
 }
 function _palletParamsBar(){
   const c=_palletCfg;
   const f=(k,lbl,val,step)=>`<label style="font:12px Arial;color:#333;white-space:nowrap">${lbl} <input type="number" value="${val}" step="${step||1}" min="1" onchange="_palletSet('${k}',this.value)" style="width:66px;padding:3px"></label>`;
   return `<div class="no-print" style="padding:10px 18px;background:#f2f4f7;border-bottom:1px solid #ddd;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-    <span style="font:700 12px Arial;color:#555">Pallet:</span>
-    ${f('palletL','Length (mm)',c.palletL,10)}${f('palletW','Width (mm)',c.palletW,10)}
-    <button onclick="_palletCfg.palletL=2440;_palletCfg.palletW=1220;renderPalletPlan()" style="font:11px Arial;padding:3px 7px;cursor:pointer">Sheet bearers 2440×1220</button>
-    <button onclick="_palletFitLargest()" style="font:11px Arial;padding:3px 7px;cursor:pointer" title="Size the bearers to the biggest panel in this job">Fit largest panel</button>
+    <span style="font:700 12px Arial;color:#555">Bands:</span>
+    ${_palletBands.map((b,i)=>`<label style="font:12px Arial;color:#333;white-space:nowrap">${esc(b.name)}
+      <input type="number" value="${b.W}" step="10" min="100" onchange="_bandSet(${i},'W',this.value)" style="width:58px;padding:3px">×
+      <input type="number" value="${b.L}" step="10" min="100" onchange="_bandSet(${i},'L',this.value)" style="width:58px;padding:3px">mm</label>`).join('')}
+    <button onclick="_bandReset()" style="font:11px Arial;padding:3px 7px;cursor:pointer" title="Back to the carrier's standard sizes">1.2×1.2 &amp; 2.4×1.2</button>
     <span style="font:700 12px Arial;color:#555;margin-left:8px">Stacking:</span>
     ${f('bundleMax','Bundle size',c.bundleMax)}${f('smallMax','Bundle if ≤ (mm)',c.smallMax,10)}${f('stripNarrow','Loose strip if ≤ wide (mm)',c.stripNarrow,10)}${f('maxWeight','Max pallet wt (kg)',c.maxWeight,50)}${f('maxHeight','Max height (mm)',c.maxHeight,50)}
     <span style="font:11px Arial;color:#888">weights are estimates — tune the caps to suit your forklift / haulier</span>
+    <div style="flex-basis:100%;height:0"></div>
+    <span style="font:700 12px Arial;color:#555">Deliver to:</span>
+    <textarea placeholder="Name / address / postcode" onchange="_destSet('address',this.value)"
+      style="font:12px Arial;padding:4px;width:300px;height:44px">${esc(_palletDest.address||'')}</textarea>
+    <label style="font:12px Arial;color:#333">Contact <input value="${esc(_palletDest.contact||'')}" onchange="_destSet('contact',this.value)" style="width:120px;padding:3px"></label>
+    <label style="font:12px Arial;color:#333">Phone <input value="${esc(_palletDest.phone||'')}" onchange="_destSet('phone',this.value)" style="width:120px;padding:3px"></label>
+    <label style="font:12px Arial;color:#333">Notes <input value="${esc(_palletDest.notes||'')}" placeholder="tail lift, access…" onchange="_destSet('notes',this.value)" style="width:160px;padding:3px"></label>
   </div>`;
 }
 function _palletSummary(plan){
   const rows=plan.pallets.map((pl,i)=>`<tr>
-    <td style="border:1px solid #ccc;padding:3px 8px">Pallet ${i+1}</td>
-    <td style="border:1px solid #ccc;padding:3px 8px">${Math.round(pl.Fw)} × ${Math.round(pl.Fl)}mm</td>
+    <td style="border:1px solid #ccc;padding:3px 8px">Pallet ${i+1} <span style="color:#a60;font-size:11px">${esc((pl.band&&pl.band.name)||'')}</span></td>
+    <td style="border:1px solid #ccc;padding:3px 8px">${pl.band?Math.round(pl.band.W)+' × '+Math.round(pl.band.L):Math.round(pl.Fw)+' × '+Math.round(pl.Fl)}mm${(pl.band&&(pl.Fw>pl.band.W+1||pl.Fl>pl.band.L+1))?' <span style="color:#c00">overhang</span>':''}</td>
     <td style="border:1px solid #ccc;padding:3px 8px">~${Math.round(pl.height+150)}mm</td>
     <td style="border:1px solid #ccc;padding:3px 8px">${pl.pieces}</td>
     <td style="border:1px solid #ccc;padding:3px 8px">~${Math.round(pl.weight+25)}kg</td></tr>`).join('');
@@ -7106,10 +7260,26 @@ function _palletSummary(plan){
   const tot=Math.round(plan.pallets.reduce((a,p)=>a+p.weight+25,0)+plan.stripsWeight
     +bs.reduce((a,s)=>a+s.weight+25,0));
   const units=plan.pallets.length+bs.length;
+  // What the carrier asks for when you book: how many of each size, and the total weight.
+  const byBand={};
+  plan.pallets.forEach(pl=>{ const k=(pl.band&&pl.band.name)||'Pallet';
+    const sz=pl.band?Math.round(pl.band.W)+'×'+Math.round(pl.band.L):'';
+    byBand[k]=byBand[k]||{n:0,sz,wt:0,h:0};
+    byBand[k].n++; byBand[k].wt+=pl.weight+25; byBand[k].h=Math.max(byBand[k].h,pl.height+150); });
+  const bookLines=Object.keys(byBand).map(k=>`<li><b>${byBand[k].n} × ${esc(k)}</b> ${byBand[k].sz}mm · tallest ~${Math.round(byBand[k].h)}mm · ~${Math.round(byBand[k].wt)}kg</li>`)
+    .concat(bs.map((x,i)=>`<li><b>1 × Oversize</b> ${Math.round(x.w)}×${Math.round(x.l)}mm · ~${Math.round(x.height+150)}mm · ~${Math.round(x.weight+25)}kg — bearers cut to the panel, will not fit a standard pallet</li>`))
+    .join('');
+  const addr=(_palletDest.address||'').trim();
   return `<div style="padding:14px 18px;font-family:Arial">
     <div style="font:800 17px Arial">Pallet plan — ${esc(projectName||'job')}</div>
-    <div style="font:12px Arial;color:#555;margin:2px 0 8px">For the haulier: <b>${units} pallet${units!==1?'s':''}</b>${bs.length?' ('+bs.length+' oversize, bearers cut to panel)':''}${plan.stripBundles.length?' + loose long strips':''}, ~${tot}kg total.</div>
-    <div style="font:11px Arial;color:#888;margin:0 0 8px">Footprint ${Math.round(plan.Fw)} × ${Math.round(plan.Fl)}mm — change it in Settings above.</div>
+    <div style="font:12px Arial;color:#555;margin:2px 0 8px">For the haulier: <b>${units} pallet${units!==1?'s':''}</b>${bs.length?' ('+bs.length+' oversize, bearers cut to panel)':''}, ~${tot}kg total.</div>
+    <div style="border:1.5px solid #a60;background:#fff8f0;border-radius:6px;padding:9px 12px;margin:0 0 10px">
+      <div style="font:800 13px Arial;color:#a60;margin-bottom:3px">To book the collection</div>
+      <ul style="font:12.5px Arial;color:#222;margin:3px 0 0 18px">${bookLines}</ul>
+      ${addr?`<div style="font:12px Arial;color:#222;margin-top:6px"><b>Deliver to:</b> ${esc(addr).replace(/\n/g,'<br>')}</div>`
+            :`<div style="font:12px Arial;color:#c00;margin-top:6px">No delivery address set — add it above before printing the labels.</div>`}
+    </div>
+    <div style="font:11px Arial;color:#888;margin:0 0 8px">Heights include ~150mm for the pallet, weights ~25kg. Caps are the ones set above, not the carrier's — check them against your booking.</div>
     <table style="border-collapse:collapse;font:12px Arial"><thead><tr style="background:#eee">${['','Footprint','Height','Pieces','Gross wt'].map(h=>'<th style="border:1px solid #ccc;padding:3px 8px;text-align:left">'+h+'</th>').join('')}</tr></thead><tbody>${rows}${bearerRows}${looseRow}</tbody></table>
   </div>`;
 }
@@ -7126,7 +7296,9 @@ function _palletDiagrams(pl){
   const merged=[]; pl.layers.forEach(L=>{ const sig=_layerSig(L); const last=merged[merged.length-1];
     if(last&&last.sig===sig) last.count++; else merged.push({sig,L,count:1}); });
   // Draw at least the pallet footprint, so anything overhanging it is visible as overhang.
-  const PW=_palletCfg.palletW||pl.Fw, PL=_palletCfg.palletL||pl.Fl;
+  // Outline the band THIS pallet is booked as, not a global footprint — otherwise a 1.2×1.2
+  // is drawn inside a 2.4 outline and the overhang warning is meaningless.
+  const PW=(pl.band&&pl.band.W)||_palletCfg.palletW||pl.Fw, PL=(pl.band&&pl.band.L)||_palletCfg.palletL||pl.Fl;
   const EW=Math.max(pl.Fw,PW), EL=Math.max(pl.Fl,PL);
   const scale=Math.min(300/Math.max(EW,1), 420/Math.max(EL,1), 0.4);
   const palletOutline=`<rect x="0" y="0" width="${Math.round(PW*scale)}" height="${Math.round(PL*scale)}" fill="none" stroke="#a60" stroke-width="1.2" stroke-dasharray="5 3"/>`;
@@ -7144,6 +7316,8 @@ function _palletDiagrams(pl){
     </div>`;
   }).join('');
 }
+const _bw=pl=>(pl.band&&pl.band.W)||_palletCfg.palletW;
+const _bl=pl=>(pl.band&&pl.band.L)||_palletCfg.palletL;
 function _palletStackHtml(pl,i,n){
   const placements=pl.layers.flatMap(L=>L.placements);
   const panels=placements.filter(p=>p.kind==='panel');
@@ -7152,7 +7326,7 @@ function _palletStackHtml(pl,i,n){
   const bundleRows=bundles.map(b=>`<li>${esc(b.label)} — ${Math.round(b.w)}×${Math.round(b.l)}mm · wrapped ×${b.count}</li>`).join('');
   return `<div style="padding:14px 18px;font-family:Arial;page-break-before:${i===0?'auto':'always'}">
     <div style="font:800 16px Arial">Pallet ${i+1} of ${n}</div>
-    <div style="font:13px Arial;color:#333;margin:3px 0 10px">Footprint ${Math.round(_palletCfg.palletW)} × ${Math.round(_palletCfg.palletL)}mm · stack ~${Math.round(pl.height)}mm · ${pl.pieces} pieces · ~${Math.round(pl.weight+25)}kg gross${(pl.Fw>_palletCfg.palletW+1||pl.Fl>_palletCfg.palletL+1)?` · <span style="color:#a60">overhangs to ${Math.round(pl.Fw)}×${Math.round(pl.Fl)}mm</span>`:''}</div>
+    <div style="font:13px Arial;color:#333;margin:3px 0 10px">${esc((pl.band&&pl.band.name)||'Pallet')} ${Math.round(_bw(pl))} × ${Math.round(_bl(pl))}mm · stack ~${Math.round(pl.height)}mm · ${pl.pieces} pieces · ~${Math.round(pl.weight+25)}kg gross${(pl.Fw>_bw(pl)+1||pl.Fl>_bl(pl)+1)?` · <span style="color:#c00;font-weight:700">overhangs to ${Math.round(pl.Fw)}×${Math.round(pl.Fl)}mm</span>`:''}</div>
     <div style="font:700 13px Arial;color:#2a6">▼ Base — lay these flat, biggest at the bottom:</div>
     <ul style="font:12px Arial;color:#222;margin:4px 0 12px 18px;columns:2;-webkit-columns:2">${panelRows||'<li>(none)</li>'}</ul>
     ${bundles.length?`<div style="font:700 13px Arial;color:#7a9a3a">▲ Wrapped bundles — stack on top:</div>
@@ -7162,12 +7336,64 @@ function _palletStackHtml(pl,i,n){
     ${_palletDiagrams(pl)}
   </div>`;
 }
+// One big label per pallet, to print and tape on. Everything a driver or a warehouse needs
+// to read at arm's length without opening anything: who it is for, which pallet of how many,
+// what it weighs, and what not to do with it.
+function _palletLabelsHtml(plan){
+  const units=[];
+  plan.pallets.forEach((pl,i)=>units.push({
+    kind:(pl.band&&pl.band.name)||'Pallet',
+    size:pl.band?Math.round(pl.band.W)+' × '+Math.round(pl.band.L)+'mm':Math.round(pl.Fw)+' × '+Math.round(pl.Fl)+'mm',
+    h:Math.round(pl.height+150), wt:Math.round(pl.weight+25), pieces:pl.pieces,
+    over:!!(pl.band&&(pl.Fw>pl.band.W+1||pl.Fl>pl.band.L+1)),
+    overSize:Math.round(pl.Fw)+' × '+Math.round(pl.Fl)+'mm'
+  }));
+  (plan.bearerStacks||[]).forEach(st=>units.push({
+    kind:'OVERSIZE — bearers', size:Math.round(st.w)+' × '+Math.round(st.l)+'mm',
+    h:Math.round(st.height+150), wt:Math.round(st.weight+25), pieces:st.pieces, over:false
+  }));
+  if(!units.length) return '';
+  const addr=esc(_palletDest.address||'').replace(/\n/g,'<br>');
+  const n=units.length;
+  return units.map((u,i)=>`<div style="padding:0;font-family:Arial;page-break-before:always">
+    <div style="border:3px solid #000;margin:10px;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #000;padding-bottom:8px">
+        <div>
+          <div style="font:900 30px Arial;line-height:1">${i+1} <span style="font:700 18px Arial">of ${n}</span></div>
+          <div style="font:700 13px Arial;color:#a60;margin-top:2px">${esc(u.kind)}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font:900 15px Arial">Tayside Cut &amp; Edge</div>
+          <div style="font:12px Arial;color:#444">${esc(projectName||'')}</div>
+        </div>
+      </div>
+      <div style="margin:10px 0 8px">
+        <div style="font:700 11px Arial;color:#666;letter-spacing:.5px">DELIVER TO</div>
+        <div style="font:800 20px Arial;line-height:1.35;margin-top:2px">${addr||'<span style="color:#c00">— no address set —</span>'}</div>
+        ${_palletDest.contact||_palletDest.phone?`<div style="font:14px Arial;margin-top:4px">${esc(_palletDest.contact||'')}${_palletDest.phone?' · '+esc(_palletDest.phone):''}</div>`:''}
+      </div>
+      <table style="width:100%;border-collapse:collapse;font:13px Arial;margin-top:6px">
+        <tr>
+          <td style="border:1px solid #000;padding:5px 8px"><b>Size</b><br>${u.size}</td>
+          <td style="border:1px solid #000;padding:5px 8px"><b>Height</b><br>~${u.h}mm</td>
+          <td style="border:1px solid #000;padding:5px 8px"><b>Gross weight</b><br>~${u.wt}kg</td>
+          <td style="border:1px solid #000;padding:5px 8px"><b>Pieces</b><br>${u.pieces}</td>
+        </tr>
+      </table>
+      ${u.over?`<div style="font:800 13px Arial;color:#c00;margin-top:8px">⚠ OVERHANGS THE PALLET — actual footprint ${u.overSize}</div>`:''}
+      <div style="font:800 15px Arial;margin-top:10px;border-top:2px solid #000;padding-top:8px">
+        FLAT PACK — DO NOT STAND ON EDGE &nbsp;·&nbsp; DO NOT DOUBLE STACK &nbsp;·&nbsp; KEEP DRY
+      </div>
+      <div style="font:12px Arial;color:#444;margin-top:4px">Finished faces inside. Fork from the long side.${_palletDest.notes?' · '+esc(_palletDest.notes):''}</div>
+    </div>
+  </div>`).join('');
+}
 function _bearerStacksHtml(plan){
   const bs=plan.bearerStacks||[]; if(!bs.length) return '';
   return bs.map((s,i)=>`<div style="padding:14px 18px;font-family:Arial;page-break-before:always">
     <div style="font:800 16px Arial">Oversize stack ${i+1} of ${bs.length}</div>
     <div style="font:13px Arial;color:#333;margin:3px 0 4px">Bearers cut to <b>${Math.round(s.w)} × ${Math.round(s.l)}mm</b> · stack ~${Math.round(s.height)}mm · ${s.pieces} pieces · ~${Math.round(s.weight+25)}kg gross</div>
-    <div style="font:12px Arial;color:#a60;margin-bottom:10px">Too big for the ${Math.round(plan.Fw)} × ${Math.round(plan.Fl)}mm pallet — these travel on their own bearers, not stacked on it.</div>
+    <div style="font:12px Arial;color:#a60;margin-bottom:10px">Too big for the largest pallet band (${Math.round(plan.Fw)} × ${Math.round(plan.Fl)}mm) — these travel on their own bearers and the carrier will price them as oversize.</div>
     <ul style="font:12px Arial;color:#222;margin:4px 0 12px 18px;columns:2;-webkit-columns:2">${s.summary.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
     <div style="font:11px Arial;color:#888">All the same size, so they stack square — wrap as one unit and band it.</div>
   </div>`).join('');
