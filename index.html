@@ -717,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-01-b';
+const TCE_BUILD='2026-12-01-c';
 function _tceShowUpdateBar(serverBuild){
   if(document.getElementById('tceUpdateBar')) return;
   const b=document.createElement('div');
@@ -3305,11 +3305,21 @@ function _calculateInner(opts){
   const _swEl=document.getElementById('sameWidthStrips');
   const SAME_WIDTH_STRIPS = _swEl ? !!_swEl.checked : true;
   const SAME_W_TOL = 2;   // mm — 596 and 597 are the same rip in practice
+  // Boards do not measure what they are called. U767 PM is sold as an 18mm board and runs
+  // 19mm; the U665 PM/ST9 "18mm" in the catalogue is recorded at 20mm. A 0.6mm guard threw
+  // away every PM offcut in the rack, including a 2800×1240 near-full sheet, because the job
+  // board said 18 and the offcut said 19.
+  // 1.5mm admits nominal-vs-actual while still keeping 18 and 22 apart — and the decor name
+  // has to match first, so this is the second gate, not the only one.
+  const THICK_TOL = 1.5;
   const _matchedOffcuts = (useOffcuts && _offcutStock.length) ? _offcutStock.map(oc=>{
     const js=matchSheet(oc.name);
     if(!js) return null;
-    if(Math.abs((+oc.thick||0)-(+js.thick||0))>0.6) return null;  // thickness must match the board
-    return {oc, jsid:js.id};
+    const dT=Math.abs((+oc.thick||0)-(+js.thick||0));
+    if(dT>THICK_TOL) return null;
+    // A real difference is used, but never silently: 19mm parts off a 19mm offcut when the
+    // job says 18mm changes grooves and drawer fits, and that is the cutter's call, not mine.
+    return {oc, jsid:js.id, thickGap:(dT>0.1?dT:0)};
   }).filter(Boolean) : [];
 
   // Build base pieces array (same for all strategies)
@@ -3421,11 +3431,12 @@ function _calculateInner(opts){
         fullL:oc.l,fullW:oc.w,uw:usableW,uh:usableL,
         placements:[],cols:[],usedW:0,_poolIdx:0,
         _isOffcut:true,_offcutId:oc.id,_offcutCode:oc.code,_offL:oc.l,_offW:oc.w,
-        _ocTrim:offcutTrim
+        _ocTrim:offcutTrim,_ocThick:+oc.thick||0,_ocThickGap:oc._thickGap||0,_ocBoardThick:oc._boardThick||0
       };
     };
-    _matchedOffcuts.forEach(({oc,jsid})=>{
+    _matchedOffcuts.forEach(({oc,jsid,thickGap})=>{
       const js=jobSheets.find(s=>s.id===jsid); if(!js) return;
+      oc._thickGap=thickGap||0; oc._boardThick=+js.thick||0;
       // Trimmed away to nothing — a 60×40 scrap with 10mm off each edge is 40×20 of nothing
       // useful. Leave it in the rack rather than offering it and wasting a trip.
       if(((+oc.w||0)-2*offcutTrim)<50 || ((+oc.l||0)-2*offcutTrim)<50) return;
@@ -4868,7 +4879,7 @@ function renderResults(sheets,unplaced){
     card.innerHTML=`
       <div class="sc-hdr">
         <div>
-          <div class="sc-title">${esc(s.name)} <span style="color:var(--txt3)">#${idx+1}</span>${s._isOffcut?` <span style="background:#27ae60;color:#fff;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">♻ ${esc(s._offcutCode||'OFFCUT')}</span>${(function(){const oc=_ocFor(s._offcutId);const loc=oc&&oc.location&&String(oc.location).trim();return (loc?` <span style="background:#1f3a34;color:#cfe7dd;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">📍 ${esc(loc)}</span>`:'')+(_ocIsStale(oc)?` <span title="In stock ${_ocAgeDays(oc)} days — check the rack" style="background:#5a3a12;color:#ffc46b;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">⚠ ${_ocAgeDays(oc)}d</span>`:'');})()}`:''}</div>
+          <div class="sc-title">${esc(s.name)} <span style="color:var(--txt3)">#${idx+1}</span>${s._isOffcut?` <span style="background:#27ae60;color:#fff;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">♻ ${esc(s._offcutCode||'OFFCUT')}</span>${(function(){const oc=_ocFor(s._offcutId);const loc=oc&&oc.location&&String(oc.location).trim();return (loc?` <span style="background:#1f3a34;color:#cfe7dd;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">📍 ${esc(loc)}</span>`:'')+(_ocIsStale(oc)?` <span title="In stock ${_ocAgeDays(oc)} days — check the rack" style="background:#5a3a12;color:#ffc46b;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">⚠ ${_ocAgeDays(oc)}d</span>`:'')+(s._ocThickGap?` <span title="This offcut is ${s._ocThick}mm but the job board is ${s._ocBoardThick}mm — parts cut from it will be ${s._ocThick}mm. Check grooves and drawer fits first." style="background:#5a1f1f;color:#ffb4b4;font-size:10px;padding:1px 6px;border-radius:4px;font-family:var(--mono)">⚠ ${s._ocThick}mm not ${s._ocBoardThick}mm</span>`:'');})()}`:''}</div>
           <div class="sc-meta">${s._isOffcut?'Offcut ':'Full '}${s.fullL}×${s.fullW}mm · Usable ${s.uw}×${s.uh}mm${s._isOffcut&&s._ocTrim?` · <span title="Taken off each edge so you can clean it up">${s._ocTrim}mm trim allowed</span>`:''}</div>
         </div>
         <span class="wb ${wc}">${wp}% waste</span>${_cutWarn}
