@@ -717,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-04-a';
+const TCE_BUILD='2026-12-04-c';
 // ── Toast ───────────────────────────────────────────────────────────────────
 // This page never had one. Every message the drag-and-drop was written to show — including
 // the reason a move was refused — was guarded with `typeof toast==='function'` and so showed
@@ -5859,6 +5859,7 @@ const FIELDS=[
   {key:'ebL2', lbl:'Edgeband L2',       req:false},
   {key:'ebW1', lbl:'Edgeband W1',       req:false},
   {key:'ebW2', lbl:'Edgeband W2',       req:false},
+  {key:'lam',  lbl:'Laminate \u00d72',      req:false},
 ];
 
 function guessMap(headers){
@@ -5891,9 +5892,23 @@ function guessMap(headers){
     ebL2:  exact('l2') >= 0 ? exact('l2') : exact('edge length 2') >= 0 ? exact('edge length 2') : contains(['eb_l2','edge_l2','edgeband_l2']),
     ebW1:  exact('w1') >= 0 ? exact('w1') : exact('edge width 1')  >= 0 ? exact('edge width 1')  : contains(['eb_w1','edge_w1','edgeband_w1']),
     ebW2:  exact('w2') >= 0 ? exact('w2') : exact('edge width 2')  >= 0 ? exact('edge width 2')  : contains(['eb_w2','edge_w2','edgeband_w2']),
+    // Laminated panel: two layers glued to make one thick panel. The website sends this as
+    // its own column; "lam" is deliberately NOT a fuzzy keyword, because it appears inside
+    // "laminate thickness", "lamination" and plenty of decor names.
+    lam:   exact('laminate') >= 0 ? exact('laminate')
+           : exact('lam') >= 0 ? exact('lam')
+           : exact('laminated') >= 0 ? exact('laminated') : -1,
   };
 }
 
+// A yes/no cell from a spreadsheet, read strictly. "N", "No" and "False" are all truthy
+// strings in JavaScript, so anything that merely tests the value would laminate every panel
+// on the list. Only an explicit yes counts; anything unrecognised is NO, because doubling
+// the board by accident is the expensive mistake.
+function _csvYes(v){
+  const t=String(v==null?'':v).trim().toLowerCase();
+  return t==='y'||t==='yes'||t==='true'||t==='1'||t==='x'||t==='✓';
+}
 function openImportModal(headers, rows){
   importHeaders=headers; importRows=rows;
   updateImportModal(headers, rows);
@@ -6542,6 +6557,7 @@ function applyImport(){
   const lC=g('l'),wC=g('w'),lblC=g('label');
   if(lC<0||wC<0||lblC<0)return alert('Length, Width and Panel Name columns are required — please map them above.');
   const qC=g('qty'),bC=g('board'),cC=g('company'),tC=g('thick');
+  const lamC=g('lam');
   // Notes column — try to find it by header name "notes" if not already mapped
   const nC=(()=>{
     const mapped=[lC,wC,lblC,qC,bC,cC].filter(x=>x>=0);
@@ -6760,6 +6776,7 @@ function applyImport(){
       addPart({label,l,w,
         qty:qC>=0&&row[qC]!==''?Math.max(1,parseInt(row[qC])||1):1,
         grainOverride:null,matName:resolvedMat,company:company||'',eb,
+        laminate:(lamC>=0)?_csvYes(row[lamC]):false,
         srcMat:(srcMat && srcMat.toLowerCase()!==String(resolvedMat).toLowerCase())?srcMat:null});
       normalAdded++;
     });
@@ -6882,7 +6899,35 @@ async function sbLoadEggerCodes(){
   }catch(e){ _eggerCodes=[]; }
 }
 function _eggerCore(mn){ return String(mn||'').replace(/^\s*\d+(?:\.\d+)?\s*mm\s+/i,'').replace(/_/g,' ').replace(/\s+/g,' ').trim(); }   // drop a leading "18mm ", underscores→spaces
-function _eggerPrice(mn){ const c=_eggerCore(mn).toUpperCase(); const e=(_eggerCodes||[]).find(x=>String(x.egger_code).toUpperCase()===c); return e?parseFloat(e.price_retail)||0:0; }
+// Price for an Egger decor. Exact code first; failing that, the decor NUMBER on its own.
+// _isEggerCode has always matched on the number alone ("U638 ST9" is recognised when the
+// list stores plain "U638"), but this did not — it compared the whole string and returned
+// zero. 160 of the 405 price rows carry no texture code, so any cutlist naming the full
+// code was recognised as Egger and then priced at nothing.
+// The fallback is a best guess, not a fact: texture does change price (U645 ST40 is £80.71
+// where plain U645 is £61.72). Where the exact code exists it always wins, so the only time
+// the guess is used is when the alternative was zero. _eggerPriceApprox says which happened,
+// so a quote can show it rather than quietly inventing a number.
+function _eggerPriceApprox(mn){
+  const c=_eggerCore(mn).toUpperCase(); if(!c) return false;
+  if((_eggerCodes||[]).some(x=>String(x.egger_code).toUpperCase()===c)) return false;
+  const first=c.split(/\s+/)[0];
+  return (_eggerCodes||[]).some(x=>String(x.egger_code).toUpperCase().trim()===first);
+}
+function _eggerPrice(mn){
+  const c=_eggerCore(mn).toUpperCase(); if(!c) return 0;
+  const exact=(_eggerCodes||[]).find(x=>String(x.egger_code).toUpperCase()===c);
+  if(exact) return parseFloat(exact.price_retail)||0;
+  // Fall back ONLY to the plain decor row — "U638", no texture. That is exactly the 160-row
+  // case and nothing else. Falling back to any row with the same number would have taken
+  // U645 ST40 at £80.71 when the cutlist asked for U645 ST9 at £61.72: a different texture
+  // is a different price, and inventing one is worse than the zero it replaced.
+  // A decor with only textured rows, asked for in a texture that has none, stays unpriced —
+  // which shows up as missing instead of quietly being wrong.
+  const first=c.split(/\s+/)[0];
+  const bare=(_eggerCodes||[]).find(x=>String(x.egger_code).toUpperCase().trim()===first);
+  return bare?parseFloat(bare.price_retail)||0:0;
+}
 function _isEggerCode(mn){
   const core=_eggerCore(mn);
   if(!core) return false;
