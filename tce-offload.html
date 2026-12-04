@@ -74,6 +74,7 @@
     <button class="toggle" id="autoBtn" onclick="toggleAuto()">Auto-print: OFF</button>
     <button class="toggle" onclick="openOffcutForm()" style="border-color:#2a8a5a;color:#7fe3a8">♻ Log offcut</button>
     <button class="toggle" onclick="openSampleForm()" style="border-color:#3a6ea5;color:#8ec5ff">🏷 Sample</button>
+    <button class="toggle" onclick="printScrapLabel()" style="border-color:#8a2b2b;color:#ff9f9f" title="Print a SCRAP sticker for a bad panel">✕ Scrap</button>
     <span class="printstat" id="printStat"></span>
     <span class="printstat" id="pendStat" style="color:#e6a23c;cursor:pointer" onclick="pollPendingOffcuts()" title="Print queued offcut labels now"></span>
   </div>
@@ -156,7 +157,7 @@
 // says so. A device can run week-old code while you are told a fix is live. So the app asks
 // the server what the current build is and says plainly when it is behind. It never reloads
 // by itself — that is your call, not the app's.
-const TCE_BUILD='2026-12-01-a';
+const TCE_BUILD='2026-12-04-b';
 // ── Where offcuts live ──────────────────────────────────────────────────────
 // A fixed list, chosen on purpose. Free typing had produced four spellings of "top rack",
 // two of "standing up" and one "comtainer", which makes searching by bay useless and means
@@ -775,6 +776,8 @@ async function runPrintQ(){
 async function printLabel(p){
   if(!p) return;
   const CO=(p.company||'').replace(/\s*[-—]\s*Rev\s*\d+\s*$/i,'');
+  // Remember whose job the station is following, so a scrap sticker can say where it came from.
+  if(CO) window._lastJobCO=CO;
   const NUM=(p.panelNum&&p.panelTotal)?(p.panelNum+'/'+p.panelTotal):'';   // 1/2, 2/2 = the glue pair
   const ebc=s=>(p.eb&&p.eb[s])?ebCodeFor(ebTypeOf(p.eb,s)):'';
   // The sticker is a scale picture of the panel, so its long axis has to be the panel's
@@ -939,6 +942,30 @@ async function pollPendingOffcuts(){
   _printingPending=false;
 }
 // ── Edgebanding roll labels (queued from the phone, printed here with current metres) ──
+// ── Scrap sticker ──────────────────────────────────────────────────────────
+// A miscut panel looks exactly like a good one once it is on the stack. This is the sticker
+// that stops it being used — one press, no form, no questions. Deliberately nothing to fill
+// in: at the saw, anything that takes two taps and a decision gets skipped, and an unmarked
+// bad panel is the whole problem.
+// It does NOT write a scrap row. Recut and the scrap ledger live in cutting mode, where the
+// panel is known; this is just the physical marker.
+function scrapLabelXml(job){
+  const d=new Date();
+  const when=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()
+    +'  '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  const body=
+    _to('ScrapBig','SCRAP',44,'Center',0.06,0.10,2.05,0.52)+
+    _to('ScrapDo','DO NOT USE',14,'Center',0.06,0.62,2.05,0.22)+
+    _to('ScrapJob',job||'',11,'Center',0.06,0.84,2.05,0.17)+
+    _to('ScrapWhen',when,10,'Center',0.06,1.00,2.05,0.15);
+  return `<?xml version="1.0" encoding="utf-8"?><DesktopLabel Version="1"><DYMOLabel Version="4"><Description>DYMO Label</Description><Orientation>Portrait</Orientation><LabelName>S0722540 multipurpose</LabelName><InitialLength>0</InitialLength><BorderStyle>SolidLine</BorderStyle><DYMORect><DYMOPoint><X>0.04</X><Y>0.06</Y></DYMOPoint><Size><Width>2.17</Width><Height>1.13</Height></Size></DYMORect><BorderColor><SolidColorBrush><Color A="1" R="0" G="0" B="0"></Color></SolidColorBrush></BorderColor><BorderThickness>1</BorderThickness><Show_Border>False</Show_Border><HasFixedLength>False</HasFixedLength><FixedLengthValue>0</FixedLengthValue><DynamicLayoutManager><RotationBehavior>ClearObjects</RotationBehavior><LabelObjects>${body}</LabelObjects></DynamicLayoutManager></DYMOLabel></DesktopLabel>`;
+}
+function printScrapLabel(){
+  // Whatever job the station is currently following, so the sticker says where it came from.
+  const job=String(window._lastJobCO||'').trim();
+  enqueueLabelXml(scrapLabelXml(job), 'scrap label sent ✓');
+}
+
 // ── Edgebanding roll label ─────────────────────────────────────────────────
 // Only 18mm of this label is visible once it is in the holder, so everything that matters
 // lives in the top 18mm (0.709") and the rest of the stock is left blank.
