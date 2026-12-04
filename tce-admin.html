@@ -266,7 +266,7 @@ label{font-size:12px;color:#8ab;display:block;margin-bottom:4px}
           <input type="text" id="newCodeGroup" placeholder="e.g. Group 8">
         </div>
         <div>
-          <button class="btn btn-primary" onclick="addNewCode()" style="white-space:nowrap">Add Code</button>
+          <button class="btn btn-primary" id="addCodeBtn" onclick="addNewCode()" style="white-space:nowrap">Add Code</button>
         </div>
       </div>
     </div>
@@ -465,7 +465,7 @@ label{font-size:12px;color:#8ab;display:block;margin-bottom:4px}
 // says so. A device can run week-old code while you are told a fix is live. So the app asks
 // the server what the current build is and says plainly when it is behind. It never reloads
 // by itself — that is your call, not the app's.
-const TCE_BUILD='2026-11-25-a';
+const TCE_BUILD='2026-12-04-a';
 function _tceShowUpdateBar(serverBuild){
   if(document.getElementById('tceUpdateBar')) return;
   const b=document.createElement('div');
@@ -3100,7 +3100,12 @@ function toggleAddCode() {
   if (f) f.style.display = f.style.display === 'none' ? 'block' : 'none';
 }
 
-function addNewCode() {
+// Adding a decor SAVES it. It used to only drop the code into the page's memory and
+// re-render, leaving it to a separate "Save All Prices" press — so the row appeared in the
+// table, looked added, and vanished on the next reload. F637 ST10 was added this way on
+// 4 Dec and never reached the database; the first anyone knew was the optimiser not
+// offering it. A toast saying "now press save" is no match for a row you can see.
+async function addNewCode() {
   const code = document.getElementById('newCodeInput').value.trim().toUpperCase();
   const price = parseFloat(document.getElementById('newCodePrice').value) || 0;
   const group = document.getElementById('newCodeGroup').value.trim();
@@ -3109,22 +3114,42 @@ function addNewCode() {
   if (!price) { alert('Enter a price'); return; }
   if (_pricing[code]) { alert(`${code} already exists — edit it in the table below`); return; }
 
-  // Add to _pricing and force re-render
+  const btn = document.getElementById('addCodeBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/tce_pricing?on_conflict=egger_code`, {
+      method: 'POST',
+      headers: {...sbH(), 'Prefer': 'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify([{ egger_code: code, price_retail: price, group_name: group || '' }])
+    });
+    if (!r.ok) {
+      const msg = await r.text().catch(() => '');
+      console.error('addNewCode failed:', r.status, msg);
+      // Nothing goes into the table unless it is genuinely in the database — a row that is
+      // only on screen is exactly the problem this is fixing.
+      showToast('Could not save ' + code + ' (' + r.status + ') — not added');
+      return;
+    }
+  } catch (e) {
+    console.error('addNewCode error:', e);
+    showToast('Could not save ' + code + ' — check your connection');
+    return;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Add Code'; }
+  }
+
   _pricing[code] = { price, group };
 
-  // Force re-render of the table
-  const wrap = document.getElementById('pricingTableWrap');
   const existing = document.getElementById('priceTable');
   if (existing) existing.remove();
   renderPricingTab();
 
-  // Clear form
   document.getElementById('newCodeInput').value = '';
   document.getElementById('newCodePrice').value = '';
   document.getElementById('newCodeGroup').value = '';
   document.getElementById('addCodeForm').style.display = 'none';
 
-  showToast(`${code} added — click Save All Prices to save`);
+  showToast(code + ' added and saved \u2713');
 }
 
 async function savePricing() {
