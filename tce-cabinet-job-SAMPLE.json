@@ -1,0 +1,865 @@
+{
+  "format": "tce-cabinet-job",
+  "version": 1,
+  "construction": "Cabineo",
+  "job": "Sample kitchen",
+  "customer": "Sample Joinery Ltd",
+  "date": "2026-12-04",
+  "cabinets": [
+    {
+      "cabinetId": "C1",
+      "name": "Sink base",
+      "type": "base",
+      "subtype": null,
+      "width": 800,
+      "height": 720,
+      "depth": 560,
+      "carcass": {
+        "material": "Egger W1000 Premium White",
+        "thickness": 18
+      },
+      "back": {
+        "fit": "inset",
+        "thickness": 18,
+        "setIn": 40
+      },
+      "adjustableShelves": 1,
+      "fixedShelves": 0,
+      "doors": {
+        "count": 2,
+        "hinge": "pair"
+      },
+      "drawers": {
+        "count": 0,
+        "runner": null
+      },
+      "mounting": "legs",
+      "handle": "not specified"
+    },
+    {
+      "cabinetId": "C2",
+      "name": "Drawer base",
+      "type": "drawer base",
+      "subtype": null,
+      "width": 600,
+      "height": 720,
+      "depth": 560,
+      "carcass": {
+        "material": "Egger W1000 Premium White",
+        "thickness": 18
+      },
+      "back": {
+        "fit": "inset",
+        "thickness": 18,
+        "setIn": 40
+      },
+      "adjustableShelves": 1,
+      "fixedShelves": 0,
+      "doors": {
+        "count": 0,
+        "hinge": null
+      },
+      "drawers": {
+        "count": 3,
+        "runner": "Häfele Matrix UM A"
+      },
+      "mounting": "legs",
+      "handle": "not specified"
+    },
+    {
+      "cabinetId": "C3",
+      "name": "Wall 1",
+      "type": "wall",
+      "subtype": null,
+      "width": 500,
+      "height": 720,
+      "depth": 300,
+      "carcass": {
+        "material": "Egger W1000 Premium White",
+        "thickness": 18
+      },
+      "back": {
+        "fit": "inset",
+        "thickness": 18,
+        "setIn": 20
+      },
+      "adjustableShelves": 2,
+      "fixedShelves": 0,
+      "doors": {
+        "count": 1,
+        "hinge": "right"
+      },
+      "drawers": {
+        "count": 0,
+        "runner": null
+      },
+      "mounting": "hanging",
+      "handle": "not specified"
+    }
+  ],
+  "parts": [
+    {
+      "partId": "P1",
+      "cabinetId": "C1",
+      "role": "left end",
+      "name": "Side / Gable",
+      "length": 720,
+      "width": 560,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P2",
+      "cabinetId": "C1",
+      "role": "right end",
+      "name": "Side / Gable",
+      "length": 720,
+      "width": 560,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P3",
+      "cabinetId": "C1",
+      "role": "top back rail",
+      "name": "Top rail (back)",
+      "length": 764,
+      "width": 100,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P4",
+      "cabinetId": "C1",
+      "role": "top front rail",
+      "name": "Top rail (front)",
+      "length": 764,
+      "width": 100,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P5",
+      "cabinetId": "C1",
+      "role": "bottom",
+      "name": "Bottom",
+      "length": 764,
+      "width": 502,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P6",
+      "cabinetId": "C1",
+      "role": "back",
+      "name": "Back (inset)",
+      "length": 720,
+      "width": 764,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": false,
+        "L2": false,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P7",
+      "cabinetId": "C1",
+      "role": "shelf",
+      "name": "Shelf (adjustable)",
+      "length": 762,
+      "width": 482,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "shelfType": "adjustable"
+    },
+    {
+      "partId": "P8",
+      "cabinetId": "C1",
+      "role": "door",
+      "name": "Door",
+      "length": 715,
+      "width": 397,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "hinge": "left"
+    },
+    {
+      "partId": "P9",
+      "cabinetId": "C1",
+      "role": "door",
+      "name": "Door",
+      "length": 715,
+      "width": 397,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "hinge": "right"
+    },
+    {
+      "partId": "P10",
+      "cabinetId": "C2",
+      "role": "left end",
+      "name": "Side / Gable",
+      "length": 720,
+      "width": 560,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P11",
+      "cabinetId": "C2",
+      "role": "right end",
+      "name": "Side / Gable",
+      "length": 720,
+      "width": 560,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P12",
+      "cabinetId": "C2",
+      "role": "top back rail",
+      "name": "Top rail (back)",
+      "length": 564,
+      "width": 100,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P13",
+      "cabinetId": "C2",
+      "role": "top front rail",
+      "name": "Top rail (front)",
+      "length": 564,
+      "width": 100,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P14",
+      "cabinetId": "C2",
+      "role": "bottom",
+      "name": "Bottom",
+      "length": 564,
+      "width": 502,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P15",
+      "cabinetId": "C2",
+      "role": "back",
+      "name": "Back (inset)",
+      "length": 720,
+      "width": 564,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": false,
+        "L2": false,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P16",
+      "cabinetId": "C2",
+      "role": "shelf",
+      "name": "Shelf (adjustable)",
+      "length": 562,
+      "width": 482,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "shelfType": "adjustable"
+    },
+    {
+      "partId": "P17",
+      "cabinetId": "C2",
+      "role": "drawer front",
+      "name": "Drawer front (139)",
+      "length": 139,
+      "width": 597,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P18",
+      "cabinetId": "C2",
+      "role": "drawer front",
+      "name": "Drawer front (283)",
+      "length": 283,
+      "width": 597,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P19",
+      "cabinetId": "C2",
+      "role": "drawer front",
+      "name": "Drawer front (283)",
+      "length": 283,
+      "width": 597,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P20",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box side (for 139 front)",
+      "length": 450,
+      "width": 99,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P21",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box side (for 139 front)",
+      "length": 450,
+      "width": 99,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P22",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box front/back (for 139 front)",
+      "length": 515,
+      "width": 81,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P23",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box front/back (for 139 front)",
+      "length": 515,
+      "width": 81,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P24",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box base (for 139 front)",
+      "length": 450,
+      "width": 515,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": false,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P25",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box side (for 283 front)",
+      "length": 450,
+      "width": 243,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P26",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box side (for 283 front)",
+      "length": 450,
+      "width": 243,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P27",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box side (for 283 front)",
+      "length": 450,
+      "width": 243,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P28",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box side (for 283 front)",
+      "length": 450,
+      "width": 243,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P29",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box front/back (for 283 front)",
+      "length": 515,
+      "width": 225,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P30",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box front/back (for 283 front)",
+      "length": 515,
+      "width": 225,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P31",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box front/back (for 283 front)",
+      "length": 515,
+      "width": 225,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P32",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box front/back (for 283 front)",
+      "length": 515,
+      "width": 225,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P33",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box base (for 283 front)",
+      "length": 450,
+      "width": 515,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": false,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P34",
+      "cabinetId": "C2",
+      "role": "drawer box part",
+      "name": "Drawer box base (for 283 front)",
+      "length": 450,
+      "width": 515,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": false,
+        "L2": false,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P35",
+      "cabinetId": "C3",
+      "role": "left end",
+      "name": "Side / Gable",
+      "length": 720,
+      "width": 300,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P36",
+      "cabinetId": "C3",
+      "role": "right end",
+      "name": "Side / Gable",
+      "length": 720,
+      "width": 300,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P37",
+      "cabinetId": "C3",
+      "role": "top",
+      "name": "Top",
+      "length": 464,
+      "width": 262,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P38",
+      "cabinetId": "C3",
+      "role": "bottom",
+      "name": "Bottom",
+      "length": 464,
+      "width": 262,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": false,
+        "W2": false,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P39",
+      "cabinetId": "C3",
+      "role": "back",
+      "name": "Back (inset)",
+      "length": 720,
+      "width": 464,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": false,
+        "L2": false,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      }
+    },
+    {
+      "partId": "P40",
+      "cabinetId": "C3",
+      "role": "shelf",
+      "name": "Shelf (adjustable)",
+      "length": 462,
+      "width": 242,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "shelfType": "adjustable"
+    },
+    {
+      "partId": "P41",
+      "cabinetId": "C3",
+      "role": "shelf",
+      "name": "Shelf (adjustable)",
+      "length": 462,
+      "width": 242,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "shelfType": "adjustable"
+    },
+    {
+      "partId": "P42",
+      "cabinetId": "C3",
+      "role": "door",
+      "name": "Door",
+      "length": 715,
+      "width": 497,
+      "thickness": 18,
+      "material": "Egger W1000 Premium White",
+      "grain": "length",
+      "edging": {
+        "L1": true,
+        "L2": true,
+        "W1": true,
+        "W2": true,
+        "type": "1mm ABS"
+      },
+      "hinge": "right"
+    }
+  ]
+}

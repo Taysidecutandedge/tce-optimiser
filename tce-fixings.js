@@ -133,7 +133,8 @@
     for (const x of spread(C.edgeBack, g.H - C.edgeBack, g.maxGap)) ops.push(pilot(x, g.backFace - f));
 
     // adjustable shelves — Rob's rule: evenly spaced, hole on, 32 above, 32 below; front and back rows
-    const n = Number(cab.adjustableShelves) || 0;
+    let n = Number(cab.adjustableShelves) || 0;
+    if (n > 0 && cab.drawers && Number(cab.drawers.count) > 0) n = 0;   // shelf holes would clash with runners: skipped, warned in addFixings
     if (n > 0) {
       const S = RULES.shelfPins;
       const lo = g.t, hi = g.H - g.t, inner = hi - lo;
@@ -219,6 +220,8 @@
       const parts = (job.parts || []).filter(p => p.cabinetId === cab.cabinetId);
       const g = geometry(cab, parts);
       const doors = parts.filter(p => p.role === 'door' && !/none/i.test(p.hinge || ''));
+      if (Number(cab.adjustableShelves) > 0 && cab.drawers && Number(cab.drawers.count) > 0)
+        warnings.push(`${cab.cabinetId}: has drawers and ${cab.adjustableShelves} adjustable shelf — shelf holes skipped so they don't clash with the runners; check the builder`);
 
       for (const p of parts) {
         let ops = [], face = 'top', flip = false;
