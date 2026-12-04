@@ -717,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-01-d';
+const TCE_BUILD='2026-12-04-a';
 // ── Toast ───────────────────────────────────────────────────────────────────
 // This page never had one. Every message the drag-and-drop was written to show — including
 // the reason a move was refused — was guarded with `typeof toast==='function'` and so showed
@@ -8294,6 +8294,9 @@ async function openCuttingMode(){
   _cmIdx=0; for(let i=0;i<_cmPanels.length;i++){ if(!_cmDone.has(i)){ _cmIdx=i; break; } }
   _cmSave();
   document.getElementById('cuttingMode').classList.add('active');
+  // The refresh button is pinned bottom-left and sits on top of the edging chips on the
+  // cutting screen. It is no use mid-cut anyway — reloading would drop you out of the job.
+  (function(){ const b=document.getElementById('refreshBtn'); if(b) b.style.display='none'; })();
   document.body.style.overflow='hidden';
   cmRender();
   // Rebuild "what's cut" from the cloud cut-log so confirmed panels can never be
@@ -8329,6 +8332,7 @@ async function openCuttingMode(){
 }
 function closeCuttingMode(){
   document.getElementById('cuttingMode').classList.remove('active');
+  (function(){ const b=document.getElementById('refreshBtn'); if(b) b.style.display=''; })();
   document.body.style.overflow='';
   _cmReview=false;
 }
@@ -8433,12 +8437,19 @@ function cmConfirm(){
   const _dd=_shakerDoorForPanel(p); if(_dd) printShakerDoorLabel(_dd);
   cmEmitCutEvent(p);
   const _curSheet=p.sheetIdx;
-  // Confirm no longer jumps you to another panel. It used to pick what it thought you'd cut
-  // next, but the saw doesn't follow the plan's order — you cut what's in front of you, in
-  // whatever order the board and the offcuts dictate. So the jump was usually wrong, and
-  // every wrong guess cost a tap to get back to the panel actually being cut. Staying put
-  // costs one tap to choose the next one, and it is always the right panel.
-  // (The sheet map and the station still follow along, because they key off what you select.)
+  // Confirm moves on to the next panel still to cut. This was taken out in November because
+  // the guess was often wrong and cost a tap to get back — but leaving it on the panel just
+  // cut turned out to be worse: with the screen still showing a finished panel it is easy to
+  // confirm it twice, or to cut the next one against the wrong figures. A wrong guess costs
+  // a tap; a wrong cut costs a board.
+  // It is a better guess than it was: it stays on the SHEET in front of you and takes the
+  // next panel in that sheet's cut order, and only moves to another board once this one is
+  // finished. You are never dragged to a different sheet mid-board.
+  _cmIdx=(()=>{
+    for(let i=0;i<_cmPanels.length;i++) if(_cmPanels[i].sheetIdx===_curSheet && !_cmDone.has(i)) return i;
+    for(let i=0;i<_cmPanels.length;i++) if(!_cmDone.has(i)) return i;
+    return _cmIdx;                        // everything is cut — stay where you are
+  })();
   _cmSave();
   cmCheckOffcutDone(_curSheet);   // if that was the last panel on an offcut, mark it used + offer to log the remainder
   cmCheckBoardDone(_curSheet);    // and if it was the last panel on a fresh BOARD, ask about its remainder too
