@@ -62,14 +62,15 @@
     // bottom edge, Y across from the HINGE edge (Y=0 on the hinge edge).
     hinges: {
       defaultMake: 'blum',            // used when the builder sends no doors.make
-      cupFromEdge: 22.5,              // cup centre from the hinge edge = 17.5 + boring distance (5) — TBC
+      boringDistance: 5,              // Rob's standard; cup centre from hinge edge = 17.5 + boring distance.
+                                      // Override per cabinet with doors.boringDistance (thick doors, other hinge actions)
       makes: {
         // Blum CLIP top (BLUMOTION): Ø35 cup, 13 deep; fixing holes 45 apart, 9.5 from the cup centre
         blum:   { name: 'Blum CLIP top', cupDia: 35, cupDepth: 13, spacing: 45, offset: 9.5,
-                  fixing: 'inserta', insertaDia: 8, insertaDepth: 13, screwPilotDia: 2.5, screwPilotDepth: 6 },
+                  fixing: 'screw', insertaDia: 8, insertaDepth: 13, screwPilotDia: 2.5, screwPilotDepth: 3 },
         // Häfele Metalla: 45/9.5 is the usual UK pattern; 48/6 and 52/5.5 exist. Cup depth varies by model — TBC
         hafele: { name: 'Häfele Metalla', cupDia: 35, cupDepth: 12.5, spacing: 45, offset: 9.5,
-                  fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 6 },
+                  fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 3 },   // model TBC
       },
     },
     railWidth: 100,
@@ -206,11 +207,12 @@
     const Hs = RULES.hinges, P = RULES.hingePlate;
     const makeKey = String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase().includes('haf') ? 'hafele'
                   : String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase();
-    const M = Hs.makes[makeKey] || Hs.makes.blum;
+    const M = Hs.makes[makeKey] || Hs.makes.blum;   // screw fixing: small Ø2.5 × 3 pilot marks beside the cup
     const L = Number(part.length), offsetDown = (g.H - L) / 2;     // door assumed centred on the carcass height
     const count = P.countFor(L), ops = [];
     for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
-      const x = c - offsetDown, y = Hs.cupFromEdge;
+      const B = (cab.doors && cab.doors.boringDistance != null) ? Number(cab.doors.boringDistance) : Hs.boringDistance;
+      const x = c - offsetDown, y = M.cupDia / 2 + B;
       ops.push(hole(x, y, M.cupDia, M.cupDepth, 'Hinge Cup'));
       const fd = M.fixing === 'inserta' ? M.insertaDia : M.screwPilotDia;
       const fdep = M.fixing === 'inserta' ? M.insertaDepth : M.screwPilotDepth;
