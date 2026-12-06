@@ -20,6 +20,7 @@
      Full top:  X=0 at the left end, Y=0 at the front edge, top face up.
      Top rails: X=0 at the left end, Y=0 at the rail's front edge, top face up.
      Back:      X=0 at the bottom edge, Y=0 at the left edge, rear face up.
+     Doors:     X=0 at the bottom edge, Y=0 at the hinge edge, inside face up.
    Every machining op sits on the face that is up, so no part needs flipping
    except dividers with shelf holes on both faces.
 
@@ -56,6 +57,20 @@
     hanger: {  // TBC: copied from Scott's kitchen (CabinetSense default hanger); confirm make and size
       endHoles: { dia: 10, depth: 12.5, fromRear: 14, firstFromTop: 82.5, step: 32, count: 4 },
       backCutout: { dia: 18, fromTop: 17, fromSide: 17 },
+    },
+    // Hinge cups on the door. Door coordinates: inside face up, X along the door's length from its
+    // bottom edge, Y across from the HINGE edge (Y=0 on the hinge edge).
+    hinges: {
+      defaultMake: 'blum',            // used when the builder sends no doors.make
+      cupFromEdge: 22.5,              // cup centre from the hinge edge = 17.5 + boring distance (5) — TBC
+      makes: {
+        // Blum CLIP top (BLUMOTION): Ø35 cup, 13 deep; fixing holes 45 apart, 9.5 from the cup centre
+        blum:   { name: 'Blum CLIP top', cupDia: 35, cupDepth: 13, spacing: 45, offset: 9.5,
+                  fixing: 'inserta', insertaDia: 8, insertaDepth: 13, screwPilotDia: 2.5, screwPilotDepth: 6 },
+        // Häfele Metalla: 45/9.5 is the usual UK pattern; 48/6 and 52/5.5 exist. Cup depth varies by model — TBC
+        hafele: { name: 'Häfele Metalla', cupDia: 35, cupDepth: 12.5, spacing: 45, offset: 9.5,
+                  fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 6 },
+      },
     },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
@@ -186,6 +201,25 @@
     return ops;
   }
 
+  // hinge cups, lined up with the hinge plates on the carcass end
+  function doorOps(part, cab, g) {
+    const Hs = RULES.hinges, P = RULES.hingePlate;
+    const makeKey = String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase().includes('haf') ? 'hafele'
+                  : String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase();
+    const M = Hs.makes[makeKey] || Hs.makes.blum;
+    const L = Number(part.length), offsetDown = (g.H - L) / 2;     // door assumed centred on the carcass height
+    const count = P.countFor(L), ops = [];
+    for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
+      const x = c - offsetDown, y = Hs.cupFromEdge;
+      ops.push(hole(x, y, M.cupDia, M.cupDepth, 'Hinge Cup'));
+      const fd = M.fixing === 'inserta' ? M.insertaDia : M.screwPilotDia;
+      const fdep = M.fixing === 'inserta' ? M.insertaDepth : M.screwPilotDepth;
+      ops.push(hole(x - M.spacing / 2, y + M.offset, fd, fdep, 'Hinge Cup fixing'));
+      ops.push(hole(x + M.spacing / 2, y + M.offset, fd, fdep, 'Hinge Cup fixing'));
+    }
+    return { ops, make: M.name };
+  }
+
   function railOps(part) {
     const ops = [];
     for (const y of RULES.cabineo.railAt) ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
@@ -235,7 +269,10 @@
             warnings.push(`${cab.cabinetId} ${p.partId}: divider rules not set yet (Cabineo joint + shelf holes both faces, needs flip)`);
             flip = true; break;
           case 'door':
-            if (doors.includes(p)) warnings.push(`${cab.cabinetId} ${p.partId}: hinge cups not added yet (hinge make TBC)`);
+            if (doors.includes(p)) {
+              const d = doorOps(p, cab, g); ops = d.ops; face = 'inside';
+              if (!(cab.doors && cab.doors.make)) warnings.push(`${cab.cabinetId} ${p.partId}: no hinge make sent — used ${d.make}`);
+            }
             break;
           case 'shelf': case 'drawer front': case 'drawer box part':
           case 'drawer carcass side': case 'drawer carcass top rail': case 'other': break;
@@ -269,6 +306,7 @@
     if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
     if (op.dia >= 10 && op.purpose === 'Cabineo') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
     if (op.purpose === 'Leg') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hinge Cup') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;   // Ø35 cup pocketed with a cutter
     if (op.purpose === 'Hanger') return `In.Profile..d(0.25).${fmtDepth(op.depth)}`;
     if (op.purpose === 'Hanger access') return `In.Profile..d(0.375).DT`;
     if (op.purpose === 'Screw') return `Drilling..d(0.125).DT`;
