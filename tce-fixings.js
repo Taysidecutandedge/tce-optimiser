@@ -32,7 +32,7 @@
   // ---------------------------------------------------------------
   // RULES — every number Rob may want to change lives here
   // ---------------------------------------------------------------
-  const RULES = {
+  const DEFAULTS = {
     cabineo: {
       pilotDia: 5, pilotDepth: 12,          // in the panel the screw goes into
       pilotFromFace: 5.8,                    // pilot centre, in from the joining panel's outer face
@@ -49,8 +49,8 @@
                  backRowFrom: 'backPanel' },  // TBC: measure back row from back panel face ('backPanel') or rear edge ('rearEdge')
     snapShelfTo32: false,                      // TBC
     hingePlate: { dia: 5, depth: 10, fromFront: 37, pair: 32, fromEnd: 81.5,
-                  // TBC: hinge count by door height (Blum-style guide)
-                  countFor: h => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5) },
+                  // TBC: hinges per door by door height (Blum-style guide)
+                  countSteps: [ { upTo: 900, count: 2 }, { upTo: 1600, count: 3 }, { upTo: 2000, count: 4 }, { upTo: 99999, count: 5 } ] },
     legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76,
             middleIfOver: 600 },               // TBC: add a middle pair when the bottom is longer than this
     backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150 },
@@ -76,6 +76,18 @@
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
+
+  // Current rules = defaults with Rob's saved settings laid over them (setRules)
+  const clone = o => JSON.parse(JSON.stringify(o));
+  function merge(base, over) {
+    if (over == null || typeof over !== 'object' || Array.isArray(over)) return over === undefined ? base : clone(over);
+    const out = Array.isArray(base) ? [] : Object.assign({}, base);
+    for (const k of Object.keys(over)) out[k] = (base && typeof base[k] === 'object' && !Array.isArray(base[k])) ? merge(base[k], over[k]) : clone(over[k]);
+    return out;
+  }
+  let RULES = clone(DEFAULTS);
+  const hingeCount = h => { const st = RULES.hingePlate.countSteps.slice().sort((a, b) => a.upTo - b.upTo);
+                            return (st.find(s => h <= s.upTo) || st[st.length - 1]).count; };
 
   // ---------------------------------------------------------------
   // helpers
@@ -170,7 +182,7 @@
     for (const d of doors) {
       const h = (d.hinge || '').toLowerCase();
       if (!(h === side || h === 'pair')) continue;
-      const P = RULES.hingePlate, count = P.countFor(Number(d.length));
+      const P = RULES.hingePlate, count = hingeCount(Number(d.length));
       for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
         ops.push(hole(c - P.pair / 2, P.fromFront, P.dia, P.depth, 'Hinge Clip'));
         ops.push(hole(c + P.pair / 2, P.fromFront, P.dia, P.depth, 'Hinge Clip'));
@@ -209,7 +221,7 @@
                   : String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase();
     const M = Hs.makes[makeKey] || Hs.makes.blum;   // screw fixing: small Ø2.5 × 3 pilot marks beside the cup
     const L = Number(part.length), offsetDown = (g.H - L) / 2;     // door assumed centred on the carcass height
-    const count = P.countFor(L), ops = [];
+    const count = hingeCount(L), ops = [];
     for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
       const B = (cab.doors && cab.doors.boringDistance != null) ? Number(cab.doors.boringDistance) : Hs.boringDistance;
       const x = c - offsetDown, y = M.cupDia / 2 + B;
@@ -246,8 +258,13 @@
   // ---------------------------------------------------------------
   // main entry
   // ---------------------------------------------------------------
-  function addFixings(job) {
+  function addFixings(job, rulesOverride) {
     if (!job || job.format !== 'tce-cabinet-job') throw new Error('Not a tce-cabinet-job');
+    const saved = RULES;
+    if (rulesOverride) RULES = merge(clone(DEFAULTS), rulesOverride);
+    try { return run(job); } finally { RULES = saved; }
+  }
+  function run(job) {
     const warnings = [], hardware = {};
     const add = (k, n) => { hardware[k] = (hardware[k] || 0) + n; };
     const outParts = [];
@@ -293,7 +310,7 @@
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
       }
       if (g.k === 'wall') add('Wall hanger (pair)', 1);
-      for (const d of doors) add('Hinge', RULES.hingePlate.countFor(Number(d.length)));
+      for (const d of doors) add('Hinge', hingeCount(Number(d.length)));
     }
     delete hardware['Hinge plate holes'];
     if (hardware['Hinge']) hardware['Hinge plate'] = hardware['Hinge'];   // one plate per hinge
@@ -333,7 +350,12 @@
     return out.join('\n') + '\n';
   }
 
-  const api = { addFixings, partToDXF, RULES, version: '0.1' };
+  const api = {
+    addFixings, partToDXF, version: '0.2',
+    defaults: () => clone(DEFAULTS),
+    getRules: () => clone(RULES),
+    setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCEFixings = api;
 })(typeof window !== 'undefined' ? window : this);
