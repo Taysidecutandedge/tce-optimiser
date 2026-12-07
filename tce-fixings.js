@@ -132,6 +132,8 @@
       fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
       frontsListedTopFirst: true,
     },
+    // One Ø5 screw hole for every drawer runner system (LEGRABOX, Matrix Box Slim, Matrix Runner UM A)
+    runnerScrew: { dia: 5, depth: 15 },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
@@ -290,7 +292,7 @@
       const ys = prof.front.concat(prof.rearByNL[nl] || []);
       let fronts = (g.fronts || []).map(f => Number(f.length));
       if (X.frontsListedTopFirst) fronts = fronts.slice().reverse();
-      const d = X.fixing === 'pilot' ? X.pilotDia : X.dia, dep = X.fixing === 'pilot' ? X.pilotDepth : X.depth;
+      const S = RULES.runnerScrew, d = X.fixing === 'pilot' ? X.pilotDia : S.dia, dep = X.fixing === 'pilot' ? X.pilotDepth : S.depth;
       let line = (g.bt || g.t) + X.lineAboveBottomPanel;
       for (let i = 0; i < fronts.length; i++) {
         for (const y of ys) ops.push(hole(line, y, d, dep, 'Runner'));
@@ -473,7 +475,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.6',
+    addFixings, partToDXF, version:'0.7',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
