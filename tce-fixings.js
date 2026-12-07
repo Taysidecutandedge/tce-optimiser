@@ -48,9 +48,12 @@
     shelfPins: { dia: 5, depth: 12, fromFront: 37, fromBack: 37, step: 32,
                  backRowFrom: 'backPanel' },  // TBC: measure back row from back panel face ('backPanel') or rear edge ('rearEdge')
     snapShelfTo32: false,                      // TBC
+    // Blum 37/32 cruciform plates: two holes 32 apart, 37 in from the front (Blum catalogue p.158)
     hingePlate: { dia: 5, depth: 10, fromFront: 37, pair: 32, fromEnd: 81.5,
-                  // TBC: hinges per door by door height (Blum-style guide)
-                  countSteps: [ { upTo: 900, count: 2 }, { upTo: 1600, count: 3 }, { upTo: 2000, count: 4 }, { upTo: 99999, count: 5 } ] },
+                  fixing: 'system',   // 'system' = Ø5 × 10 holes (system screws / EXPANDO); 'pilot' = small marks for chipboard screws — TBC
+                  pilotDia: 2.5, pilotDepth: 3,
+                  // hinges per door by front height — Blum chart (600 wide door): 2 to ~750, 3 to 1500, 4 to ~2100, 5 to 2500
+                  countSteps: [ { upTo: 750, count: 2 }, { upTo: 1500, count: 3 }, { upTo: 2100, count: 4 }, { upTo: 99999, count: 5 } ] },
     legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76,
             middleIfOver: 600 },               // TBC: add a middle pair when the bottom is longer than this
     backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150 },
@@ -65,7 +68,9 @@
       boringDistance: 5,              // Rob's standard; cup centre from hinge edge = 17.5 + boring distance.
                                       // Override per cabinet with doors.boringDistance (thick doors, other hinge actions)
       makes: {
-        // Blum CLIP top (BLUMOTION): Ø35 cup, 13 deep; fixing holes 45 apart, 9.5 from the cup centre
+        // Blum CLIP top (BLUMOTION): Ø35 cup; fixing holes 45 apart, 9.5 from the cup centre.
+        // Catalogue minimum cup depth: 110° hinge 13, 155° hinge 11.7, thick-door hinge 12.3 — 13 covers all.
+        // Drilling distance range: 110° 3–7, 155° 3–8, thick door 3–7.
         blum:   { name: 'Blum CLIP top', cupDia: 35, cupDepth: 13, spacing: 45, offset: 9.5,
                   fixing: 'screw', insertaDia: 8, insertaDepth: 13, screwPilotDia: 2.5, screwPilotDepth: 3 },
         // Häfele Metalla: 45/9.5 is the usual UK pattern; 48/6 and 52/5.5 exist. Cup depth varies by model — TBC
@@ -184,8 +189,9 @@
       if (!(h === side || h === 'pair')) continue;
       const P = RULES.hingePlate, count = hingeCount(Number(d.length));
       for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
-        ops.push(hole(c - P.pair / 2, P.fromFront, P.dia, P.depth, 'Hinge Clip'));
-        ops.push(hole(c + P.pair / 2, P.fromFront, P.dia, P.depth, 'Hinge Clip'));
+        const pd = P.fixing === 'pilot' ? P.pilotDia : P.dia, pdep = P.fixing === 'pilot' ? P.pilotDepth : P.depth;
+        ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+        ops.push(hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
       }
     }
 
