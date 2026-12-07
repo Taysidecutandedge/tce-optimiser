@@ -80,23 +80,25 @@
                   fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 3 },   // model TBC
       },
     },
-    // Blum LEGRABOX cabinet profile fixing positions (catalogue p.247), distances from the cabinet's FRONT edge.
-    // Front holes 37 and 69 (+ an optional chipboard screw at 18); rear holes = 37 + the catalogue figure.
-    // Height of the hole line comes from the drawer type and front layout — NOT SET YET, so no runner holes
-    // are drilled until legrabox.lineHeight is filled in on the rules page.
+    // Blum LEGRABOX. Depth positions from the catalogue (p.247); heights and front drilling from the
+    // LDL LEGRABOX drilling sheets (720 carcass, 18 mm panels, overlay, 2.5 top/bottom gap, 5 mm between fronts).
+    //   Cabinet profile line: first = bottom panel thickness + 38 (56 on an 18 mm bottom);
+    //   each next line = previous line + the front below it + the gap between fronts.
+    //   Holes along each line, from the cabinet front: 37, 69, then the rear holes for the runner length.
+    //   Drawer fronts: Ø2.5 × 3 pilots 30 in from each side, 66.5 and 98.5 up from the front's bottom edge,
+    //   plus one 96 higher (194.5) on high-fronted C pull-outs.
     legrabox: {
-      profile750: {   // 40 kg
-        front: [37, 69],
-        rearByNL: { 270: [197], 300: [229], 350: [229, 261], 400: [261, 293], 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357] },
-      },
-      profile753: {   // 70 kg
-        front: [37, 69],
-        rearByNL: { 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357], 650: [261, 293, 357, 453] },
-      },
+      profile750: { front: [37, 69],
+        rearByNL: { 270: [197], 300: [229], 350: [229, 261], 400: [261, 293], 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357] } },
+      profile753: { front: [37, 69],
+        rearByNL: { 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357], 650: [261, 293, 357, 453] } },
       useProfile: 'profile750',
-      fixing: 'pilot', dia: 2.5, depth: 3,        // chipboard screws Ø4 × 15: pilot marks; 'system' = Ø5 holes
-      systemDia: 5, systemDepth: 13,
-      lineHeight: null,                           // TBC: profile hole line above the carcass bottom, per drawer — from the drawer planning page
+      lineAboveBottomPanel: 38, frontGap: 5,
+      depthClearance: 3,                            // longest runner that fits: NL <= inside depth - this (builder can send drawers.nl)
+      fixing: 'system', dia: 5, depth: 15,          // LDL sheets: Ø5 × 15 (system screws); 'pilot' = chipboard screw marks
+      pilotDia: 2.5, pilotDepth: 3,
+      frontHoles: { fromSide: 30, heights: [66.5, 98.5], cExtra: 96, cFromFrontHeight: 250, dia: 2.5, depth: 3 },
+      frontsListedTopFirst: true,                   // builder lists drawer fronts top to bottom
     },
     // Häfele Metalla 540 plates (catalogue 9.15B/C), Ø5 × 12 holes for pre-mounted Euro screws,
     // pilot marks for Hospa Ø3.5 countersunk screws.
@@ -172,7 +174,8 @@
     const D = end ? Number(end.width) : Number(cab.depth);
     const hasRails = parts.some(p => p.role === 'top front rail');
     const innerDepth = D - setIn - bt;           // front edge to the back panel's front face
-    return { k, t, bt, setIn, H, D, hasRails, innerDepth,
+    const fronts = parts.filter(p => p.role === 'drawer front');
+    return { k, t, bt, setIn, H, D, hasRails, innerDepth, fronts,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -239,6 +242,22 @@
           ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
           ops.push(hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
         }
+      }
+    }
+
+    // LEGRABOX cabinet profiles
+    if (cab.drawers && Number(cab.drawers.count) > 0 && /legra/i.test(cab.drawers.runner || '')) {
+      const X = RULES.legrabox, prof = X[X.useProfile] || X.profile750;
+      const nls = Object.keys(prof.rearByNL).map(Number).sort((a, b) => a - b);
+      const nl = Number(cab.drawers.nl) || nls.filter(n => n <= g.innerDepth - X.depthClearance).pop() || nls[0];
+      const ys = prof.front.concat(prof.rearByNL[nl] || []);
+      let fronts = (g.fronts || []).map(f => Number(f.length));
+      if (X.frontsListedTopFirst) fronts = fronts.slice().reverse();
+      const d = X.fixing === 'pilot' ? X.pilotDia : X.dia, dep = X.fixing === 'pilot' ? X.pilotDepth : X.depth;
+      let line = g.t + X.lineAboveBottomPanel;
+      for (let i = 0; i < fronts.length; i++) {
+        for (const y of ys) ops.push(hole(line, y, d, dep, 'Runner'));
+        line += fronts[i] + X.frontGap;
       }
     }
 
@@ -345,15 +364,21 @@
               if (!(cab.doors && cab.doors.make)) warnings.push(`${cab.cabinetId} ${p.partId}: no hinge make sent — used ${d.make}`);
             }
             break;
-          case 'shelf': case 'drawer front': case 'drawer box part':
+          case 'drawer front':
+            if (/legra/i.test((cab.drawers && cab.drawers.runner) || '')) {
+              const F = RULES.legrabox.frontHoles, L = Number(p.length), W = Number(p.width);
+              const hs = F.heights.slice(); if (L >= F.cFromFrontHeight) hs.push(F.heights[F.heights.length - 1] + F.cExtra);
+              for (const x of hs) ops.push(hole(x, F.fromSide, F.dia, F.depth, 'Front fixing'), hole(x, W - F.fromSide, F.dia, F.depth, 'Front fixing'));
+              face = 'inside';
+            }
+            break;
+          case 'shelf': case 'drawer box part':
           case 'drawer carcass side': case 'drawer carcass top rail': case 'other': break;
           default: warnings.push(`${cab.cabinetId} ${p.partId}: unknown role '${p.role}'`);
         }
         if (cab.drawers && cab.drawers.count && (p.role === 'left end' || p.role === 'right end')) {
-          const isLegra = /legra/i.test(cab.drawers.runner || '');
-          warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — ` +
-            (isLegra ? 'LEGRABOX depth positions are in; the hole-line height per drawer still needs the drawer planning page'
-                     : 'link to the drawer set-out tool'));
+          if (!/legra/i.test(cab.drawers.runner || ''))
+            warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — link to the drawer set-out tool`);
         }
         // drop exact duplicates (e.g. a pair of doors asking for the same hinge plates twice)
         const seen = new Set();
@@ -364,6 +389,7 @@
         for (const o of ops) if (o.purpose === 'Hinge Clip') add('Hinge plate holes', 1);
         if (p.role === 'bottom' && (cab.mounting || '').startsWith('legs')) add('Adjustable leg', ops.filter(o => o.purpose === 'Leg').length / 4);
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
+        if (p.role === 'left end' && cab.drawers && /legra/i.test(cab.drawers.runner || '')) add('LEGRABOX drawer set', (g.fronts || []).length);
       }
       if (g.k === 'wall') add('Wall hanger (pair)', 1);
       for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
@@ -407,7 +433,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version: '0.2',
+    addFixings, partToDXF, version:'0.3',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },

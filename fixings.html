@@ -273,6 +273,25 @@ const FORM=[
   ['hanger.backCutout.fromTop','Back access cut-out down from the top','mm'],
   ['hanger.backCutout.fromSide','Back access cut-out in from each side','mm'],
  ]],
+ ['Blum LEGRABOX drawers',[
+  ['legrabox.useProfile','Cabinet profile','select','',[['profile750','750 profile'],['profile753','753 profile']]],
+  ['legrabox.lineAboveBottomPanel','First hole line above the bottom panel','mm','LDL sheets: 38 (line at 56 on an 18 bottom)'],
+  ['legrabox.frontGap','Gap between drawer fronts','mm','Each next line = last line + front below + this gap'],
+  ['legrabox.depthClearance','Runner length: inside depth must exceed it by','mm','Picks the longest runner that fits, unless the builder sends the length'],
+  ['legrabox.fixing','Profile screws','select','',[['system','Blum system screws (Ø5 holes)'],['pilot','Chipboard screws (pilot marks)']]],
+  ['legrabox.dia','System screw hole diameter','mm'],
+  ['legrabox.depth','System screw hole depth','mm'],
+  ['legrabox.pilotDia','Pilot mark diameter','mm'],
+  ['legrabox.pilotDepth','Pilot mark depth','mm'],
+  ['legrabox.profile750.front','Front holes from cabinet front (750)','list','e.g. 37, 69'],
+  ['legrabox.profile750.rearByNL.450','Rear holes, 450 runner (750)','list'],
+  ['legrabox.profile750.rearByNL.500','Rear holes, 500 runner (750)','list'],
+  ['legrabox.profile750.rearByNL.550','Rear holes, 550 runner (750)','list'],
+  ['legrabox.frontHoles.fromSide','Front fixing: in from each side','mm'],
+  ['legrabox.frontHoles.heights','Front fixing: heights up from front bottom','list','LDL: 66.5, 98.5'],
+  ['legrabox.frontHoles.cExtra','Extra hole on high fronts: above the last','mm'],
+  ['legrabox.frontHoles.cFromFrontHeight','Fronts this tall or more get the extra hole','mm'],
+ ]],
  ['Top rails',[
   ['railWidth','Top rail width','mm'],
  ]],
@@ -326,7 +345,7 @@ function loadFile(inp){
 }
 
 // ── drawing ──
-const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2'};
+const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b'};
 function partSVG(p){
   const L=+p.length,W=+p.width, pad=14, sc=Math.min(300/L, 220/W), w=L*sc+pad*2, h=W*sc+pad*2;
   const X=x=>pad+x*sc, Y=y=>h-pad-y*sc;   // origin bottom-left, Y up
