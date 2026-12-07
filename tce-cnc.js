@@ -19,13 +19,13 @@
     bed: { x: 2100, y: 3100 },
     sheetOffset: { x: 0, y: 0 },          // where the sheet's corner sits on the bed (TBC: stops / pop-up pins)
     cut: {
-      toolDia: 12,                        // TBC: main cutter
+      toolDia: 8,                         // Rob: mostly 8 mm cutters (TBC exact tool)
       throughBy: 0.2,                     // how far a through cut goes into the spoilboard
       layers: { fast: 'Fast Cut', slow: 'Slow Cut', micro: 'Micro Cut' },
       slowBelowArea: 0.12,                // m² — smaller parts are cut slower / with onion skin
       microBelowArea: 0.03,
       narrowBelow: 80,                    // parts narrower than this count as small whatever their area
-      minGap: 12,                         // warn if parts sit closer than this (cutter + a little)
+      minGap: 8,                          // warn if parts sit closer than this — at least the cutter
     },
     // HQD 5+4 vertical drill bank, L layout (TBC: positions, diameters and which way each row runs)
     drillBank: [
@@ -36,7 +36,7 @@
     ],
     // ATC rack, 16 × ISO30 (TBC: what goes in each slot)
     tools: [
-      { slot: 1, name: '12 mm compression', dia: 12, use: 'cutting out' },
+      { slot: 1, name: '8 mm compression', dia: 8, use: 'cutting out' },
       { slot: 2, name: '6 mm down-cut',     dia: 6,  use: 'pockets, Cabineo, small parts' },
       { slot: 3, name: '35 mm hinge bit',   dia: 35, use: 'hinge cups' },
       { slot: 4, name: '15 mm Cabineo bit', dia: 15, use: 'Cabineo pockets' },
