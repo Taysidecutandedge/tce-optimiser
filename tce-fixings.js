@@ -128,8 +128,8 @@
     matrixUMA: {
       match: '\\bum\\s*-?a\\b|matrix\\s*runner',
       profile: { front: [37], rearByNL: { 300: [165, 261], 350: [165, 261], 400: [165, 261], 450: [165, 261], 500: [165, 325], 550: [165, 261, 357] } },
-      lineAboveBottomPanel: 46, frontGap: 5, depthClearance: 10,
-      fixing: 'pilot', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
+      lineAboveBottomPanel: 46, frontGap: 5, depthClearance: 18,   // Häfele: min cabinet depth = NL + 18
+      fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
       frontsListedTopFirst: true,
     },
     railWidth: 100,
@@ -473,7 +473,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.5',
+    addFixings, partToDXF, version:'0.6',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
