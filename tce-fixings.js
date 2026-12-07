@@ -75,8 +75,8 @@
         // Drilling distance range: 110° 3–7, 155° 3–8, thick door 3–7.
         blum:   { name: 'Blum CLIP top', cupDia: 35, cupDepth: 13, spacing: 45, offset: 9.5,
                   fixing: 'screw', insertaDia: 8, insertaDepth: 13, screwPilotDia: 2.5, screwPilotDepth: 3 },
-        // Häfele Metalla: 45/9.5 is the usual UK pattern; 48/6 and 52/5.5 exist. Cup depth varies by model — TBC
-        hafele: { name: 'Häfele Metalla', cupDia: 35, cupDepth: 12.5, spacing: 45, offset: 9.5,
+        // Häfele Metalla 540 110° (311.05.000): Ø35 cup, 45/9.5 screw-fixing pattern, cup depth min 12 (catalogue 9.15A)
+        hafele: { name: 'Häfele Metalla 540', cupDia: 35, cupDepth: 12.5, spacing: 45, offset: 9.5,
                   fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 3 },   // model TBC
       },
     },
@@ -98,6 +98,14 @@
       systemDia: 5, systemDepth: 13,
       lineHeight: null,                           // TBC: profile hole line above the carcass bottom, per drawer — from the drawer planning page
     },
+    // Häfele Metalla 540 plates (catalogue 9.15B/C), Ø5 × 12 holes for pre-mounted Euro screws,
+    // pilot marks for Hospa Ø3.5 countersunk screws.
+    //   cruciform4 (311.70.754 Euro / .752 Hospa): 4 points round a centre 37 from the front — 32 apart up/down and front/back
+    //   linear     (311.70.760 Euro): 2 holes 21 and 53 from the front, level with the hinge centre (5 mm offset on drawing — TBC)
+    hafelePlate: { type: 'cruciform4', fixing: 'hospa', dia: 5, depth: 12, pilotDia: 2.5, pilotDepth: 3,
+                   centreFromFront: 37, pair: 32, linearFirst: 21,
+                   // Häfele chart (600 wide door): 2 to ~1000, 3 to ~1600, 4 to ~2000, 5 to 2500
+                   countSteps: [ { upTo: 1000, count: 2 }, { upTo: 1600, count: 3 }, { upTo: 2000, count: 4 }, { upTo: 99999, count: 5 } ] },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
@@ -111,7 +119,8 @@
     return out;
   }
   let RULES = clone(DEFAULTS);
-  const hingeCount = h => { const st = RULES.hingePlate.countSteps.slice().sort((a, b) => a.upTo - b.upTo);
+  const makeOf = cab => String((cab.doors && cab.doors.make) || RULES.hinges.defaultMake).toLowerCase().includes('haf') ? 'hafele' : 'blum';
+  const hingeCount = (h, make) => { const st = (make === 'hafele' ? RULES.hafelePlate : RULES.hingePlate).countSteps.slice().sort((a, b) => a.upTo - b.upTo);
                             return (st.find(s => h <= s.upTo) || st[st.length - 1]).count; };
 
   // ---------------------------------------------------------------
@@ -207,8 +216,20 @@
     for (const d of doors) {
       const h = (d.hinge || '').toLowerCase();
       if (!(h === side || h === 'pair')) continue;
-      const P = RULES.hingePlate, count = hingeCount(Number(d.length));
+      const make = makeOf(cab), P = RULES.hingePlate, count = hingeCount(Number(d.length), make);
       for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
+        if (make === 'hafele') {
+          const Q = RULES.hafelePlate, t = String((cab.doors && cab.doors.plate) || Q.type).toLowerCase();
+          const qd = Q.fixing === 'hospa' ? Q.pilotDia : Q.dia, qdep = Q.fixing === 'hospa' ? Q.pilotDepth : Q.depth;
+          if (t.startsWith('lin')) {
+            ops.push(hole(c, Q.linearFirst, qd, qdep, 'Hinge Clip'), hole(c, Q.linearFirst + Q.pair, qd, qdep, 'Hinge Clip'));
+          } else {
+            const y = Q.centreFromFront, h2 = Q.pair / 2;
+            ops.push(hole(c - h2, y, qd, qdep, 'Hinge Clip'), hole(c + h2, y, qd, qdep, 'Hinge Clip'),
+                     hole(c, y - h2, qd, qdep, 'Hinge Clip'), hole(c, y + h2, qd, qdep, 'Hinge Clip'));
+          }
+          continue;
+        }
         const pd = P.fixing === 'pilot' ? P.pilotDia : P.dia, pdep = P.fixing === 'pilot' ? P.pilotDepth : P.depth;
         const type = String((cab.doors && cab.doors.plate) || P.type).toLowerCase();
         if (type.startsWith('horiz')) {
@@ -249,11 +270,10 @@
   // hinge cups, lined up with the hinge plates on the carcass end
   function doorOps(part, cab, g) {
     const Hs = RULES.hinges, P = RULES.hingePlate;
-    const makeKey = String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase().includes('haf') ? 'hafele'
-                  : String((cab.doors && cab.doors.make) || Hs.defaultMake).toLowerCase();
+    const makeKey = makeOf(cab);
     const M = Hs.makes[makeKey] || Hs.makes.blum;   // screw fixing: small Ø2.5 × 3 pilot marks beside the cup
     const L = Number(part.length), offsetDown = (g.H - L) / 2;     // door assumed centred on the carcass height
-    const count = hingeCount(L), ops = [];
+    const count = hingeCount(L, makeKey), ops = [];
     for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
       const B = (cab.doors && cab.doors.boringDistance != null) ? Number(cab.doors.boringDistance) : Hs.boringDistance;
       const x = c - offsetDown, y = M.cupDia / 2 + B;
@@ -346,7 +366,7 @@
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
       }
       if (g.k === 'wall') add('Wall hanger (pair)', 1);
-      for (const d of doors) add('Hinge', hingeCount(Number(d.length)));
+      for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
     }
     delete hardware['Hinge plate holes'];
     if (hardware['Hinge']) hardware['Hinge plate'] = hardware['Hinge'];   // one plate per hinge

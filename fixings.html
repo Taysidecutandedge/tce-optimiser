@@ -225,7 +225,7 @@ const FORM=[
   ['shelfPins.depth','Hole depth (Ø5)','mm'],
   ['snapShelfTo32','Round shelf positions to the 32 mm grid','bool'],
  ]],
- ['Hinge plates (carcass)',[
+ ['Blum hinge plates (carcass)',[
   ['hingePlate.type','Plate type when the builder doesn\'t say','select','',[['horizontal','Horizontal 20/32 (177H3100E)'],['cruciform','Cruciform 37/32 (174H7100E)']]],
   ['hingePlate.horizFirst','Horizontal plate: first hole in from the front','mm'],
   ['hingePlate.fromFront','Cruciform plate: holes in from the front','mm'],
@@ -234,7 +234,15 @@ const FORM=[
   ['hingePlate.fixing','Plate fixing','select','',[['system','EXPANDO / system screws — Ø5 holes'],['pilot','Chipboard screws — small pilot marks']]],
   ['hingePlate.depth','Hole depth (Ø5, EXPANDO)','mm'],
   ['hingePlate.pilotDepth','Pilot mark depth (chipboard screws)','mm'],
-  ['hingePlate.countSteps','Hinges per door by door height','steps','up to height : hinges — e.g. 900:2, 1600:3, 2000:4, 99999:5'],
+  ['hingePlate.countSteps','Blum hinges per door by door height','steps','up to height : hinges — e.g. 900:2, 1600:3, 2000:4, 99999:5'],
+ ]],
+ ['Häfele plates (carcass)',[
+  ['hafelePlate.type','Häfele plate type','select','',[['cruciform4','Cruciform 4-point (311.70.754 / .752)'],['linear','Linear (311.70.760)']]],
+  ['hafelePlate.fixing','Häfele plate screws','select','',[['hospa','Hospa Ø3.5 — pilot marks'],['euro','Pre-mounted Euro screws — Ø5 × 12 holes']]],
+  ['hafelePlate.centreFromFront','Cruciform centre in from the front','mm'],
+  ['hafelePlate.linearFirst','Linear plate: first hole in from the front','mm'],
+  ['hafelePlate.pair','Hole spacing','mm'],
+  ['hafelePlate.countSteps','Häfele hinges per door by door height','steps','e.g. 1000:2, 1600:3, 2000:4, 99999:5'],
  ]],
  ['Hinge cups (doors)',[
   ['hinges.defaultMake','Make when the builder doesn\'t say','select','',[['blum','Blum'],['hafele','Häfele']]],
