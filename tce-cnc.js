@@ -21,8 +21,10 @@
     cut: {
       toolDia: 8,                         // Rob: mostly 8 mm cutters (TBC exact tool)
       throughBy: 0.2,                     // how far a through cut goes into the spoilboard
-      layers: { fast: 'Fast Cut', slow: 'Slow Cut', micro: 'Micro Cut' },
-      slowBelowArea: 0.12,                // m² — smaller parts are cut slower / with onion skin
+      // parts sorted into four size bands, cut smallest first while the vacuum still has the whole sheet
+      layers: { fast: 'Fast Cut', medium: 'Medium Cut', slow: 'Slow Cut', micro: 'Micro Cut' },
+      mediumBelowArea: 0.4,               // m²
+      slowBelowArea: 0.12,                // m² — small parts are cut slower / with onion skin
       microBelowArea: 0.03,
       narrowBelow: 80,                    // parts narrower than this count as small whatever their area
       minGap: 8,                          // warn if parts sit closer than this — at least the cutter
@@ -105,6 +107,7 @@
     const a = (L * W) / 1e6, C = M.cut;
     if (a < C.microBelowArea) return C.layers.micro;
     if (a < C.slowBelowArea || Math.min(L, W) < C.narrowBelow) return C.layers.slow;
+    if (a < C.mediumBelowArea && C.layers.medium) return C.layers.medium;
     return C.layers.fast;
   }
 
@@ -149,6 +152,7 @@
         const at = placer(ox, oy, L, W, alongY);
         const tops = ops.map(o => {
           if (o.type === 'hole') { const [x, y] = at(o.x, o.y); return Object.assign({}, o, { x, y }); }
+          if (o.type === 'poly') return Object.assign({}, o, { pts: o.pts.map(([x, y]) => at(x, y)) });
           const [x1, y1] = at(o.x1, o.y1), [x2, y2] = at(o.x2, o.y2); return Object.assign({}, o, { x1, y1, x2, y2 });
         });
         const box = alongY ? { x: r1(ox), y: r1(oy), w: W, h: L } : { x: r1(ox), y: r1(oy), w: L, h: W };
@@ -245,6 +249,7 @@
     if (/^In\.Profile\.\./.test(lay)) return [4, 0];
     if (lay === L.micro) return [5, 0];
     if (lay === L.slow) return [6, 0];
+    if (lay === L.medium) return [6.5, 0];
     if (lay === L.fast) return [7, 0];
     if (lay === 'Label') return [9, 0];
     return [8, 0];
@@ -274,6 +279,11 @@
       for (const o of ops) {
         const lay = layerFor(o);
         if (o.type === 'hole') put(lay, '0', 'CIRCLE', '8', lay, '10', mx(o.x), '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
+        else if (o.type === 'poly') {
+          put(lay, '0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
+          for (const [x, y] of o.pts) put(lay, '0', 'VERTEX', '8', lay, '10', mx(x), '20', y, '30', r1(T - o.depth));
+          put(lay, '0', 'SEQEND', '8', lay);
+        }
         else put(lay, '0', 'LINE', '8', lay, '10', mx(o.x1), '20', o.y1, '30', r1(T - o.depth), '11', mx(o.x2), '21', o.y2, '31', r1(T - o.depth));
       }
     }
@@ -296,7 +306,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, sheetToDXF, hasBackSide, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.5' };
+  const api = { buildSheets, sheetToDXF, hasBackSide, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.6' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);

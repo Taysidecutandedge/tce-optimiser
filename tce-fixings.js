@@ -39,6 +39,10 @@
       // pocket in the connector panel: overlapping Ø15 holes, distance in from its edge
       pocket: [ { at: 0, depth: 11 }, { at: 3.6, depth: 11 }, { at: 14.8, depth: 11.1 }, { at: 26, depth: 11 } ],
       pocketDia: 15,
+      pocketOutline: true,   // cut the pocket as ONE outline (the overlapping circles merged, stopped 0.5 past the
+                             // panel edge) rather than four circles — overlapping circles in a VCarve pocket leave
+                             // islands, and the circle on the edge spilled 7.5 mm into the gap towards the next part
+      pocketOverrun: 0.5,
       flushRebate: { from: -0.5, to: 26, depth: 1.2 },   // Cabineo Flush line cut (cap version)
       edgeBottom: 50,      // bottom / full top: first connector in from front and back
       edgeBack: 45,        // back: first connector in from top and bottom
@@ -206,7 +210,19 @@
     const C = RULES.cabineo, ops = [];
     const L = part.length, W = part.width;
     const at = d => edge === 'x0' ? [d, pos] : edge === 'xL' ? [L - d, pos] : edge === 'y0' ? [pos, d] : [pos, W - d];
-    for (const p of C.pocket) { const [x, y] = at(p.at); ops.push(hole(x, y, C.pocketDia, p.depth, 'Cabineo')); }
+    if (C.pocketOutline) {
+      // u = distance in from the edge, v = across it; union of the circles, clipped at u = -overrun
+      const r = C.pocketDia / 2, cs = C.pocket.map(p => p.at), depth = Math.max(...C.pocket.map(p => p.depth));
+      const u0 = -C.pocketOverrun, u1 = Math.max(...cs) + r, top = [];
+      const vAt = u => Math.max(0, ...cs.map(c => { const d = u - c; return d * d <= r * r ? Math.sqrt(r * r - d * d) : 0; }));
+      const steps = Math.ceil((u1 - u0) / 0.5);
+      for (let i = 0; i <= steps; i++) { const u = Math.min(u1, u0 + i * (u1 - u0) / steps); top.push([u, vAt(u)]); }
+      const ring = top.map(([u, v]) => [u, v]).concat(top.slice().reverse().map(([u, v]) => [u, -v]));
+      const pt = (u, v) => edge === 'x0' ? [u, pos + v] : edge === 'xL' ? [L - u, pos + v] : edge === 'y0' ? [pos + v, u] : [pos + v, W - u];
+      ops.push({ type: 'poly', pts: ring.map(([u, v]) => pt(u, v).map(r1)), depth, purpose: 'Cabineo', dia: C.pocketDia });
+    } else {
+      for (const p of C.pocket) { const [x, y] = at(p.at); ops.push(hole(x, y, C.pocketDia, p.depth, 'Cabineo')); }
+    }
     const [ax, ay] = at(C.flushRebate.from), [bx, by] = at(C.flushRebate.to);
     ops.push(line(ax, ay, bx, by, C.flushRebate.depth, 'Cabineo Flush'));
     return ops;
@@ -547,6 +563,7 @@
   function layerFor(op) {
     // CabinetSense Toolpath Checker names: Strategy..d(tool).#depth — the gadget matches toolpaths by these names
     if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
+    if (op.type === 'poly') return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
     if (op.purpose === 'Hinge Cup') return `Drilling..d(35mm).${fmtDepth(op.depth)}`;          // 35 mm hinge bit
     if (op.purpose === 'Cabineo' && op.dia >= 10) return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
     if (op.purpose === 'Leg') return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
@@ -566,6 +583,11 @@
     for (const op of part.ops || []) {
       const lay = layerFor(op);
       if (op.type === 'hole') out.push('0', 'CIRCLE', '8', lay, '10', op.x, '20', op.y, '30', z(op), '40', op.dia / 2);
+      else if (op.type === 'poly') {
+        out.push('0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
+        for (const [x, y] of op.pts) out.push('0', 'VERTEX', '8', lay, '10', x, '20', y, '30', r1(T - op.depth));
+        out.push('0', 'SEQEND', '8', lay);
+      }
       else if (op.type === 'line') out.push('0', 'LINE', '8', lay, '10', op.x1, '20', op.y1, '30', r1(T - op.depth), '11', op.x2, '21', op.y2, '31', r1(T - op.depth));
     }
     const label = `${part.partId}.${part.cabinetId}.${part.name || part.role}`;
@@ -575,7 +597,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.11',
+    addFixings, partToDXF, version:'0.12',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
