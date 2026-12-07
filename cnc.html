@@ -180,8 +180,8 @@ async function loadJob(){
   const id=$('jobsel').value; JOBDATA=null; BUILT=null; $('dl').disabled=true;
   if(!id){$('out').innerHTML='';return;}
   $('out').innerHTML='<div class="note">Loading…</div>';
-  try{ const r=await fetch(SB_URL+'/rest/v1/tce_jobs?select=job_name,job_data&id=eq.'+id,{headers:H()}); const d=await r.json();
-    JOBDATA=d[0]&&d[0].job_data; JOBDATA._name=d[0]&&d[0].job_name; render();
+  try{ const r=await fetch(SB_URL+'/rest/v1/tce_jobs?select=job_name,job_data,cabinet_job&id=eq.'+id,{headers:H()}); const d=await r.json();
+    JOBDATA=d[0]&&d[0].job_data; if(JOBDATA){ JOBDATA._name=d[0].job_name; if(d[0].cabinet_job) JOBDATA.cabinetJob=d[0].cabinet_job; } render();
   }catch(e){$('out').innerHTML='<div class="warn">Could not load the job</div>';}
 }
 

@@ -359,7 +359,7 @@ let JOB=null, OUT=null, JOBS=[];
 async function loadJobList(){
   let opts='<option value="">Choose a job…</option><option value="__sample">Sample cabinet job (sink base, drawer base, wall unit)</option>';
   try{
-    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?select=id,job_name,saved_at,job_data->cabinetJob&job_data->cabinetJob=not.is.null&order=saved_at.desc&limit=50',{headers:H()});
+    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?select=id,job_name,saved_at,cabinet_job&cabinet_job=not.is.null&order=saved_at.desc&limit=50',{headers:H()});
     JOBS=r.ok?await r.json():[];
     opts+=JOBS.map(j=>`<option value="${j.id}">${esc(j.job_name||'Job '+j.id)} · ${new Date(j.saved_at).toLocaleDateString('en-GB')}</option>`).join('');
   }catch(e){}
@@ -368,7 +368,7 @@ async function loadJobList(){
 async function loadSelectedJob(){
   const v=$('jobsel').value; if(!v) return;
   if(v==='__sample'){ try{ JOB=await (await fetch('./tce-cabinet-job-SAMPLE.json',{cache:'no-store'})).json(); }catch(e){ toast('Sample file not found',true); return; } }
-  else { const j=JOBS.find(x=>String(x.id)===v); JOB=j&&j.cabinetJob; }
+  else { const j=JOBS.find(x=>String(x.id)===v); JOB=j&&j.cabinet_job; }
   render();
 }
 function loadFile(inp){
