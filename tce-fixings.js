@@ -80,6 +80,24 @@
                   fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 3 },   // model TBC
       },
     },
+    // Blum LEGRABOX cabinet profile fixing positions (catalogue p.247), distances from the cabinet's FRONT edge.
+    // Front holes 37 and 69 (+ an optional chipboard screw at 18); rear holes = 37 + the catalogue figure.
+    // Height of the hole line comes from the drawer type and front layout — NOT SET YET, so no runner holes
+    // are drilled until legrabox.lineHeight is filled in on the rules page.
+    legrabox: {
+      profile750: {   // 40 kg
+        front: [37, 69],
+        rearByNL: { 270: [197], 300: [229], 350: [229, 261], 400: [261, 293], 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357] },
+      },
+      profile753: {   // 70 kg
+        front: [37, 69],
+        rearByNL: { 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357], 650: [261, 293, 357, 453] },
+      },
+      useProfile: 'profile750',
+      fixing: 'pilot', dia: 2.5, depth: 3,        // chipboard screws Ø4 × 15: pilot marks; 'system' = Ø5 holes
+      systemDia: 5, systemDepth: 13,
+      lineHeight: null,                           // TBC: profile hole line above the carcass bottom, per drawer — from the drawer planning page
+    },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
@@ -311,8 +329,12 @@
           case 'drawer carcass side': case 'drawer carcass top rail': case 'other': break;
           default: warnings.push(`${cab.cabinetId} ${p.partId}: unknown role '${p.role}'`);
         }
-        if (cab.drawers && cab.drawers.count && (p.role === 'left end' || p.role === 'right end'))
-          warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — link to the drawer set-out tool`);
+        if (cab.drawers && cab.drawers.count && (p.role === 'left end' || p.role === 'right end')) {
+          const isLegra = /legra/i.test(cab.drawers.runner || '');
+          warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — ` +
+            (isLegra ? 'LEGRABOX depth positions are in; the hole-line height per drawer still needs the drawer planning page'
+                     : 'link to the drawer set-out tool'));
+        }
         // drop exact duplicates (e.g. a pair of doors asking for the same hinge plates twice)
         const seen = new Set();
         ops = ops.filter(o => { const k = JSON.stringify(o); if (seen.has(k)) return false; seen.add(k); return true; });
