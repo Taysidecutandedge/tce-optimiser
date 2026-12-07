@@ -751,9 +751,29 @@ function _ocFromScan(text){
   if(/^OC-[A-Z0-9]{3,}$/i.test(t)) return t.toUpperCase();
   return null;
 }
+// The collect list, worked out from the nest on screen. The list itself is only built by a
+// fresh Calculate, so a job opened from its saved layout came up with no list (or the last
+// job's), and every scan said "not on this job's list" for boards that plainly were.
+function _collectListFromSheets(sheets){
+  const t={};
+  (sheets||[]).forEach(s=>{ if(!s||!s._isOffcut||!s.placements||!s.placements.length) return;
+    const src=(typeof _ocFor==='function'?_ocFor(s._offcutId):null)||(_offcutStock||[]).find(o=>String(o.id)===String(s._offcutId))||{};
+    const k=s._offcutId;
+    if(!t[k]) t[k]={id:s._offcutId,code:s._offcutCode,l:s._offL,w:s._offW,count:0,
+                    mat:src.name||s.name||'',loc:src.location||''};
+    t[k].count++; });
+  return Object.values(t);
+}
 function _tickScannedOffcut(code){
-  const list=window._lastUsedOffcuts||[];
-  const hit=list.find(x=>String(x.code||'').toUpperCase()===code);
+  let list=window._lastUsedOffcuts||[];
+  let hit=list.find(x=>String(x.code||'').toUpperCase()===code);
+  if(!hit && (_lastSheets||[]).some(s=>s&&s._isOffcut&&String(s._offcutCode||'').toUpperCase()===code)){
+    // on the nest but not on the list: the list is stale — rebuild it from the nest and redraw
+    window._lastUsedOffcuts=_collectListFromSheets(_lastSheets);
+    try{ renderResults(_lastSheets,_lastUnplaced||[]); }catch(e){}
+    list=window._lastUsedOffcuts;
+    hit=list.find(x=>String(x.code||'').toUpperCase()===code);
+  }
   if(!hit){ toast(code+' is not on this job’s list — check you have the right board',true); return; }
   const cb=document.querySelector('.oc-use[data-id="'+hit.id+'"]');
   if(!cb){ toast(code+' is on the list but its row is not on screen',true); return; }
@@ -1707,6 +1727,7 @@ async function cloudLoadJob(id){
       if(_lastSheets.some(s=>s&&s.placements&&s.placements.length)){
         if(_nestMatchesParts()){
           _lastUnplaced=[];
+          window._lastUsedOffcuts=_collectListFromSheets(_lastSheets);   // the saved layout's own collect list
           try{ _saveNest(); }catch(e){}
           setTimeout(()=>{ try{ renderResults(_lastSheets,_lastUnplaced); _resumeNestUI(); }catch(e){} },0);
         } else {
@@ -1885,6 +1906,7 @@ function _resumeNestUI(){
     // no use when you need to know which offcuts to go and find.
     // ".stat" is the summary row renderResults draws — if it isn't there, the results aren't.
     if(!ma.querySelector('.stat')){
+      if(!(window._lastUsedOffcuts||[]).length) window._lastUsedOffcuts=_collectListFromSheets(_lastSheets);
       try{ renderResults(_lastSheets, _lastUnplaced||[]); }catch(e){}
     }
     if(!document.getElementById('nestResumeBar')){
