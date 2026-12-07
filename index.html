@@ -780,6 +780,7 @@ function _tickScannedOffcut(code){
   if(cb.disabled){ toast(code+' is already marked used'); return; }
   if(cb.checked){ toast(code+' already ticked'); return; }
   cb.checked=true;
+  _pickSave(hit.id, code, true);
   const row=cb.closest('.oc-row');
   if(row){
     row.scrollIntoView({block:'center',behavior:'smooth'});
@@ -792,6 +793,58 @@ function _tickScannedOffcut(code){
   toast('✓ '+code+' — '+done+' of '+all.length+' collected');
   if(done===all.length && all.length) setTimeout(()=>toast('All offcuts collected — ready to cut'),1000);
 }
+// ── Shared picks ────────────────────────────────────────────────────────────
+// Ticks in the collect list are saved to the database, so the iPad doing the rounds with the
+// scanner and the screen at the saw show the same picks, and a refresh doesn't lose them.
+// Each screen re-reads the picks every few seconds while the list is showing.
+const _pickRecent={};   // offcut id -> time this screen last changed it (don't let a poll undo it mid-save)
+function _pickKey(){
+  if(_loadedCloudJobId) return 'job:'+_loadedCloudJobId;
+  const p=String(projectName||'').toLowerCase().replace(/\s+/g,' ').trim();
+  return p?('proj:'+p):'';
+}
+async function _pickSave(id, code, on){
+  _pickRecent[String(id)]=Date.now();
+  const k=_pickKey(); if(!_sbToken||!k) return;
+  try{
+    if(on) await fetch(SB_URL+'/rest/v1/tce_offcut_picks?on_conflict=user_id,job_key,offcut_id',{method:'POST',
+      headers:{...sbAuthH(),'Prefer':'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify({job_key:k, offcut_id:String(id), code:code||null})});
+    else await fetch(SB_URL+'/rest/v1/tce_offcut_picks?job_key=eq.'+encodeURIComponent(k)+'&offcut_id=eq.'+encodeURIComponent(String(id)),
+      {method:'DELETE',headers:sbAuthH()});
+  }catch(e){}
+}
+async function _pickSync(){
+  const boxes=[...document.querySelectorAll('.oc-use')];
+  const k=_pickKey(); if(!boxes.length||!_sbToken||!k) return;
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_offcut_picks?select=offcut_id&job_key=eq.'+encodeURIComponent(k),{headers:sbAuthH()});
+    if(!r.ok) return;
+    const ids=new Set((await r.json()).map(x=>String(x.offcut_id)));
+    const now=Date.now();
+    boxes.forEach(cb=>{
+      if(cb.disabled) return;
+      const id=cb.getAttribute('data-id');
+      if(now-(_pickRecent[id]||0)<6000) return;
+      const on=ids.has(id);
+      if(cb.checked!==on){
+        cb.checked=on;
+        const row=cb.closest('.oc-row');
+        if(row&&on){ const was=row.style.background; row.style.background='rgba(40,170,90,.35)'; setTimeout(()=>{ row.style.background=was; },900); }
+      }
+    });
+  }catch(e){}
+}
+document.addEventListener('change',ev=>{
+  const cb=ev.target;
+  if(!cb||!cb.classList||!cb.classList.contains('oc-use')) return;
+  const id=cb.getAttribute('data-id');
+  const x=(window._lastUsedOffcuts||[]).find(o=>String(o.id)===id);
+  _pickSave(id, x&&x.code, cb.checked);
+});
+setInterval(()=>{ if(document.visibilityState==='visible') _pickSync(); }, 4000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') _pickSync(); });
+
 // A handheld scanner is a keyboard: a burst of characters, far faster than typing, ending in
 // Enter. Typing in a real field is never touched, so the cutlist and every other input still
 // behave normally.
@@ -4852,6 +4905,7 @@ async function tryBetterNest(){
   }
 }
 function renderResults(sheets,unplaced){
+  setTimeout(()=>{ try{ _pickSync(); }catch(e){} },0);   // put back picks made on any screen
   // Store for print
   _lastSheets=sheets; _lastUnplaced=unplaced;
   _saveNest();   // keep this exact layout so a refresh mid-cut restores the SAME nest
