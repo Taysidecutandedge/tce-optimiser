@@ -459,15 +459,16 @@
   // ---------------------------------------------------------------
   const fmtDepth = d => (d === 'through' ? 'DT' : `#${d}mm`);
   function layerFor(op) {
+    // CabinetSense Toolpath Checker names: Strategy..d(tool).#depth — the gadget matches toolpaths by these names
     if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
-    if (op.dia >= 10 && op.purpose === 'Cabineo') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
-    if (op.purpose === 'Leg') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
-    if (op.purpose === 'Hinge Cup') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;   // Ø35 cup pocketed with a cutter
-    if (op.purpose === 'Hanger') return `In.Profile..d(0.25).${fmtDepth(op.depth)}`;
-    if (op.purpose === 'Hanger access') return `In.Profile..d(0.375).DT`;
-    if (op.purpose === 'Screw') return `Drilling..d(0.125).DT`;
+    if (op.purpose === 'Hinge Cup') return `Drilling..d(35mm).${fmtDepth(op.depth)}`;          // 35 mm hinge bit
+    if (op.purpose === 'Cabineo' && op.dia >= 10) return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Leg') return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger') return `Drilling..d(10mm).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger access') return `In.Profile..d(8mm).DT`;
     return `Drilling..d(${op.dia}mm).${fmtDepth(op.depth)}`;
   }
+
   function partToDXF(part, opts) {
     const o = Object.assign({ cutLayer: 'Fast Cut' }, opts);
     const T = Number(part.thickness) || 18, L = Number(part.length), W = Number(part.width);

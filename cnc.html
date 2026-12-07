@@ -229,7 +229,7 @@ async function downloadZip(){
   const zip=new JSZip(), base=(BUILT.job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
   for(const s of BUILT.sheets) zip.file(`${base}_sheet${String(s.no).padStart(2,'0')}_${(s.material||'').replace(/[^\w\-]+/g,'_')}.dxf`,TCECNC.sheetToDXF(s,BUILT));
   zip.file(base+'_labels.csv',TCECNC.labelsCSV(BUILT));
-  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: Sheet = board outline (don't cut); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nlabels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
+  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nlabels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
   const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=base+'_CNC.zip'; a.click();
 }
 
