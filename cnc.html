@@ -186,7 +186,7 @@ async function loadJob(){
 }
 
 const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b','Divider screw':'#9aa3b2','Tenso locator':'#ff7fd0'};
-const LAYCOL={'Fast Cut':'#d4820a','Slow Cut':'#e0b03c','Micro Cut':'#f06b6b'};
+const LAYCOL={'Fast Cut':'#d4820a','Medium Cut':'#c9a227','Slow Cut':'#e0b03c','Micro Cut':'#f06b6b'};
 function render(){
   if(!JOBDATA) return;
   const sheets=JOBDATA.lastResult&&JOBDATA.lastResult.sheets;
@@ -212,6 +212,7 @@ function sheetCard(s){
     g+=`<rect x="${X(B.x)}" y="${Y(B.y+B.h)}" width="${B.w}" height="${B.h}" fill="${p.machined?'#22303f':'#262a33'}" stroke="${LAYCOL[p.cutLayer]||'#d4820a'}" stroke-width="4"><title>${esc((p.partId?p.partId+' ':'')+p.name+' '+p.L+'×'+p.W+' · '+p.cutLayer)}</title></rect>`;
     for(const o of p.ops){
       if(o.type==='hole') g+=`<circle cx="${X(o.x)}" cy="${Y(o.y)}" r="${Math.max(o.dia/2,4)}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"${o.side==='back'?' stroke-dasharray="5 4"':''}/>`;
+      else if(o.type==='poly') g+=`<polygon points="${o.pts.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
       else g+=`<line x1="${X(o.x1)}" y1="${Y(o.y1)}" x2="${X(o.x2)}" y2="${Y(o.y2)}" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
     }
   }
@@ -251,10 +252,11 @@ const FORM=[
   ['cut.toolDia','Main cutter diameter','mm','TBC'],
   ['cut.minGap','Parts must be at least this far apart','mm','Use this as the optimiser kerf for CNC jobs'],
   ['cut.throughBy','Through cuts go this far into the spoilboard','mm'],
+  ['cut.mediumBelowArea','Medium part (Medium Cut) under this area','m²'],
   ['cut.slowBelowArea','Small part (Slow Cut) under this area','m²'],
   ['cut.microBelowArea','Tiny part (Micro Cut) under this area','m²'],
   ['cut.narrowBelow','Also Slow Cut if narrower than','mm'],
-  ['cut.layers.fast','Layer name — normal parts','text'],['cut.layers.slow','Layer name — small parts','text'],['cut.layers.micro','Layer name — tiny parts','text'],
+  ['cut.layers.fast','Layer name — normal parts','text'],['cut.layers.medium','Layer name — medium parts','text'],['cut.layers.slow','Layer name — small parts','text'],['cut.layers.micro','Layer name — tiny parts','text'],
  ]],
  ['Labeller',[
   ['labeller.enabled','Labels on','bool'],
