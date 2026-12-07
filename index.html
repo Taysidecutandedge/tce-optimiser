@@ -1911,6 +1911,17 @@ function _saveNest(){
 // last job sits there looking authoritative. Rather than remember which job a nest came from
 // — one more thing to get out of step — just ask the nest what it contains and compare.
 // A nest is ours if nearly every panel in it is a part we actually have.
+// Which cutlist part a placed panel came from: "label|LxW". A laminated (LAM×2) layer is
+// placed under "<label> ·LAM×2" at its OVERSIZE cut size, so match it on the plain label and
+// its finished size (_finL/_finW). Comparing the raw label and size made every glued layer
+// look like a stranger: on Steph office the 10 worktop/shelf layers were 16% of the sheet,
+// over the 10% slack, so a fresh Calculate was refused as "not this job's parts" on save.
+function _plKey(pl){
+  const lab=String(pl.label||'').replace(/\s*·LAM×2$/,'');
+  const L=(pl._lam && pl._finL!=null)?pl._finL:(pl.origL||0);
+  const W=(pl._lam && pl._finW!=null)?pl._finW:(pl.origW||0);
+  return lab+'|'+Math.round(L)+'x'+Math.round(W);
+}
 function _nestMatchesParts(){
   if(!_lastSheets || !_lastSheets.length) return false;
   const want=new Set();
@@ -1920,7 +1931,7 @@ function _nestMatchesParts(){
   _lastSheets.forEach(s=>(s.placements||[]).forEach(pl=>{
     if(pl._isCrosscut||pl._isPickupStrip||pl._isTrim||pl._isRipStrip) return;   // saw-made offcuts
     total++;
-    if(want.has(String(pl.label||'')+'|'+Math.round(pl.origL||0)+'x'+Math.round(pl.origW||0))) hit++;
+    if(want.has(_plKey(pl))) hit++;
   }));
   // Allow a little slack for a part edited since the nest ran; a wholesale mismatch is a
   // different job's layout and must never be saved or shown against this one.
@@ -2644,9 +2655,11 @@ function renderStaleNest(){
   const seen={};
   const bump=(label,l,w,n)=>{ const k=String(label||'').replace(/\s*·LAM×2$/,'')+'|'+Math.round(l)+'x'+Math.round(w);
     seen[k]=(seen[k]||0)+(n||1); };
-  (_lastSheets||[]).forEach(s=>(s.placements||[]).forEach(p=>bump(p.label,p.origL,p.origW)));
-  (_lastUnplaced||[]).forEach(p=>bump(p.label,p.origL||p.l,p.origW||p.w));
-  (window._lastExcludedCut||[]).forEach(p=>bump(p.label,p.l,p.w));
+  // Laminated layers sit at their oversize cut size — count them at the finished size.
+  const fin=(p,k)=>(p._lam && p[k==='L'?'_finL':'_finW']!=null)?p[k==='L'?'_finL':'_finW']:null;
+  (_lastSheets||[]).forEach(s=>(s.placements||[]).forEach(p=>bump(p.label,fin(p,'L')??p.origL,fin(p,'W')??p.origW)));
+  (_lastUnplaced||[]).forEach(p=>bump(p.label,fin(p,'L')??(p.origL||p.l),fin(p,'W')??(p.origW||p.w)));
+  (window._lastExcludedCut||[]).forEach(p=>bump(p.label,fin(p,'L')??p.l,fin(p,'W')??p.w));
   let missing=0; const names=[];
   Object.keys(want).forEach(k=>{
     const gap=want[k]-(seen[k]||0);
@@ -3540,7 +3553,7 @@ function _calculateInner(opts){
       // Already cut? Count it off and leave it out of the nest.
       if(_exclude){
         const k=String(piece.label||'')+'|'+Math.round(pl)+'x'+Math.round(pw);
-        if(_exclude[k]>0){ _exclude[k]--; _excluded.push({label:piece.label, l:pl, w:pw, mat:p.matName||''}); continue; }
+        if(_exclude[k]>0){ _exclude[k]--; _excluded.push({label:piece.label, l:pl, w:pw, mat:p.matName||'', _lam:!!p.laminate, _finL:p.l, _finW:p.w}); continue; }
       }
       basePieces.push(piece);
     }
