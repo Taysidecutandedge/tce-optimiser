@@ -1,0 +1,498 @@
+/* =====================================================================
+   TCE Fixings Module  v0.1  (Dec 2026)
+   ---------------------------------------------------------------------
+   Reads a 'tce-cabinet-job' (from the Cabinet Builder) and adds the CNC
+   machining to every part using RCC Joinery's build rules:
+     Cabineo throughout, Rob's 3-hole shelf rule, hinge plates, legs,
+     wall hangers, back-to-bottom screws.
+   Also writes one DXF per part in CabinetSense layer format, so the
+   CabinetSense VCarve gadgets build the toolpaths.
+
+   Use in a browser:   <script src="tce-fixings.js"></script>
+                       const out = TCEFixings.addFixings(cabinetJob);
+   Use in Node:        const TCEFixings = require('./tce-fixings.js');
+
+   PART COORDINATES (every part):
+     X = along the part's length (grain), Y = across its width, in mm,
+     from the part's corner as it lies on the machine, machined face up.
+     Ends:      X=0 at the bottom edge, Y=0 at the front edge, interior face up.
+     Bottom:    X=0 at the left end, Y=0 at the front edge, underside up.
+     Full top:  X=0 at the left end, Y=0 at the front edge, top face up.
+     Top rails: X=0 at the left end, Y=0 at the rail's front edge, top face up.
+     Back:      X=0 at the bottom edge, Y=0 at the left edge, rear face up.
+     Doors:     X=0 at the bottom edge, Y=0 at the hinge edge, inside face up.
+   Every machining op sits on the face that is up, so no part needs flipping
+   except dividers with shelf holes on both faces.
+
+   Values marked TBC are defaults waiting for Rob's confirmation.
+   ===================================================================== */
+(function (root) {
+  'use strict';
+
+  // ---------------------------------------------------------------
+  // RULES — every number Rob may want to change lives here
+  // ---------------------------------------------------------------
+  const DEFAULTS = {
+    cabineo: {
+      pilotDia: 5, pilotDepth: 12,          // in the panel the screw goes into
+      pilotFromFace: 5.8,                    // pilot centre, in from the joining panel's outer face
+      // pocket in the connector panel: overlapping Ø15 holes, distance in from its edge
+      pocket: [ { at: 0, depth: 11 }, { at: 3.6, depth: 11 }, { at: 14.8, depth: 11.1 }, { at: 26, depth: 11 } ],
+      pocketDia: 15,
+      flushRebate: { from: -0.5, to: 26, depth: 1.2 },   // Cabineo Flush line cut (cap version)
+      edgeBottom: 50,      // bottom / full top: first connector in from front and back
+      edgeBack: 45,        // back: first connector in from top and bottom
+      wallBackTop: 115,    // wall units: top back connector kept below the hanger cover caps (CC2 reaches 18+73.5+15 = 106.5)
+      railAt: [30, 62],    // across a 100 mm top rail
+      maxGap: { base: 220, wall: 220, tall: 300, 'drawer base': 220, media: 220, open: 220 },
+    },
+    shelfPins: { dia: 5, depth: 12, fromFront: 37, fromBack: 37, step: 32,
+                 backRowFrom: 'backPanel' },  // TBC: measure back row from back panel face ('backPanel') or rear edge ('rearEdge')
+    snapShelfTo32: false,                      // TBC
+    // Blum CLIP mounting plates with EXPANDO (pre-mounted screws, split dowels): Ø5 × 11 holes.
+    //   horizontal (177H3100E): 20/32 — holes 20 and 52 in from the front, level with the hinge centre
+    //   cruciform  (174H7100E): 37/32 — holes 37 in from the front, 32 apart vertically about the hinge centre
+    hingePlate: { type: 'horizontal',   // default; the builder can send doors.plate = 'horizontal' | 'cruciform'
+                  dia: 5, depth: 11, fromFront: 37, pair: 32, horizFirst: 20, fromEnd: 81.5,
+                  fixing: 'system', pilotDia: 2.5, pilotDepth: 3,   // 'system' = EXPANDO Ø5 holes; 'pilot' = chipboard screw marks
+                  // hinges per door by front height — Blum chart (600 wide door): 2 to ~750, 3 to 1500, 4 to ~2100, 5 to 2500
+                  countSteps: [ { upTo: 750, count: 2 }, { upTo: 1500, count: 3 }, { upTo: 2100, count: 4 }, { upTo: 99999, count: 5 } ] },
+    legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76,
+            middleIfOver: 600 },               // TBC: add a middle pair when the bottom is longer than this
+    backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150 },
+    // Italiana Ferramenta LIBRA H2 cabinet hanger (63420020ZN), fixed under the top, behind the back (16–21 void).
+    //   End: 4 × Ø10 dowel holes, first 37 below the underside of the top, then every 32,
+    //        5 behind the back panel's rear face (15 from the rear edge with the back set in 20).
+    //   Back: CC2 cover cap = two overlapping Ø30 holes, centres 49 and 73.5 below the underside of the top,
+    //         19.5 in from each end's inside face.
+    hanger: {
+      make: 'Libra H2',
+      endHoles: { dia: 10, depth: 12, behindBack: 5, firstBelowTop: 37, step: 32, count: 4 },
+      backCutout: { type: 'cc2', dia: 30, belowTop: [49, 73.5], fromSide: 19.5 },
+    },
+    // Default shelf count when the builder sends none (Rob: base 1, wall 2, tall wall 3)
+    shelfDefaults: { base: 1, wall: 2, tallWall: 3, tallWallFrom: 900, tall: 4, media: 1, open: 1 },
+    // Hinge cups on the door. Door coordinates: inside face up, X along the door's length from its
+    // bottom edge, Y across from the HINGE edge (Y=0 on the hinge edge).
+    hinges: {
+      defaultMake: 'blum',            // used when the builder sends no doors.make
+      boringDistance: 5,              // Rob's standard; cup centre from hinge edge = 17.5 + boring distance.
+                                      // Override per cabinet with doors.boringDistance (thick doors, other hinge actions)
+      makes: {
+        // Blum CLIP top (BLUMOTION): Ø35 cup; fixing holes 45 apart, 9.5 from the cup centre.
+        // Catalogue minimum cup depth: 110° hinge 13, 155° hinge 11.7, thick-door hinge 12.3 — 13 covers all.
+        // Drilling distance range: 110° 3–7, 155° 3–8, thick door 3–7.
+        blum:   { name: 'Blum CLIP top', cupDia: 35, cupDepth: 13, spacing: 45, offset: 9.5,
+                  fixing: 'screw', insertaDia: 8, insertaDepth: 13, screwPilotDia: 2.5, screwPilotDepth: 3 },
+        // Häfele Metalla 540 110° (311.05.000): Ø35 cup, 45/9.5 screw-fixing pattern, cup depth min 12 (catalogue 9.15A)
+        hafele: { name: 'Häfele Metalla 540', cupDia: 35, cupDepth: 12.5, spacing: 45, offset: 9.5,
+                  fixing: 'screw', insertaDia: 8, insertaDepth: 12.5, screwPilotDia: 2.5, screwPilotDepth: 3 },   // model TBC
+      },
+    },
+    // Blum LEGRABOX. Depth positions from the catalogue (p.247); heights and front drilling from the
+    // LDL LEGRABOX drilling sheets (720 carcass, 18 mm panels, overlay, 2.5 top/bottom gap, 5 mm between fronts).
+    //   Cabinet profile line: first = bottom panel thickness + 38 (56 on an 18 mm bottom);
+    //   each next line = previous line + the front below it + the gap between fronts.
+    //   Holes along each line, from the cabinet front: 37, 69, then the rear holes for the runner length.
+    //   Drawer fronts: Ø2.5 × 3 pilots 30 in from each side, 66.5 and 98.5 up from the front's bottom edge,
+    //   plus one 96 higher (194.5) on high-fronted C pull-outs.
+    legrabox: {
+      profile750: { front: [37, 69],
+        rearByNL: { 270: [197], 300: [229], 350: [229, 261], 400: [261, 293], 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357] } },
+      profile753: { front: [37, 69],
+        rearByNL: { 450: [261, 293], 500: [261, 293, 357], 550: [261, 293, 357], 600: [261, 293, 357], 650: [261, 293, 357, 453] } },
+      useProfile: 'profile750',
+      lineAboveBottomPanel: 38, frontGap: 5,
+      depthClearance: 3,                            // longest runner that fits: NL <= inside depth - this (builder can send drawers.nl)
+      fixing: 'system', dia: 5, depth: 15,          // LDL sheets: Ø5 × 15 (system screws); 'pilot' = chipboard screw marks
+      pilotDia: 2.5, pilotDepth: 3,
+      frontHoles: { fromSide: 30, heights: [66.5, 98.5], cExtra: 96, cFromFrontHeight: 250, dia: 2.5, depth: 3 },
+      frontsListedTopFirst: true,                   // builder lists drawer fronts top to bottom
+    },
+    // Häfele Metalla 540 plates (catalogue 9.15B/C), Ø5 × 12 holes for pre-mounted Euro screws,
+    // pilot marks for Hospa Ø3.5 countersunk screws.
+    //   cruciform4 (311.70.754 Euro / .752 Hospa): 4 points round a centre 37 from the front — 32 apart up/down and front/back
+    //   linear     (311.70.760 Euro): 2 holes 21 and 53 from the front, level with the hinge centre (5 mm offset on drawing — TBC)
+    hafelePlate: { type: 'cruciform4', fixing: 'euro', dia: 5, depth: 12, pilotDia: 2.5, pilotDepth: 3,
+                   centreFromFront: 37, pair: 32, linearFirst: 21,
+                   // Häfele chart (600 wide door): 2 to ~1000, 3 to ~1600, 4 to ~2000, 5 to 2500
+                   countSteps: [ { upTo: 1000, count: 2 }, { upTo: 1600, count: 3 }, { upTo: 2000, count: 4 }, { upTo: 99999, count: 5 } ] },
+    // Häfele Matrix Box Slim A H175 (519.05.0XX / .1XX), from the Häfele fitting sheet 732.25.177.
+    //   Runner hole line 47.5 above the top of the carcass bottom (65.5 from the end's bottom edge on an 18 bottom);
+    //   further lines follow the fronts the same way as LEGRABOX. Holes from the carcass front (overlay fronts):
+    //   37 and 69, then 229 and 261 on a 450 runner (37 + 192 / 224). Ø5 Varianta screws, 4–8 per drawer.
+    //   Inside depth must be at least runner length + 20; opening at least 208 high.
+    //   Inset fronts move every hole back by the front thickness (+4 more with push-to-open).
+    matrixBoxSlim: {
+      match: 'matrix\\s*box|box\\s*slim',
+      profile: { front: [37, 69], rearByNL: { 450: [229, 261] } },
+      lineAboveBottomPanel: 47.5, frontGap: 5, depthClearance: 20,
+      fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
+      frontsListedTopFirst: true,
+    },
+    // Häfele Matrix Runner UM A (concealed undermount, 19 mm sides, push-to-open soft close, 30 kg), Häfele drilling pattern.
+    //   Top row of runner holes 46 above the top of the carcass bottom (only the top row is used).
+    //   Numbered holes from the cabinet front, all +37: 1 = 0, 2 = 128, 3 = 224, 4 = 288, 5 = 320.
+    //   300–450 use 1/2/3, 500 uses 1/2/4, 550 uses 1/2/3/5. Drawer box inside width = inside cabinet width − 49.
+    matrixUMA: {
+      match: '\\bum\\s*-?a\\b|matrix\\s*runner',
+      profile: { front: [37], rearByNL: { 300: [165, 261], 350: [165, 261], 400: [165, 261], 450: [165, 261], 500: [165, 325], 550: [165, 261, 357] } },
+      lineAboveBottomPanel: 46, frontGap: 5, depthClearance: 18,   // Häfele: min cabinet depth = NL + 18
+      fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
+      frontsListedTopFirst: true,
+    },
+    // One Ø5 screw hole for every drawer runner system (LEGRABOX, Matrix Box Slim, Matrix Runner UM A)
+    runnerScrew: { dia: 5, depth: 15 },
+    railWidth: 100,
+    setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
+  };
+
+  // Current rules = defaults with Rob's saved settings laid over them (setRules)
+  const clone = o => JSON.parse(JSON.stringify(o));
+  function merge(base, over) {
+    if (over == null || typeof over !== 'object' || Array.isArray(over)) return over === undefined ? base : clone(over);
+    const out = Array.isArray(base) ? [] : Object.assign({}, base);
+    for (const k of Object.keys(over)) out[k] = (base && typeof base[k] === 'object' && !Array.isArray(base[k])) ? merge(base[k], over[k]) : clone(over[k]);
+    return out;
+  }
+  let RULES = clone(DEFAULTS);
+  let WARN = [];
+  function runnerSystem(cab) {
+    const r = (cab.drawers && Number(cab.drawers.count) > 0 && cab.drawers.runner) || '';
+    if (!r) return null;
+    if (/legra/i.test(r)) { const X = RULES.legrabox; return { key: 'legrabox', name: 'LEGRABOX', X, prof: X[X.useProfile] || X.profile750 }; }
+    if (new RegExp(RULES.matrixUMA.match, 'i').test(r)) { const X = RULES.matrixUMA; return { key: 'matrixUMA', name: 'Matrix Runner UM A', X, prof: X.profile }; }
+    if (new RegExp(RULES.matrixBoxSlim.match, 'i').test(r)) { const X = RULES.matrixBoxSlim; return { key: 'matrixBoxSlim', name: 'Matrix Box Slim', X, prof: X.profile }; }
+    return null;
+  }
+  const makeOf = cab => String((cab.doors && cab.doors.make) || RULES.hinges.defaultMake).toLowerCase().includes('haf') ? 'hafele' : 'blum';
+  const hingeCount = (h, make) => { const st = (make === 'hafele' ? RULES.hafelePlate : RULES.hingePlate).countSteps.slice().sort((a, b) => a.upTo - b.upTo);
+                            return (st.find(s => h <= s.upTo) || st[st.length - 1]).count; };
+
+  // ---------------------------------------------------------------
+  // helpers
+  // ---------------------------------------------------------------
+  const r1 = v => Math.round(v * 10) / 10;
+  const kind = cab => {
+    const t = String(cab.type || '').toLowerCase();
+    if (t.includes('wall')) return 'wall';
+    if (t.includes('tall') || /wardrobe/i.test(cab.subtype || '')) return 'tall';
+    if (t.includes('drawer')) return 'drawer base';
+    if (t.includes('media')) return 'media';
+    if (t.includes('open')) return 'open';
+    return 'base';
+  };
+  // evenly spaced positions from a to b with gaps no bigger than maxGap (always includes both ends)
+  const spread = (a, b, maxGap) => {
+    const n = Math.max(1, Math.ceil((b - a) / maxGap - 1e-9));
+    return Array.from({ length: n + 1 }, (_, i) => r1(a + (b - a) * i / n));
+  };
+  const hole = (x, y, dia, depth, purpose) => ({ type: 'hole', x: r1(x), y: r1(y), dia, depth, purpose });
+  const through = (x, y, dia, purpose) => ({ type: 'hole', x: r1(x), y: r1(y), dia, depth: 'through', purpose });
+  const line = (x1, y1, x2, y2, depth, purpose) => ({ type: 'line', x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), depth, purpose });
+
+  // a Cabineo pocket set into the edge of the connector panel.
+  // edge: 'x0' | 'xL' | 'y0' | 'yW'  — which edge it enters from; pos = position along that edge
+  function cabineoPocket(part, edge, pos) {
+    const C = RULES.cabineo, ops = [];
+    const L = part.length, W = part.width;
+    const at = d => edge === 'x0' ? [d, pos] : edge === 'xL' ? [L - d, pos] : edge === 'y0' ? [pos, d] : [pos, W - d];
+    for (const p of C.pocket) { const [x, y] = at(p.at); ops.push(hole(x, y, C.pocketDia, p.depth, 'Cabineo')); }
+    const [ax, ay] = at(C.flushRebate.from), [bx, by] = at(C.flushRebate.to);
+    ops.push(line(ax, ay, bx, by, C.flushRebate.depth, 'Cabineo Flush'));
+    return ops;
+  }
+  const pilot = (x, y) => hole(x, y, RULES.cabineo.pilotDia, RULES.cabineo.pilotDepth, 'Cabineo');
+
+  // ---------------------------------------------------------------
+  // per-cabinet geometry the rules need
+  // ---------------------------------------------------------------
+  function geometry(cab, parts) {
+    const k = kind(cab);
+    const t = Number(cab.carcass && cab.carcass.thickness) || 18;
+    const back = cab.back || {};
+    const bt = Number(back.thickness) || 18;
+    const setIn = back.setIn != null ? Number(back.setIn) : RULES.setIn[k];
+    const end = parts.find(p => p.role === 'left end') || parts.find(p => p.role === 'right end');
+    const H = end ? Number(end.length) : Number(cab.height);
+    const D = end ? Number(end.width) : Number(cab.depth);
+    const hasRails = parts.some(p => p.role === 'top front rail');
+    const innerDepth = D - setIn - bt;           // front edge to the back panel's front face
+    const fronts = parts.filter(p => p.role === 'drawer front');
+    return { k, t, bt, setIn, H, D, hasRails, innerDepth, fronts,
+             backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
+             maxGap: RULES.cabineo.maxGap[k] || 220 };
+  }
+
+  // ---------------------------------------------------------------
+  // rules for each part role
+  // ---------------------------------------------------------------
+  function endOps(part, cab, g, doors) {
+    const C = RULES.cabineo, ops = [], f = C.pilotFromFace;
+    // bottom joint (bottom flush with the bottom edge of the end)
+    for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(f, y));
+    // top joint: rails or full top, flush with the top edge
+    if (g.hasRails) {
+      for (const y of C.railAt) ops.push(pilot(g.H - f, y));                                        // front rail
+      for (const y of C.railAt) ops.push(pilot(g.H - f, g.innerDepth - RULES.railWidth + y));       // back rail
+    } else {
+      for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(g.H - f, y));
+    }
+    // back joint: pilot 5.8 in from the back panel's rear face, along the height
+    for (const x of spread(C.edgeBack, g.H - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) ops.push(pilot(x, g.backFace - f));
+
+    // adjustable shelves — Rob's rule: evenly spaced, hole on, 32 above, 32 below; front and back rows
+    const SD = RULES.shelfDefaults;
+    let n = cab.adjustableShelves == null
+      ? (g.k === 'wall' ? (g.H >= SD.tallWallFrom ? SD.tallWall : SD.wall) : (SD[g.k] || 0))
+      : Number(cab.adjustableShelves) || 0;
+    const given = !(cab.drawers && Number(cab.drawers.count) > 0) && Array.isArray(cab.shelfPositions) && cab.shelfPositions.length ? cab.shelfPositions.map(Number) : null;   // heights from the inside of the bottom
+    if (n > 0 && cab.drawers && Number(cab.drawers.count) > 0) n = 0;   // shelf holes would clash with runners: skipped, warned in addFixings
+    if (n > 0 || given) {
+      const S = RULES.shelfPins;
+      const lo = g.t, hi = g.H - g.t, inner = hi - lo;
+      const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
+      const cs = given ? given.map(h => lo + h) : Array.from({ length: n }, (_, i) => lo + inner * (i + 1) / (n + 1));
+      for (let c of cs) {
+        if (RULES.snapShelfTo32) c = lo + Math.round((c - lo) / S.step) * S.step;
+        for (const dx of [-S.step, 0, S.step]) {
+          ops.push(hole(c + dx, S.fromFront, S.dia, S.depth, 'Shelf Pin'));
+          ops.push(hole(c + dx, yBack, S.dia, S.depth, 'Shelf Pin'));
+        }
+      }
+    }
+
+    // hinge plates — only on the end the doors hang from
+    const side = part.role === 'left end' ? 'left' : 'right';
+    for (const d of doors) {
+      const h = (d.hinge || '').toLowerCase();
+      if (!(h === side || h === 'pair')) continue;
+      const make = makeOf(cab), P = RULES.hingePlate, count = hingeCount(Number(d.length), make);
+      for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
+        if (make === 'hafele') {
+          const Q = RULES.hafelePlate, t = String((cab.doors && cab.doors.plate) || Q.type).toLowerCase();
+          const qd = Q.fixing === 'hospa' ? Q.pilotDia : Q.dia, qdep = Q.fixing === 'hospa' ? Q.pilotDepth : Q.depth;
+          if (t.startsWith('lin')) {
+            ops.push(hole(c, Q.linearFirst, qd, qdep, 'Hinge Clip'), hole(c, Q.linearFirst + Q.pair, qd, qdep, 'Hinge Clip'));
+          } else {
+            const y = Q.centreFromFront, h2 = Q.pair / 2;
+            ops.push(hole(c - h2, y, qd, qdep, 'Hinge Clip'), hole(c + h2, y, qd, qdep, 'Hinge Clip'),
+                     hole(c, y - h2, qd, qdep, 'Hinge Clip'), hole(c, y + h2, qd, qdep, 'Hinge Clip'));
+          }
+          continue;
+        }
+        const pd = P.fixing === 'pilot' ? P.pilotDia : P.dia, pdep = P.fixing === 'pilot' ? P.pilotDepth : P.depth;
+        const type = String((cab.doors && cab.doors.plate) || P.type).toLowerCase();
+        if (type.startsWith('horiz')) {
+          ops.push(hole(c, P.horizFirst, pd, pdep, 'Hinge Clip'));
+          ops.push(hole(c, P.horizFirst + P.pair, pd, pdep, 'Hinge Clip'));
+        } else {
+          ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+          ops.push(hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+        }
+      }
+    }
+
+    // Drawer runner holes (LEGRABOX or Matrix Box Slim)
+    const rs = runnerSystem(cab);
+    if (rs) {
+      const X = rs.X, prof = rs.prof;
+      const nls = Object.keys(prof.rearByNL).filter(k => (prof.rearByNL[k] || []).length).map(Number).sort((a, b) => a - b);
+      const fit = nls.filter(n => n <= g.innerDepth - X.depthClearance).pop();
+      const nl = Number(cab.drawers.nl) || fit || nls[0];
+      if (!(prof.rearByNL[nl] || []).length) WARN.push(`${cab.cabinetId} ${part.partId}: no rear hole positions for a ${nl} runner (${rs.name}) — front holes only; add them on the rules page`);
+      else if (!cab.drawers.nl && !fit) WARN.push(`${cab.cabinetId} ${part.partId}: inside depth ${Math.round(g.innerDepth)} is too shallow for any ${rs.name} runner in the rules`);
+      const ys = prof.front.concat(prof.rearByNL[nl] || []);
+      let fronts = (g.fronts || []).map(f => Number(f.length));
+      if (X.frontsListedTopFirst) fronts = fronts.slice().reverse();
+      const S = RULES.runnerScrew, d = X.fixing === 'pilot' ? X.pilotDia : S.dia, dep = X.fixing === 'pilot' ? X.pilotDepth : S.depth;
+      let line = (g.bt || g.t) + X.lineAboveBottomPanel;
+      for (let i = 0; i < fronts.length; i++) {
+        for (const y of ys) ops.push(hole(line, y, d, dep, 'Runner'));
+        line += fronts[i] + X.frontGap;
+      }
+    }
+
+    // wall hangers (TBC geometry)
+    if (g.k === 'wall') {
+      const Hh = RULES.hanger.endHoles;
+      for (let i = 0; i < Hh.count; i++) {
+        ops.push(hole(g.H - g.t - Hh.firstBelowTop - i * Hh.step, g.backFace + Hh.behindBack, Hh.dia, Hh.depth, 'Hanger'));
+      }
+    }
+    return ops;
+  }
+
+  function bottomOrTopOps(part, cab, g, isBottom) {
+    const C = RULES.cabineo, ops = [];
+    for (const y of spread(C.edgeBottom, Number(part.width) - C.edgeBottom, g.maxGap)) {
+      ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
+    }
+    if (isBottom && (cab.mounting || '').toLowerCase().startsWith('legs')) {
+      const Lg = RULES.legs, L = Number(part.length), W = Number(part.width), s = Lg.square / 2;
+      const xs = [Lg.fromEnd, L - Lg.fromEnd];
+      if (L > Lg.middleIfOver) xs.push(L / 2);
+      for (const cx of xs) for (const cy of [Lg.frontCentre, W - Lg.backCentre])
+        for (const [dx, dy] of [[-s, -s], [s, -s], [-s, s], [s, s]]) ops.push(hole(cx + dx, cy + dy, Lg.dia, Lg.depth, 'Leg'));
+    }
+    return ops;
+  }
+
+  // hinge cups, lined up with the hinge plates on the carcass end
+  function doorOps(part, cab, g) {
+    const Hs = RULES.hinges, P = RULES.hingePlate;
+    const makeKey = makeOf(cab);
+    const M = Hs.makes[makeKey] || Hs.makes.blum;   // screw fixing: small Ø2.5 × 3 pilot marks beside the cup
+    const L = Number(part.length), offsetDown = (g.H - L) / 2;     // door assumed centred on the carcass height
+    const count = hingeCount(L, makeKey), ops = [];
+    for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
+      const B = (cab.doors && cab.doors.boringDistance != null) ? Number(cab.doors.boringDistance) : Hs.boringDistance;
+      const x = c - offsetDown, y = M.cupDia / 2 + B;
+      ops.push(hole(x, y, M.cupDia, M.cupDepth, 'Hinge Cup'));
+      const fd = M.fixing === 'inserta' ? M.insertaDia : M.screwPilotDia;
+      const fdep = M.fixing === 'inserta' ? M.insertaDepth : M.screwPilotDepth;
+      ops.push(hole(x - M.spacing / 2, y + M.offset, fd, fdep, 'Hinge Cup fixing'));
+      ops.push(hole(x + M.spacing / 2, y + M.offset, fd, fdep, 'Hinge Cup fixing'));
+    }
+    return { ops, make: M.name };
+  }
+
+  function railOps(part) {
+    const ops = [];
+    for (const y of RULES.cabineo.railAt) ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
+    return ops;
+  }
+
+  function backOps(part, cab, g) {
+    const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
+    for (const x of spread(C.edgeBack, L - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) {
+      ops.push(...cabineoPocket(part, 'y0', x), ...cabineoPocket(part, 'yW', x));
+    }
+    // screws through the back into the bottom's edge (centre of the bottom's thickness)
+    const S = RULES.backScrews;
+    for (const y of spread(S.fromEdge, W - S.fromEdge, S.maxGap)) ops.push(through(g.t / 2, y, S.dia, 'Screw'));
+    if (g.k === 'wall') {
+      const B = RULES.hanger.backCutout;
+      for (const c of B.belowTop) ops.push(through(L - g.t - c, B.fromSide, B.dia, 'Hanger access'), through(L - g.t - c, W - B.fromSide, B.dia, 'Hanger access'));
+    }
+    return ops;
+  }
+
+  // ---------------------------------------------------------------
+  // main entry
+  // ---------------------------------------------------------------
+  function addFixings(job, rulesOverride) {
+    if (!job || job.format !== 'tce-cabinet-job') throw new Error('Not a tce-cabinet-job');
+    const saved = RULES;
+    if (rulesOverride) RULES = merge(clone(DEFAULTS), rulesOverride);
+    try { return run(job); } finally { RULES = saved; }
+  }
+  function run(job) {
+    const warnings = [], hardware = {}; WARN = warnings;
+    const add = (k, n) => { hardware[k] = (hardware[k] || 0) + n; };
+    const outParts = [];
+
+    for (const cab of job.cabinets || []) {
+      const parts = (job.parts || []).filter(p => p.cabinetId === cab.cabinetId);
+      const g = geometry(cab, parts);
+      const doors = parts.filter(p => p.role === 'door' && !/none/i.test(p.hinge || ''));
+      if (Number(cab.adjustableShelves) > 0 && cab.drawers && Number(cab.drawers.count) > 0)
+        warnings.push(`${cab.cabinetId}: has drawers and ${cab.adjustableShelves} adjustable shelf — shelf holes skipped so they don't clash with the runners; check the builder`);
+
+      for (const p of parts) {
+        let ops = [], face = 'top', flip = false;
+        switch (p.role) {
+          case 'left end': case 'right end': ops = endOps(p, cab, g, doors); face = 'interior'; break;
+          case 'bottom': ops = bottomOrTopOps(p, cab, g, true); face = 'underside'; break;
+          case 'top': ops = bottomOrTopOps(p, cab, g, false); face = 'top'; break;
+          case 'top front rail': case 'top back rail': ops = railOps(p); face = 'top'; break;
+          case 'back': ops = backOps(p, cab, g); face = 'rear'; break;
+          case 'divider':
+            warnings.push(`${cab.cabinetId} ${p.partId}: divider rules not set yet (Cabineo joint + shelf holes both faces, needs flip)`);
+            flip = true; break;
+          case 'door':
+            if (doors.includes(p)) {
+              const d = doorOps(p, cab, g); ops = d.ops; face = 'inside';
+              if (!(cab.doors && cab.doors.make)) warnings.push(`${cab.cabinetId} ${p.partId}: no hinge make sent — used ${d.make}`);
+            }
+            break;
+          case 'drawer front':
+            if (/legra/i.test((cab.drawers && cab.drawers.runner) || '')) {
+              const F = RULES.legrabox.frontHoles, L = Number(p.length), W = Number(p.width);
+              const hs = F.heights.slice(); if (L >= F.cFromFrontHeight) hs.push(F.heights[F.heights.length - 1] + F.cExtra);
+              for (const x of hs) ops.push(hole(x, F.fromSide, F.dia, F.depth, 'Front fixing'), hole(x, W - F.fromSide, F.dia, F.depth, 'Front fixing'));
+              face = 'inside';
+            } else if ((runnerSystem(cab) || {}).key === 'matrixBoxSlim' && !cab._mbsFrontWarned) {
+              cab._mbsFrontWarned = true;
+              warnings.push(`${cab.cabinetId}: Matrix Box Slim front bracket pilots not added — need the front fixing template`);
+            }
+            break;
+          case 'shelf': case 'drawer box part':
+          case 'drawer carcass side': case 'drawer carcass top rail': case 'other': break;
+          default: warnings.push(`${cab.cabinetId} ${p.partId}: unknown role '${p.role}'`);
+        }
+        if (cab.drawers && cab.drawers.count && (p.role === 'left end' || p.role === 'right end')) {
+          if (!runnerSystem(cab))
+            warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — no drilling rules for this runner`);
+        }
+        // drop exact duplicates (e.g. a pair of doors asking for the same hinge plates twice)
+        const seen = new Set();
+        ops = ops.filter(o => { const k = JSON.stringify(o); if (seen.has(k)) return false; seen.add(k); return true; });
+        outParts.push(Object.assign({}, p, { face, flip, ops }));
+        for (const o of ops) if (o.purpose === 'Cabineo' && o.dia === RULES.cabineo.pilotDia) add('Cabineo connector', 1);
+        for (const o of ops) if (o.purpose === 'Screw') add('Screw (back to bottom)', 1);
+        for (const o of ops) if (o.purpose === 'Hinge Clip') add('Hinge plate holes', 1);
+        if (p.role === 'bottom' && (cab.mounting || '').startsWith('legs')) add('Adjustable leg', ops.filter(o => o.purpose === 'Leg').length / 4);
+        if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
+        if (p.role === 'left end' && runnerSystem(cab)) add(runnerSystem(cab).name + ' drawer set', (g.fronts || []).length);
+      }
+      if (g.k === 'wall') { add(RULES.hanger.make + ' hanger', 2); add('Cover cap (' + RULES.hanger.backCutout.type.toUpperCase() + ')', 2); }
+      for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
+    }
+    delete hardware['Hinge plate holes'];
+    if (hardware['Hinge']) hardware['Hinge plate'] = hardware['Hinge'];   // one plate per hinge
+    return { format: 'tce-machined-job', version: 1, source: job.job || job.ref, parts: outParts, hardware, warnings, rules: RULES };
+  }
+
+  // ---------------------------------------------------------------
+  // DXF writer — one part per file, CabinetSense layer names, Z zero on the machine bed
+  // ---------------------------------------------------------------
+  const fmtDepth = d => (d === 'through' ? 'DT' : `#${d}mm`);
+  function layerFor(op) {
+    if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
+    if (op.dia >= 10 && op.purpose === 'Cabineo') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Leg') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hinge Cup') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;   // Ø35 cup pocketed with a cutter
+    if (op.purpose === 'Hanger') return `In.Profile..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger access') return `In.Profile..d(0.375).DT`;
+    if (op.purpose === 'Screw') return `Drilling..d(0.125).DT`;
+    return `Drilling..d(${op.dia}mm).${fmtDepth(op.depth)}`;
+  }
+  function partToDXF(part, opts) {
+    const o = Object.assign({ cutLayer: 'Fast Cut' }, opts);
+    const T = Number(part.thickness) || 18, L = Number(part.length), W = Number(part.width);
+    const z = op => (op.depth === 'through' ? -0.2 : r1(T - op.depth));
+    const out = ['0', 'SECTION', '2', 'ENTITIES'];
+    out.push('0', 'POLYLINE', '8', o.cutLayer, '66', '1', '70', '1');
+    for (const [x, y] of [[L, 0], [0, 0], [0, W], [L, W], [L, 0]]) out.push('0', 'VERTEX', '8', o.cutLayer, '10', x, '20', y, '30', 0);
+    out.push('0', 'SEQEND', '8', o.cutLayer);
+    for (const op of part.ops || []) {
+      const lay = layerFor(op);
+      if (op.type === 'hole') out.push('0', 'CIRCLE', '8', lay, '10', op.x, '20', op.y, '30', z(op), '40', op.dia / 2);
+      else if (op.type === 'line') out.push('0', 'LINE', '8', lay, '10', op.x1, '20', op.y1, '30', r1(T - op.depth), '11', op.x2, '21', op.y2, '31', r1(T - op.depth));
+    }
+    const label = `${part.partId}.${part.cabinetId}.${part.name || part.role}`;
+    out.push('0', 'TEXT', '8', 'Label', '10', r1(L / 2 - 40), '20', r1(W / 2), '30', T, '40', 12.7, '1', label);
+    out.push('0', 'ENDSEC', '0', 'EOF');
+    return out.join('\n') + '\n';
+  }
+
+  const api = {
+    addFixings, partToDXF, version:'0.8',
+    defaults: () => clone(DEFAULTS),
+    getRules: () => clone(RULES),
+    setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.TCEFixings = api;
+})(typeof window !== 'undefined' ? window : this);

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCE — CNC Fixings</title>
+<style>
+:root{--bg:#0a0b0f;--surf:#15171e;--surf2:#1e2128;--brd:#2a2e38;--txt:#f0eeea;--txt2:#a8b0bd;--txt3:#6b7280;--acc:#d4820a;--ok:#27ae60;--low:#c0392b;--mono:'SF Mono',ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:15px;line-height:1.4;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:10;background:var(--surf);border-bottom:2px solid var(--acc);padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:16px;font-weight:700}
+header .sub{font-size:11px;color:var(--txt3);font-family:var(--mono)}
+header .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{background:var(--surf2);border:1px solid var(--brd);color:var(--txt);border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer;font-weight:600;font-family:inherit}
+.btn:active{transform:scale(.97)}
+.btn-acc{background:var(--acc);color:#111;border-color:var(--acc)}
+.btn-sm{padding:6px 10px;font-size:13px;border-radius:6px}
+.btn-ghost{background:transparent}
+a.btn{text-decoration:none}
+.tabs{display:flex;gap:6px;padding:12px 16px 0;max-width:1200px;margin:0 auto}
+.tab{padding:9px 16px;border-radius:8px 8px 0 0;border:1px solid var(--brd);border-bottom:none;background:var(--surf);color:var(--txt2);cursor:pointer;font-weight:600}
+.tab.on{background:var(--surf2);color:var(--txt);border-color:var(--acc)}
+main{max-width:1200px;margin:0 auto;padding:0 16px 80px}
+.panel{background:var(--surf2);border:1px solid var(--brd);border-radius:0 12px 12px 12px;padding:16px}
+.card{background:var(--surf);border:1px solid var(--brd);border-radius:12px;padding:14px;margin-bottom:14px}
+.note{font-size:13px;color:var(--txt2)}
+.note b{color:var(--txt)}
+h2{font-size:15px;margin-bottom:10px;color:var(--acc)}
+h3{font-size:14px;margin:4px 0 8px}
+input,select{background:var(--bg);border:1px solid var(--brd);color:var(--txt);border-radius:8px;padding:9px;font-size:15px;font-family:inherit;width:100%}
+input:focus,select:focus{outline:none;border-color:var(--acc)}
+input.changed{border-color:var(--acc);background:#2a1f0c}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.fld{display:flex;flex-direction:column;gap:3px}
+.fld label{font-size:12px;color:var(--txt2);font-weight:600}
+.fld .hint{font-size:11px;color:var(--txt3)}
+.fld .unit{font-size:11px;color:var(--txt3);font-family:var(--mono)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar select{width:auto;min-width:220px}
+.warn{background:#2a1f0c;border:1px solid #6b4a12;color:#f3c77a;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:6px}
+.ok{color:#7bd16f}
+.cab{margin-bottom:18px}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.part{background:var(--bg);border:1px solid var(--brd);border-radius:10px;padding:10px}
+.part .t{font-size:13px;font-weight:700}
+.part .m{font-size:11px;color:var(--txt3);font-family:var(--mono);margin-bottom:6px}
+.part svg{width:100%;height:auto;display:block;background:#101218;border-radius:6px}
+.part .ops{font-size:11px;color:var(--txt2);font-family:var(--mono);margin-top:6px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--txt2);margin:6px 0 12px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--brd);padding:6px 8px;text-align:left}
+th{color:var(--txt2);font-weight:600}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:10px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.5);z-index:100;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.err{background:#c0392b;color:#fff}
+#login{max-width:380px;margin:60px auto;padding:0 18px}
+#login .card{padding:22px}
+#login h1{font-size:20px;margin-bottom:4px}
+#login p{font-size:13px;color:var(--txt3);margin-bottom:18px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+  <div class="card">
+    <h1>CNC Fixings</h1>
+    <p>Sign in with your TCE account.</p>
+    <div class="fld" style="margin-bottom:10px"><label>Email</label><input id="li-email" type="email" autocomplete="username" value="cutlist@taysidecutandedge.co.uk"></div>
+    <div class="fld" style="margin-bottom:16px"><label>Password</label><input id="li-pass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <button class="btn btn-acc" style="width:100%" onclick="doLogin()">Sign in</button>
+    <div id="li-err" style="color:#ff8a80;font-size:13px;margin-top:10px"></div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div><h1>CNC Fixings</h1><div class="sub" id="userline"></div></div>
+    <div class="right">
+      <a class="btn btn-sm btn-ghost" href="./hub.html">🏠 Hub</a>
+      <a class="btn btn-sm btn-ghost" href="./index.html">◀ Optimiser</a>
+      <a class="btn btn-sm btn-ghost" href="./cnc.html">CNC sheets</a>
+      <a class="btn btn-sm btn-ghost" href="./tce-admin.html">Admin</a>
+    </div>
+  </header>
+  <div class="tabs">
+    <div class="tab on" data-tab="preview" onclick="showTab('preview')">Preview a job</div>
+    <div class="tab" data-tab="rules" onclick="showTab('rules')">Fixing rules</div>
+  </div>
+  <main>
+    <!-- PREVIEW -->
+    <div class="panel" id="tab-preview">
+      <div class="toolbar">
+        <select id="jobsel" onchange="loadSelectedJob()"><option value="">Choose a job…</option></select>
+        <label class="btn btn-sm">Open JSON file<input type="file" accept=".json" class="hidden" onchange="loadFile(this)"></label>
+        <button class="btn btn-sm" onclick="downloadAllDXF()" id="dlall" disabled>⬇ All DXFs (zip)</button>
+        <span class="note" id="rulesNote"></span>
+      </div>
+      <div class="legend">
+        <span><i style="border-color:#e8913a"></i>Cabineo</span>
+        <span><i style="border-color:#4ea1f3"></i>Shelf pins</span>
+        <span><i style="border-color:#5fd16f"></i>Hinge plates &amp; cups</span>
+        <span><i style="border-color:#c27ff0"></i>Legs</span>
+        <span><i style="border-color:#f06b6b"></i>Hangers</span>
+        <span><i style="border-color:#9aa3b2"></i>Screws</span>
+        <span class="note">Each part is drawn machined face up, X along its length from the bottom-left corner.</span>
+      </div>
+      <div id="out"><div class="note">Choose a job from the list (website jobs that came from the cabinet builder), the sample cabinet job, or open a JSON file.</div></div>
+    </div>
+
+    <!-- RULES -->
+    <div class="panel hidden" id="tab-rules">
+      <div class="card">
+        <div class="note">Every number the fixings module uses. Change a box and the <b>Preview</b> tab updates straight away, before you save. <b>Save</b> keeps a new version; older versions stay in the list below so you can go back. Boxes outlined in orange differ from the defaults.</div>
+        <div class="row" style="margin-top:10px">
+          <input id="savenote" placeholder="What did you change? (optional)" style="flex:1;min-width:200px">
+          <button class="btn btn-acc" onclick="saveRules()">Save rules</button>
+          <button class="btn" onclick="resetDefaults()">Reset all to defaults</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <select id="histsel" style="flex:1;min-width:200px"><option value="">Earlier versions…</option></select>
+          <button class="btn" onclick="restoreVersion()">Load this version</button>
+        </div>
+      </div>
+      <div id="rulesform"></div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="./tce-fixings.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const SB_URL='https://mxjduublgtlpqtdgutzi.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14amR1dWJsZ3RscHF0ZGd1dHppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwOTg2MjMsImV4cCI6MjA5MTY3NDYyM30.wfG9a91Udp7KQ7ywda6aNS9k-n79qtrGSe-epuCuk34';
+let _token=null,_user=null;
+const H=()=>({'apikey':SB_KEY,'Authorization':'Bearer '+(_token||SB_KEY),'Content-Type':'application/json'});
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+function toast(m,err){const t=$('toast');t.textContent=m;t.className='toast show'+(err?' err':'');setTimeout(()=>t.className='toast',2000);}
+
+// ── login (same pattern and stored token as the other TCE pages) ──
+async function init(){
+  const tok=localStorage.getItem('tce_token');
+  if(tok){ try{ const r=await fetch(SB_URL+'/auth/v1/user',{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+tok}}); if(r.ok){const d=await r.json();_token=tok;_user={id:d.id,email:d.email};return showApp();} }catch(e){} }
+  showLogin();
+}
+function showLogin(){$('login').classList.remove('hidden');$('app').classList.add('hidden');}
+async function doLogin(){
+  $('li-err').textContent='';
+  const email=$('li-email').value.trim(),password=$('li-pass').value;
+  try{
+    const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'apikey':SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+    const d=await r.json(); if(!r.ok)throw new Error(d.error_description||d.msg||'Sign in failed');
+    _token=d.access_token;_user={id:d.user.id,email:d.user.email};
+    localStorage.setItem('tce_token',_token);localStorage.setItem('tce_user',JSON.stringify(_user));
+    showApp();
+  }catch(e){$('li-err').textContent=e.message;}
+}
+async function showApp(){
+  $('login').classList.add('hidden');$('app').classList.remove('hidden');$('userline').textContent=_user.email;
+  await loadRules(); buildForm(); await loadJobList();
+}
+function showTab(t){
+  document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on',e.dataset.tab===t));
+  $('tab-preview').classList.toggle('hidden',t!=='preview'); $('tab-rules').classList.toggle('hidden',t!=='rules');
+  if(t==='preview') render();
+}
+
+// ── rules: defaults + Rob's saved settings ──
+const DEF=TCEFixings.defaults();
+let RULES=JSON.parse(JSON.stringify(DEF)), HIST=[];
+const get=(o,path)=>path.split('.').reduce((a,k)=>a==null?a:a[k],o);
+const set=(o,path,v)=>{const ks=path.split('.');let a=o;ks.slice(0,-1).forEach(k=>{if(a[k]==null||typeof a[k]!=='object')a[k]={};a=a[k];});a[ks[ks.length-1]]=v;};
+
+async function loadRules(){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_fixing_rules?select=id,rules,note,saved_at&order=saved_at.desc&limit=30',{headers:H()});
+    HIST=r.ok?await r.json():[];
+  }catch(e){HIST=[];}
+  if(HIST.length){ RULES=TCEFixings.setRules(HIST[0].rules); $('rulesNote').textContent='Using rules saved '+new Date(HIST[0].saved_at).toLocaleString('en-GB'); }
+  else { RULES=TCEFixings.setRules({}); $('rulesNote').textContent='Using default rules (none saved yet)'; }
+  $('histsel').innerHTML='<option value="">Earlier versions…</option>'+HIST.map(h=>`<option value="${h.id}">${new Date(h.saved_at).toLocaleString('en-GB')}${h.note?' — '+esc(h.note):''}</option>`).join('');
+}
+async function saveRules(){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_fixing_rules',{method:'POST',headers:Object.assign(H(),{'Prefer':'return=minimal'}),body:JSON.stringify({rules:RULES,note:$('savenote').value.trim()||null})});
+    if(!r.ok) throw new Error(await r.text());
+    $('savenote').value=''; await loadRules(); buildForm(); toast('Rules saved');
+  }catch(e){ toast('Save failed',true); console.error(e); }
+}
+function restoreVersion(){
+  const id=$('histsel').value; const h=HIST.find(x=>String(x.id)===id); if(!h) return;
+  RULES=TCEFixings.setRules(h.rules); buildForm(); render();
+  toast('Loaded — press Save to make it the current rules');
+}
+function resetDefaults(){ if(!confirm('Put every box back to the default values? (Nothing is saved until you press Save.)')) return; RULES=TCEFixings.setRules({}); buildForm(); render(); }
+
+// Every editable rule: [path, label, type, hint]
+const FORM=[
+ ['Cabineo',[
+  ['cabineo.edgeBottom','Bottom / full top: first Cabineo in from front & back','mm'],
+  ['cabineo.edgeBack','Back: first Cabineo in from top & bottom','mm'],
+  ['cabineo.railAt','Top rail: Cabineo positions across the rail','list','e.g. 30, 62'],
+  ['cabineo.maxGap.base','Max spacing — base units','mm'],
+  ['cabineo.maxGap.drawer base','Max spacing — drawer bases','mm'],
+  ['cabineo.maxGap.wall','Max spacing — wall units','mm'],
+  ['cabineo.maxGap.tall','Max spacing — tall units','mm'],
+  ['cabineo.pilotFromFace','Pilot centre in from the joining panel\'s face','mm'],
+  ['cabineo.pilotDepth','Pilot depth (Ø5)','mm'],
+ ]],
+ ['Back panel',[
+  ['setIn.base','Back set in from rear — base units','mm','The builder can send its own figure per cabinet'],
+  ['setIn.wall','Back set in from rear — wall units','mm'],
+  ['setIn.tall','Back set in from rear — tall units','mm'],
+  ['backScrews.fromEdge','Back-to-bottom screws: first in from each side','mm'],
+  ['backScrews.maxGap','Back-to-bottom screws: max spacing','mm'],
+ ]],
+ ['Adjustable shelves',[
+  ['shelfDefaults.base','Shelves in a base unit (when the builder sends none)','n'],
+  ['shelfDefaults.wall','Shelves in a wall unit','n'],
+  ['shelfDefaults.tallWall','Shelves in a tall wall unit','n'],
+  ['shelfDefaults.tallWallFrom','A wall unit counts as tall from this height','mm'],
+  ['shelfPins.fromFront','Front row in from the front edge','mm'],
+  ['shelfPins.fromBack','Back row in from…','mm'],
+  ['shelfPins.backRowFrom','…measured from','select','',[['backPanel','the back panel'],['rearEdge','the rear edge of the end']]],
+  ['shelfPins.step','Step between holes (one above, one below)','mm'],
+  ['shelfPins.depth','Hole depth (Ø5)','mm'],
+  ['snapShelfTo32','Round shelf positions to the 32 mm grid','bool'],
+ ]],
+ ['Blum hinge plates (carcass)',[
+  ['hingePlate.type','Plate type when the builder doesn\'t say','select','',[['horizontal','Horizontal 20/32 (177H3100E)'],['cruciform','Cruciform 37/32 (174H7100E)']]],
+  ['hingePlate.horizFirst','Horizontal plate: first hole in from the front','mm'],
+  ['hingePlate.fromFront','Cruciform plate: holes in from the front','mm'],
+  ['hingePlate.pair','Distance between the two holes','mm'],
+  ['hingePlate.fromEnd','Plate centre from top & bottom of the end','mm'],
+  ['hingePlate.fixing','Plate fixing','select','',[['system','EXPANDO / system screws — Ø5 holes'],['pilot','Chipboard screws — small pilot marks']]],
+  ['hingePlate.depth','Hole depth (Ø5, EXPANDO)','mm'],
+  ['hingePlate.pilotDepth','Pilot mark depth (chipboard screws)','mm'],
+  ['hingePlate.countSteps','Blum hinges per door by door height','steps','up to height : hinges — e.g. 900:2, 1600:3, 2000:4, 99999:5'],
+ ]],
+ ['Häfele plates (carcass)',[
+  ['hafelePlate.type','Häfele plate type','select','',[['cruciform4','Cruciform 4-point (311.70.754 / .752)'],['linear','Linear (311.70.760)']]],
+  ['hafelePlate.fixing','Häfele plate screws','select','',[['euro','Euro screws — Ø5 × 12 holes'],['hospa','Hospa Ø3.5 — pilot marks']]],
+  ['hafelePlate.centreFromFront','Cruciform centre in from the front','mm'],
+  ['hafelePlate.linearFirst','Linear plate: first hole in from the front','mm'],
+  ['hafelePlate.pair','Hole spacing','mm'],
+  ['hafelePlate.countSteps','Häfele hinges per door by door height','steps','e.g. 1000:2, 1600:3, 2000:4, 99999:5'],
+ ]],
+ ['Hinge cups (doors)',[
+  ['hinges.defaultMake','Make when the builder doesn\'t say','select','',[['blum','Blum'],['hafele','Häfele']]],
+  ['hinges.boringDistance','Boring distance (cup edge to door edge)','mm','Cup centre = 17.5 + this. Builder can override per cabinet.'],
+  ['hinges.makes.blum.cupDepth','Blum cup depth (Ø35)','mm'],
+  ['hinges.makes.blum.spacing','Blum screw holes apart','mm'],
+  ['hinges.makes.blum.offset','Blum screw holes back from cup centre','mm'],
+  ['hinges.makes.hafele.cupDepth','Häfele cup depth (Ø35)','mm','Check against your Metalla model'],
+  ['hinges.makes.hafele.spacing','Häfele screw holes apart','mm'],
+  ['hinges.makes.hafele.offset','Häfele screw holes back from cup centre','mm'],
+  ['hinges.makes.blum.screwPilotDepth','Screw pilot mark depth (Blum)','mm'],
+  ['hinges.makes.hafele.screwPilotDepth','Screw pilot mark depth (Häfele)','mm'],
+ ]],
+ ['Legs (base units)',[
+  ['legs.square','Leg plate hole square','mm'],
+  ['legs.fromEnd','Leg centre in from each end','mm'],
+  ['legs.frontCentre','Front leg centre in from the front of the bottom','mm'],
+  ['legs.backCentre','Back leg centre in from the back of the bottom','mm'],
+  ['legs.middleIfOver','Add a middle pair when the bottom is longer than','mm'],
+ ]],
+ ['Wall hangers (Libra H2)',[
+  ['hanger.endHoles.behindBack','End holes behind the back panel\'s rear face','mm','Libra H2: 5'],
+  ['hanger.endHoles.firstBelowTop','First end hole below the underside of the top','mm','Libra H2: 37'],
+  ['hanger.endHoles.count','Number of end holes','n'],
+  ['hanger.endHoles.step','End hole spacing','mm'],
+  ['hanger.endHoles.dia','End hole diameter','mm'],
+  ['hanger.endHoles.depth','End hole depth','mm'],
+  ['hanger.backCutout.dia','Cover cap hole diameter (back)','mm','CC2: Ø30'],
+  ['hanger.backCutout.belowTop','Cover cap hole centres below the underside of the top','list','CC2: 49, 73.5'],
+  ['hanger.backCutout.fromSide','Cover cap holes in from each end','mm','19.5'],
+  ['cabineo.wallBackTop','Wall units: top back Cabineo down from the top','mm','Keeps it clear of the cover caps'],
+ ]],
+ ['Drawer runner screws (all systems)',[
+  ['runnerScrew.dia','Runner screw hole diameter','mm'],
+  ['runnerScrew.depth','Runner screw hole depth','mm'],
+ ]],
+ ['Blum LEGRABOX drawers',[
+  ['legrabox.useProfile','Cabinet profile','select','',[['profile750','750 profile'],['profile753','753 profile']]],
+  ['legrabox.lineAboveBottomPanel','First hole line above the bottom panel','mm','LDL sheets: 38 (line at 56 on an 18 bottom)'],
+  ['legrabox.frontGap','Gap between drawer fronts','mm','Each next line = last line + front below + this gap'],
+  ['legrabox.depthClearance','Runner length: inside depth must exceed it by','mm','Picks the longest runner that fits, unless the builder sends the length'],
+  ['legrabox.fixing','Profile screws','select','',[['system','Blum system screws (Ø5 holes)'],['pilot','Chipboard screws (pilot marks)']]],
+  ['legrabox.pilotDia','Pilot mark diameter','mm'],
+  ['legrabox.pilotDepth','Pilot mark depth','mm'],
+  ['legrabox.profile750.front','Front holes from cabinet front (750)','list','e.g. 37, 69'],
+  ['legrabox.profile750.rearByNL.450','Rear holes, 450 runner (750)','list'],
+  ['legrabox.profile750.rearByNL.500','Rear holes, 500 runner (750)','list'],
+  ['legrabox.profile750.rearByNL.550','Rear holes, 550 runner (750)','list'],
+  ['legrabox.frontHoles.fromSide','Front fixing: in from each side','mm'],
+  ['legrabox.frontHoles.heights','Front fixing: heights up from front bottom','list','LDL: 66.5, 98.5'],
+  ['legrabox.frontHoles.cExtra','Extra hole on high fronts: above the last','mm'],
+  ['legrabox.frontHoles.cFromFrontHeight','Fronts this tall or more get the extra hole','mm'],
+ ]],
+ ['Häfele Matrix Runner UM A drawers',[
+  ['matrixUMA.lineAboveBottomPanel','Top row of runner holes above the bottom panel','mm','Häfele: 46 (top row only)'],
+  ['matrixUMA.frontGap','Gap between drawer fronts','mm'],
+  ['matrixUMA.depthClearance','Runner length: inside depth must exceed it by','mm','Häfele: min cabinet depth = runner length + 18'],
+  ['matrixUMA.fixing','Runner screws','select','',[['system','Ø5 screws (holes)'],['pilot','Chipboard screws (pilot marks)']]],
+  ['matrixUMA.profile.front','Front hole from cabinet front','list','Häfele: 37'],
+  ['matrixUMA.profile.rearByNL.300','Other holes, 300 runner','list','37 + 128 / 224'],
+  ['matrixUMA.profile.rearByNL.350','Other holes, 350 runner','list'],
+  ['matrixUMA.profile.rearByNL.400','Other holes, 400 runner','list'],
+  ['matrixUMA.profile.rearByNL.450','Other holes, 450 runner','list'],
+  ['matrixUMA.profile.rearByNL.500','Other holes, 500 runner','list','37 + 128 / 288'],
+  ['matrixUMA.profile.rearByNL.550','Other holes, 550 runner','list','37 + 128 / 224 / 320'],
+ ]],
+ ['Häfele Matrix Box Slim drawers',[
+  ['matrixBoxSlim.lineAboveBottomPanel','First hole line above the bottom panel','mm','Häfele sheet: 47.5'],
+  ['matrixBoxSlim.frontGap','Gap between drawer fronts','mm'],
+  ['matrixBoxSlim.depthClearance','Runner length: inside depth must exceed it by','mm','Häfele: runner length + 20'],
+  ['matrixBoxSlim.fixing','Runner screws','select','',[['system','Varianta Ø5 screws (holes)'],['pilot','Chipboard screws (pilot marks)']]],
+  ['matrixBoxSlim.profile.front','Front holes from cabinet front','list','Häfele: 37, 69'],
+  ['matrixBoxSlim.profile.rearByNL.450','Rear holes, 450 runner','list','Häfele: 229, 261'],
+  ['matrixBoxSlim.profile.rearByNL.500','Rear holes, 500 runner','list','Not on the sheet yet'],
+  ['matrixBoxSlim.profile.rearByNL.400','Rear holes, 400 runner','list','Not on the sheet yet'],
+ ]],
+ ['Top rails',[
+  ['railWidth','Top rail width','mm'],
+ ]],
+];
+const showVal=(t,v)=>t==='list'?(v||[]).join(', '):t==='steps'?(v||[]).map(s=>s.upTo+':'+s.count).join(', '):v;
+function parseVal(t,raw){
+  if(t==='list') return raw.split(',').map(x=>parseFloat(x)).filter(x=>!isNaN(x));
+  if(t==='steps') return raw.split(',').map(x=>x.split(':').map(Number)).filter(a=>a.length===2&&!a.some(isNaN)).map(([u,c])=>({upTo:u,count:c}));
+  if(t==='select') return raw;
+  const n=parseFloat(raw); return isNaN(n)?null:n;
+}
+function buildForm(){
+  $('rulesform').innerHTML=FORM.map(([title,fields])=>`<div class="card"><h2>${esc(title)}</h2><div class="grid">${fields.map(([path,label,type,hint,opts])=>{
+    const v=get(RULES,path), d=get(DEF,path), changed=JSON.stringify(v)!==JSON.stringify(d);
+    const id='f_'+path.replace(/[^a-z0-9]/gi,'_');
+    let input;
+    if(type==='bool') input=`<label class="row note"><input type="checkbox" id="${id}" style="width:auto" ${v?'checked':''} onchange="setField('${path}','bool',this)"> yes</label>`;
+    else if(type==='select') input=`<select id="${id}" class="${changed?'changed':''}" onchange="setField('${path}','select',this)">${opts.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+    else input=`<input id="${id}" class="${changed?'changed':''}" ${type==='mm'||type==='n'?'inputmode="decimal"':''} value="${esc(showVal(type,v))}" onchange="setField('${path}','${type}',this)">`;
+    return `<div class="fld"><label for="${id}">${esc(label)} ${type==='mm'?'<span class="unit">mm</span>':''}</label>${input}<div class="hint">default ${esc(showVal(type,d))}${hint?' · '+esc(hint):''}</div></div>`;
+  }).join('')}</div></div>`).join('');
+}
+function setField(path,type,el){
+  const v=type==='bool'?el.checked:parseVal(type,el.value);
+  if(v===null||(Array.isArray(v)&&!v.length)){ toast('That value wasn\'t understood',true); el.value=showVal(type,get(RULES,path)); return; }
+  set(RULES,path,v); RULES=TCEFixings.setRules(RULES);
+  el.classList.toggle('changed',JSON.stringify(get(RULES,path))!==JSON.stringify(get(DEF,path)));
+  $('rulesNote').textContent='Unsaved changes — preview uses them'; render();
+}
+
+// ── jobs ──
+let JOB=null, OUT=null, JOBS=[];
+async function loadJobList(){
+  let opts='<option value="">Choose a job…</option><option value="__sample">Sample cabinet job (sink base, drawer base, wall unit)</option>';
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?select=id,job_name,saved_at,cabinet_job&cabinet_job=not.is.null&order=saved_at.desc&limit=50',{headers:H()});
+    JOBS=r.ok?await r.json():[];
+    opts+=JOBS.map(j=>`<option value="${j.id}">${esc(j.job_name||'Job '+j.id)} · ${new Date(j.saved_at).toLocaleDateString('en-GB')}</option>`).join('');
+  }catch(e){}
+  $('jobsel').innerHTML=opts;
+}
+async function loadSelectedJob(){
+  const v=$('jobsel').value; if(!v) return;
+  if(v==='__sample'){ try{ JOB=await (await fetch('./tce-cabinet-job-SAMPLE.json',{cache:'no-store'})).json(); }catch(e){ toast('Sample file not found',true); return; } }
+  else { const j=JOBS.find(x=>String(x.id)===v); JOB=j&&j.cabinet_job; }
+  render();
+}
+function loadFile(inp){
+  const f=inp.files[0]; if(!f) return;
+  f.text().then(t=>{ try{ JOB=JSON.parse(t); $('jobsel').value=''; render(); }catch(e){ toast('Not a valid JSON file',true); } });
+}
+
+// ── drawing ──
+const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b'};
+function partSVG(p){
+  const L=+p.length,W=+p.width, pad=14, sc=Math.min(300/L, 220/W), w=L*sc+pad*2, h=W*sc+pad*2;
+  const X=x=>pad+x*sc, Y=y=>h-pad-y*sc;   // origin bottom-left, Y up
+  let s=`<svg viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" xmlns="http://www.w3.org/2000/svg"><rect x="${pad}" y="${pad}" width="${(L*sc).toFixed(1)}" height="${(W*sc).toFixed(1)}" fill="#1a1d25" stroke="#cfd5df" stroke-width="1"/>`;
+  s+=`<circle cx="${X(0)}" cy="${Y(0)}" r="2.5" fill="#d4820a"/>`;
+  for(const o of p.ops){
+    const c=COL[o.purpose]||'#fff';
+    if(o.type==='line') s+=`<line x1="${X(o.x1)}" y1="${Y(o.y1)}" x2="${X(o.x2)}" y2="${Y(o.y2)}" stroke="${c}" stroke-width="1"/>`;
+    else s+=`<circle cx="${X(o.x).toFixed(1)}" cy="${Y(o.y).toFixed(1)}" r="${Math.max(1.6,o.dia/2*sc).toFixed(1)}" fill="none" stroke="${c}" stroke-width="${o.depth==='through'?1.6:1}"/>`;
+  }
+  return s+'</svg>';
+}
+function opSummary(p){
+  const g={}; for(const o of p.ops){ const k=o.purpose; g[k]=(g[k]||0)+1; }
+  return Object.entries(g).map(([k,n])=>`${k} ×${n}`).join(' · ')||'no machining';
+}
+function render(){
+  if(!JOB){ return; }
+  try{ OUT=TCEFixings.addFixings(JOB, RULES); }catch(e){ $('out').innerHTML=`<div class="warn">${esc(e.message)}</div>`; $('dlall').disabled=true; return; }
+  $('dlall').disabled=false;
+  let html=`<div class="card"><h3>${esc(JOB.job||'Job')} — ${esc(JOB.customer||'')}</h3>`;
+  html+=OUT.warnings.length?OUT.warnings.map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join(''):'<div class="note ok">No warnings — every part has a rule.</div>';
+  html+=`<h3 style="margin-top:12px">Fittings for this job</h3><table><tr><th>Fitting</th><th>Qty</th></tr>${Object.entries(OUT.hardware).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table></div>`;
+  for(const cab of JOB.cabinets||[]){
+    const parts=OUT.parts.filter(p=>p.cabinetId===cab.cabinetId);
+    html+=`<div class="cab card"><h3>${esc(cab.cabinetId)} · ${esc(cab.name||cab.type)} — ${cab.width}×${cab.height}×${cab.depth}</h3><div class="parts">`;
+    for(const p of parts){
+      const showDrawing=p.ops.length>0;
+      html+=`<div class="part"><div class="t">${esc(p.partId)} ${esc(p.name||p.role)}${p.flip?' <span style="color:#f3c77a">(flip)</span>':''}</div>
+        <div class="m">${p.role} · ${p.length}×${p.width}×${p.thickness} · ${p.face} face up</div>
+        ${showDrawing?partSVG(p):''}<div class="ops">${esc(opSummary(p))}</div>
+        ${showDrawing?`<button class="btn btn-sm" style="margin-top:6px" onclick="downloadDXF('${p.partId}')">⬇ DXF</button>`:''}</div>`;
+    }
+    html+='</div></div>';
+  }
+  $('out').innerHTML=html;
+}
+
+// ── DXF downloads ──
+const fileName=p=>`${(JOB.job||'job').replace(/[^\w\- ]+/g,'')}-${p.cabinetId}-${p.partId}-${String(p.name||p.role).replace(/[^\w\- ]+/g,'')}.dxf`;
+function save(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
+function downloadDXF(id){ const p=OUT.parts.find(x=>x.partId===id); save(new Blob([TCEFixings.partToDXF(p)],{type:'application/dxf'}),fileName(p)); }
+async function downloadAllDXF(){
+  if(!OUT) return;
+  const zip=new JSZip();
+  for(const p of OUT.parts) if(p.ops.length) zip.file(fileName(p),TCEFixings.partToDXF(p));
+  save(await zip.generateAsync({type:'blob'}),`${(JOB.job||'job').replace(/[^\w\- ]+/g,'')}-DXF.zip`);
+}
+init();
+</script>
+</body>
+</html>
