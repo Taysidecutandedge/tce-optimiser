@@ -219,6 +219,7 @@ const FORM=[
   ['backScrews.maxGap','Back-to-bottom screws: max spacing','mm'],
  ]],
  ['Adjustable shelves',[
+  ['shelfPins.pinBelowShelf','Typed shelf heights: pin centre below the shelf underside','mm','Builder sends the top face of each shelf'],
   ['shelfDefaults.base','Shelves in a base unit (when the builder sends none)','n'],
   ['shelfDefaults.wall','Shelves in a wall unit','n'],
   ['shelfDefaults.tallWall','Shelves in a tall wall unit','n'],
@@ -324,6 +325,14 @@ const FORM=[
   ['matrixBoxSlim.profile.rearByNL.500','Rear holes, 500 runner','list','Not on the sheet yet'],
   ['matrixBoxSlim.profile.rearByNL.400','Rear holes, 400 runner','list','Not on the sheet yet'],
  ]],
+ ['Mid uprights (dividers)',[
+  ['divider.screwDia','Screw hole through the bottom / top / rails','mm','Screw-fixed dividers (base units)'],
+  ['divider.edge','First screw in from front and back','mm'],
+  ['divider.maxGap','Most space between screws','mm'],
+  ['divider.railScrewAt','Screw position across a top rail','mm'],
+  ['divider.tensoAxis','Zeta P2 positioning holes apart','mm','Tenso: not drilled yet (needs flip)'],
+  ['divider.throughShelfHoles','Shelf holes right through the divider','select','',[[true,'Yes — pins fit from both bays'],[false,'No — one face only']]],
+ ]],
  ['Top rails',[
   ['railWidth','Top rail width','mm'],
  ]],
@@ -332,7 +341,7 @@ const showVal=(t,v)=>t==='list'?(v||[]).join(', '):t==='steps'?(v||[]).map(s=>s.
 function parseVal(t,raw){
   if(t==='list') return raw.split(',').map(x=>parseFloat(x)).filter(x=>!isNaN(x));
   if(t==='steps') return raw.split(',').map(x=>x.split(':').map(Number)).filter(a=>a.length===2&&!a.some(isNaN)).map(([u,c])=>({upTo:u,count:c}));
-  if(t==='select') return raw;
+  if(t==='select') return raw==='true'?true:raw==='false'?false:raw;
   const n=parseFloat(raw); return isNaN(n)?null:n;
 }
 function buildForm(){

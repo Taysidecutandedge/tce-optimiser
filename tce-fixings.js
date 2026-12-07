@@ -47,7 +47,8 @@
       maxGap: { base: 220, wall: 220, tall: 300, 'drawer base': 220, media: 220, open: 220 },
     },
     shelfPins: { dia: 5, depth: 12, fromFront: 37, fromBack: 37, step: 32,
-                 backRowFrom: 'backPanel' },  // TBC: measure back row from back panel face ('backPanel') or rear edge ('rearEdge')
+                 backRowFrom: 'backPanel',
+                 pinBelowShelf: 3 },   // typed shelf heights are to the shelf's top face: pin centre = underside - this  // TBC: measure back row from back panel face ('backPanel') or rear edge ('rearEdge')
     snapShelfTo32: false,                      // TBC
     // Blum CLIP mounting plates with EXPANDO (pre-mounted screws, split dowels): Ø5 × 11 holes.
     //   horizontal (177H3100E): 20/32 — holes 20 and 52 in from the front, level with the hinge centre
@@ -70,6 +71,13 @@
       endHoles: { dia: 10, depth: 12, behindBack: 5, firstBelowTop: 37, step: 32, count: 4 },
       backCutout: { type: 'cc2', dia: 30, belowTop: [49, 73.5], fromSide: 19.5 },
     },
+    // Mid uprights (builder 'divider' parts, always vertical; position = left end's inside face to divider centre).
+    //   screw: through holes in the bottom and top (or top rails) on the divider's centre line, screwed from outside.
+    //   tenso: Lamello Tenso P-14 cut with the Zeta P2 — its Ø5 positioning holes (101 apart) sit on the inside faces of
+    //          the bottom and top, which need the panel flipped; not drilled yet (warned).
+    //   Shelf holes go right through the divider so pins fit from both bays.
+    divider: { screwDia: 5, edge: 50, maxGap: 220, railScrewAt: 50,
+               tensoAxis: 101, tensoDia: 5, tensoDepth: 10, throughShelfHoles: true },
     // Default shelf count when the builder sends none (Rob: base 1, wall 2, tall wall 3)
     shelfDefaults: { base: 1, wall: 2, tallWall: 3, tallWallFrom: 900, tall: 4, media: 1, open: 1 },
     // Hinge cups on the door. Door coordinates: inside face up, X along the door's length from its
@@ -242,19 +250,11 @@
     for (const x of spread(C.edgeBack, g.H - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) ops.push(pilot(x, g.backFace - f));
 
     // adjustable shelves — Rob's rule: evenly spaced, hole on, 32 above, 32 below; front and back rows
-    const SD = RULES.shelfDefaults;
-    let n = cab.adjustableShelves == null
-      ? (g.k === 'wall' ? (g.H >= SD.tallWallFrom ? SD.tallWall : SD.wall) : (SD[g.k] || 0))
-      : Number(cab.adjustableShelves) || 0;
-    const given = !(cab.drawers && Number(cab.drawers.count) > 0) && Array.isArray(cab.shelfPositions) && cab.shelfPositions.length ? cab.shelfPositions.map(Number) : null;   // heights from the inside of the bottom
-    if (n > 0 && cab.drawers && Number(cab.drawers.count) > 0) n = 0;   // shelf holes would clash with runners: skipped, warned in addFixings
-    if (n > 0 || given) {
-      const S = RULES.shelfPins;
-      const lo = g.t, hi = g.H - g.t, inner = hi - lo;
-      const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
-      const cs = given ? given.map(h => lo + h) : Array.from({ length: n }, (_, i) => lo + inner * (i + 1) / (n + 1));
-      for (let c of cs) {
-        if (RULES.snapShelfTo32) c = lo + Math.round((c - lo) / S.step) * S.step;
+    const S = RULES.shelfPins;
+    const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
+    {
+      const cs = shelfHeights(cab, g);
+      for (const c of cs) {
         for (const dx of [-S.step, 0, S.step]) {
           ops.push(hole(c + dx, S.fromFront, S.dia, S.depth, 'Shelf Pin'));
           ops.push(hole(c + dx, yBack, S.dia, S.depth, 'Shelf Pin'));
@@ -319,6 +319,52 @@
       for (let i = 0; i < Hh.count; i++) {
         ops.push(hole(g.H - g.t - Hh.firstBelowTop - i * Hh.step, g.backFace + Hh.behindBack, Hh.dia, Hh.depth, 'Hanger'));
       }
+    }
+    return ops;
+  }
+
+  // main shelf-pin hole heights (from the end's bottom edge). Rob's rule: evenly spaced by count, or the customer's
+  // typed heights (top face of each shelf, from the top of the bottom panel). Holes go at each and ±32.
+  function shelfHeights(cab, g) {
+    if (cab.drawers && Number(cab.drawers.count) > 0) return [];   // would clash with runners (warned in addFixings)
+    const SD = RULES.shelfDefaults, S = RULES.shelfPins;
+    const lo = g.t, hi = g.H - g.t, inner = hi - lo;
+    const given = Array.isArray(cab.shelfPositions) && cab.shelfPositions.length ? cab.shelfPositions.map(Number) : null;
+    if (given) return given.map(h => lo + h - g.t - S.pinBelowShelf);
+    const n = cab.adjustableShelves == null
+      ? (g.k === 'wall' ? (g.H >= SD.tallWallFrom ? SD.tallWall : SD.wall) : (SD[g.k] || 0))
+      : Number(cab.adjustableShelves) || 0;
+    return Array.from({ length: n }, (_, i) => {
+      let c = lo + inner * (i + 1) / (n + 1);
+      if (RULES.snapShelfTo32) c = lo + Math.round((c - lo) / S.step) * S.step;
+      return c;
+    });
+  }
+
+  function dividerFixing(cab, div) { return String(div.fixing || (cab.type === 'base' || cab.type === 'drawer base' ? 'screw' : 'tenso')).toLowerCase(); }
+
+  // the divider itself: shelf holes through, at the end panels' heights (divider runs between bottom and top)
+  function dividerOps(part, cab, g) {
+    const ops = [], D = RULES.divider, S = RULES.shelfPins;
+    const L = Number(part.length), W = Number(part.width);
+    const base = (g.H - L) / 2;            // divider sits between bottom and top: its x=0 is this far up the end
+    for (const c of shelfHeights(cab, g)) for (const dx of [-S.step, 0, S.step]) {
+      const x = c + dx - base;
+      if (x < 10 || x > L - 10) continue;
+      for (const y of [S.fromFront, W - S.fromBack]) ops.push(D.throughShelfHoles ? through(x, y, S.dia, 'Shelf Pin') : hole(x, y, S.dia, S.depth, 'Shelf Pin'));
+    }
+    return ops;
+  }
+  // screw holes for dividers in a bottom / top / top rail. mirrorX: the panel is machined underside up
+  // (front edge still at y=0), so the cabinet's left end is at the panel's far end.
+  function dividerJointOps(part, cab, g, dividers, mirrorX, isRail) {
+    const ops = [], D = RULES.divider, L = Number(part.length), W = Number(part.width);
+    for (const dv of dividers) {
+      if (dividerFixing(cab, dv) !== 'screw') continue;
+      const pos = Number(dv.position); if (!(pos > 0)) continue;
+      const x = mirrorX ? L - pos : pos;
+      const ys = isRail ? [Math.min(D.railScrewAt, W / 2)] : spread(D.edge, Math.min(W, Number(dv.width) || W) - D.edge, D.maxGap);
+      for (const y of ys) ops.push(through(x, y, D.screwDia, 'Divider screw'));
     }
     return ops;
   }
@@ -396,6 +442,7 @@
       const parts = (job.parts || []).filter(p => p.cabinetId === cab.cabinetId);
       const g = geometry(cab, parts);
       const doors = parts.filter(p => p.role === 'door' && !/none/i.test(p.hinge || ''));
+      const dividers = parts.filter(p => p.role === 'divider');
       if (Number(cab.adjustableShelves) > 0 && cab.drawers && Number(cab.drawers.count) > 0)
         warnings.push(`${cab.cabinetId}: has drawers and ${cab.adjustableShelves} adjustable shelf — shelf holes skipped so they don't clash with the runners; check the builder`);
 
@@ -403,13 +450,19 @@
         let ops = [], face = 'top', flip = false;
         switch (p.role) {
           case 'left end': case 'right end': ops = endOps(p, cab, g, doors); face = 'interior'; break;
-          case 'bottom': ops = bottomOrTopOps(p, cab, g, true); face = 'underside'; break;
-          case 'top': ops = bottomOrTopOps(p, cab, g, false); face = 'top'; break;
-          case 'top front rail': case 'top back rail': ops = railOps(p); face = 'top'; break;
+          case 'bottom': ops = bottomOrTopOps(p, cab, g, true).concat(dividerJointOps(p, cab, g, dividers, true, false)); face = 'underside'; break;
+          case 'top': ops = bottomOrTopOps(p, cab, g, false).concat(dividerJointOps(p, cab, g, dividers, false, false)); face = 'top'; break;
+          case 'top front rail': case 'top back rail': ops = railOps(p).concat(dividerJointOps(p, cab, g, dividers, false, true)); face = 'top'; break;
           case 'back': ops = backOps(p, cab, g); face = 'rear'; break;
-          case 'divider':
-            warnings.push(`${cab.cabinetId} ${p.partId}: divider rules not set yet (Cabineo joint + shelf holes both faces, needs flip)`);
-            flip = true; break;
+          case 'divider': {
+            ops = dividerOps(p, cab, g); face = 'either';
+            const fx = dividerFixing(cab, p);
+            if (!(Number(p.position) > 0)) warnings.push(`${cab.cabinetId} ${p.partId}: divider has no position — joint holes not drilled`);
+            if (fx === 'tenso') {
+              warnings.push(`${cab.cabinetId} ${p.partId}: Tenso joint — the Zeta P2 positioning holes go on the inside faces of the bottom and top, which aren't machined yet (needs flip). Cut the grooves off the P2 fence for now`);
+              add('Lamello Tenso P-14', 2 * spread(RULES.divider.edge, Number(p.width) - RULES.divider.edge, RULES.divider.maxGap).length);
+            }
+            break; }
           case 'door':
             if (doors.includes(p)) {
               const d = doorOps(p, cab, g); ops = d.ops; face = 'inside';
@@ -432,7 +485,8 @@
           default: warnings.push(`${cab.cabinetId} ${p.partId}: unknown role '${p.role}'`);
         }
         if (cab.drawers && cab.drawers.count && (p.role === 'left end' || p.role === 'right end')) {
-          if (!runnerSystem(cab))
+          if (!cab.drawers.runner) { if (p.role === 'left end') warnings.push(`${cab.cabinetId}: customer's own drawer boxes — no runner holes drilled`); }
+          else if (!runnerSystem(cab))
             warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — no drilling rules for this runner`);
         }
         // drop exact duplicates (e.g. a pair of doors asking for the same hinge plates twice)
@@ -441,6 +495,7 @@
         outParts.push(Object.assign({}, p, { face, flip, ops }));
         for (const o of ops) if (o.purpose === 'Cabineo' && o.dia === RULES.cabineo.pilotDia) add('Cabineo connector', 1);
         for (const o of ops) if (o.purpose === 'Screw') add('Screw (back to bottom)', 1);
+        for (const o of ops) if (o.purpose === 'Divider screw') add('Screw (divider)', 1);
         for (const o of ops) if (o.purpose === 'Hinge Clip') add('Hinge plate holes', 1);
         if (p.role === 'bottom' && (cab.mounting || '').startsWith('legs')) add('Adjustable leg', ops.filter(o => o.purpose === 'Leg').length / 4);
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
@@ -489,7 +544,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.8',
+    addFixings, partToDXF, version:'0.9',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },

@@ -58,6 +58,11 @@
   // ---------------------------------------------------------------
   // match the optimiser's placed panels to the machined cabinet parts
   // ---------------------------------------------------------------
+  function labelIds(label) {
+    const m = /^\s*(P\d+(?:\s*\+\s*P\d+)*)\b\s*(C\d+)?\b/i.exec(String(label || ''));
+    if (!m) return { parts: [], cab: null };
+    return { parts: m[1].split('+').map(x => x.trim().toUpperCase()), cab: m[2] ? m[2].toUpperCase() : null };
+  }
   function matcher(machinedParts) {
     const pool = (machinedParts || []).map(p => ({ p, used: false }));
     return function take(label, L, W, material) {
@@ -71,6 +76,13 @@
         if (m && sm && !(m.includes(sm) || sm.includes(m))) continue;
         const lab = norm(label);
         let score = same ? 1 : 0;
+        // builder labels start with the partId(s) then the cabinet: "P10 C2 Side / Gable", "P1+P2 C1 Side / Gable"
+        const ids = labelIds(label);
+        if (ids.parts.length) {
+          if (!ids.parts.includes(c.p.partId)) continue;
+          if (ids.cab && c.p.cabinetId && ids.cab !== c.p.cabinetId) continue;
+          score += 100;
+        }
         if (c.p.name && lab.includes(norm(c.p.name))) score += 3;
         if (c.p.cabinetId && lab.includes(norm(c.p.cabinetId))) score += 1;
         if (c.p.cabinetLabel && lab.includes(norm(c.p.cabinetLabel))) score += 2;
@@ -275,7 +287,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.3' };
+  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.4' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);
