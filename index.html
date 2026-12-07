@@ -975,6 +975,7 @@ const OFFCUT_STALE_DAYS=30;
 let projectName='';
 let _jobContact=null;   // {name,email,phone,notes} from a website submission — who to message about the job
 let _jobSource=null;    // 'website' etc. — kept across saves so a job never loses its origin
+let _webJobRef=null;   // the customer's own job name/ref typed on the website ("Your Job / Ref No.")
 let _jobRef=null;       // the TCE-XXXXXX reference the customer was given
 let _webDoors=null;     // shaker doors from a website submission, waiting to be reviewed
 // Turn the website's compact door records into the shape the shaker review modal expects,
@@ -1563,6 +1564,7 @@ async function cloudSaveJob(quiet){
   if(_jobRef) jobData.ref=_jobRef;
   if(_jobContact) jobData.contact=_jobContact;
   if(_webDoors) jobData.doors=_webDoors;   // keep the original door spec with the job
+  if(_webJobRef) jobData.jobRef=_webJobRef;   // the customer's own job name from the website — saving dropped it
   // Creating a NEW job under a name that already exists is nearly always a slip — a fresh
   // cutlist being filed under the last job's name. That's how Karl's parts got saved as
   // "stephen office". Ask, rather than quietly making a second job with the same name.
@@ -1706,7 +1708,7 @@ function _resetJobState(opts){
   // Quoting basis — belongs to the nest, so it goes with it
   _quoteBasis=null; _sheetEquiv=null; _ebMapFull=null;
   // Where the job came from. cloudLoadJob repopulates these straight after.
-  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; }
+  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; }
   if(!o.keepCloudId){ _loadedCloudJobId=null; }
   if(!o.keepPws){ _pwsOrder=[]; }
   try{ clearTimeout(_autoNestTimer); }catch(e){}
@@ -1720,7 +1722,7 @@ function _resetJobState(opts){
 
 async function cloudLoadJob(id){
   try{
-    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?id=eq.'+id+'&select=job_data,job_name',{headers:sbAuthH()});
+    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?id=eq.'+id+'&select=job_data,job_name,client_name',{headers:sbAuthH()});
     const rows=await r.json();
     if(!rows||!rows[0]||!rows[0].job_data)throw new Error('Job not found');
     const d=rows[0].job_data;
@@ -1733,21 +1735,45 @@ async function cloudLoadJob(id){
     _keepGroups=Array.isArray(d.keepGroups)?d.keepGroups:[];
     _handSheets=Array.isArray(d.handSheets)?d.handSheets:[];
     _palletDest=(d.palletDest&&typeof d.palletDest==='object')?d.palletDest:{address:'',contact:'',phone:'',notes:''};
-    // Set the project name. Website submissions send the company as projectName and the
-    // customer's own job reference in contact.notes (e.g. "stephen office") — prefer that as
-    // the project name, and remember the company so the Save dialog pre-picks the account.
+    // Set the project name. For a website submission the customer's job name can be in
+    // several places, depending on when it came in and whether it has been saved since:
+    //   • d.jobRef — the "Your Job / Ref No." box, as the website intake now stores it
+    //   • the job's name in the list (job_name) — "media wall scotland — RCC Joinery" from the
+    //     intake, or whatever it has been renamed to since. The intake's default
+    //     "Company — TCE-123456" (what it writes when no job name was given) is ignored.
+    //   • contact.notes — where older submissions put it (e.g. "stephen office")
+    // This used to go straight from notes to the company, so a job name typed on the website
+    // never showed: "media wall scotland" opened as "RCC Joinery". The company is still
+    // remembered so the Save dialog pre-picks the account.
     (function(){
-      const company=d.customer||d.projectName||'';
+      const rowName=String((rows[0]&&rows[0].job_name)||'').trim();
+      const rowClient=String((rows[0]&&rows[0].client_name)||'').trim();
+      const company=d.customer||rowClient||d.projectName||'';
       const note=(d.contact&&typeof d.contact.notes==='string')?d.contact.notes.trim():'';
       let pn=d.projectName||'';
+      const _same=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
+      const _fromRow=(function(){
+        if(!rowName || /TCE-\d+\s*$/i.test(rowName)) return '';   // intake default: no job name was given
+        let n=rowName;
+        [company,rowClient,d.customer].forEach(c=>{
+          c=String(c||'').trim(); if(!c) return;
+          const esc=c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+          n=n.replace(new RegExp('\\s*[-–—]\\s*'+esc+'\\s*$','i'),'');   // "job — Company" → "job"
+        });
+        n=n.trim();
+        return (n && !_same(n,company) && !_same(n,rowClient)) ? n : '';
+      })();
+      const _jobRefTxt=(typeof d.jobRef==='string')?d.jobRef.trim():'';
+      const _pnOwn=(pn && !_same(pn,company) && !_same(pn,rowClient)) ? pn : '';
       _jobContact=d.contact||null;      // keep contact (name/phone/email) for reference on the job
       _jobSource=d.source||null;        // …and where it came from, so saving can't strip it
       _jobRef=d.ref||(String((rows[0]&&rows[0].job_name)||'').match(/TCE-\d+/i)||[])[0]||null;
       // Shaker doors submitted through the website. Nothing read these, so a customer could
       // order doors and only the flat panels arrived — the doors vanished without a trace.
       _webDoors=(Array.isArray(d.doors)&&d.doors.length)?d.doors:null;
+      _webJobRef=_jobRefTxt||null;
       if(d.source==='website'){
-        pn=note||company||pn;
+        pn=_jobRefTxt||_fromRow||note||_pnOwn||company||pn;
         if(company) window._pendingImportCustomer=company;   // pre-select the customer on Save
       }
       if(pn){ projectName=pn; const ni=document.getElementById('projectNameInput'); if(ni) ni.value=pn; }
