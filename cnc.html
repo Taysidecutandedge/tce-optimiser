@@ -185,7 +185,7 @@ async function loadJob(){
   }catch(e){$('out').innerHTML='<div class="warn">Could not load the job</div>';}
 }
 
-const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b'};
+const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b','Divider screw':'#9aa3b2','Tenso locator':'#ff7fd0'};
 const LAYCOL={'Fast Cut':'#d4820a','Slow Cut':'#e0b03c','Micro Cut':'#f06b6b'};
 function render(){
   if(!JOBDATA) return;
@@ -211,7 +211,7 @@ function sheetCard(s){
     const B=p.box;
     g+=`<rect x="${X(B.x)}" y="${Y(B.y+B.h)}" width="${B.w}" height="${B.h}" fill="${p.machined?'#22303f':'#262a33'}" stroke="${LAYCOL[p.cutLayer]||'#d4820a'}" stroke-width="4"><title>${esc((p.partId?p.partId+' ':'')+p.name+' '+p.L+'×'+p.W+' · '+p.cutLayer)}</title></rect>`;
     for(const o of p.ops){
-      if(o.type==='hole') g+=`<circle cx="${X(o.x)}" cy="${Y(o.y)}" r="${Math.max(o.dia/2,4)}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
+      if(o.type==='hole') g+=`<circle cx="${X(o.x)}" cy="${Y(o.y)}" r="${Math.max(o.dia/2,4)}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"${o.side==='back'?' stroke-dasharray="5 4"':''}/>`;
       else g+=`<line x1="${X(o.x1)}" y1="${Y(o.y1)}" x2="${X(o.x2)}" y2="${Y(o.y2)}" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
     }
   }
@@ -220,16 +220,22 @@ function sheetCard(s){
     g+=`<rect x="${X(l.x-lw/2)}" y="${Y(l.y+lh/2)}" width="${lw}" height="${lh}" fill="#f0eeea" fill-opacity="${l.fits?.85:.35}" stroke="${l.clear?'#7bd16f':'#f06b6b'}" stroke-width="3"><title>${esc(l.lines.join(' / '))}</title></rect>`;
   }
   const tot=s.parts.length, mach=s.parts.filter(p=>p.machined).length;
-  return `<div class="card sheet"><h3>Sheet ${s.no} — ${esc(s.material)} ${s.thick} mm <span class="pill">${s.fullL} × ${s.fullW}</span><span class="pill">${tot} parts${mach?' · '+mach+' machined':''}</span>${s.minGap!=null?`<span class="pill">closest ${s.minGap} mm</span>`:''}</h3>
+  const two=TCECNC.hasBackSide(s);
+  return `<div class="card sheet"><h3>Sheet ${s.no}${two?' <span class="pill" style="color:#ff7fd0">two-sided</span>':''} — ${esc(s.material)} ${s.thick} mm <span class="pill">${s.fullL} × ${s.fullW}</span><span class="pill">${tot} parts${mach?' · '+mach+' machined':''}</span>${s.minGap!=null?`<span class="pill">closest ${s.minGap} mm</span>`:''}</h3>
     <svg viewBox="0 0 ${W+pad*2} ${L+pad*2}">${g}</svg>
-    <div class="note" style="margin-top:6px">Machine view: the sheet's corner on the bed bottom-left, length up the bed (Y). White boxes are labels (red outline = sits over a hole).</div></div>`;
+    <div class="note" style="margin-top:6px">Machine view: the sheet's corner on the bed bottom-left, length up the bed (Y). White boxes are labels (red outline = sits over a hole).${two?' Dashed holes are on the back: they go in a separate side-B file, run first, then the board is turned over left-to-right.':''}</div></div>`;
 }
 async function downloadZip(){
   if(!BUILT) return;
   const zip=new JSZip(), base=(BUILT.job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
-  for(const s of BUILT.sheets) zip.file(`${base}_sheet${String(s.no).padStart(2,'0')}_${(s.material||'').replace(/[^\w\-]+/g,'_')}.dxf`,TCECNC.sheetToDXF(s,BUILT));
+  let twoSided=0;
+  for(const s of BUILT.sheets){
+    const nm=`${base}_sheet${String(s.no).padStart(2,'0')}_${(s.material||'').replace(/[^\w\-]+/g,'_')}`;
+    if(TCECNC.hasBackSide(s)){ twoSided++; zip.file(nm+'_sideB_FIRST.dxf',TCECNC.sheetToDXF(s,BUILT,'B')); zip.file(nm+'_sideA.dxf',TCECNC.sheetToDXF(s,BUILT,'A')); }
+    else zip.file(nm+'.dxf',TCECNC.sheetToDXF(s,BUILT));
+  }
   zip.file(base+'_labels.csv',TCECNC.labelsCSV(BUILT));
-  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nlabels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
+  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nTwo-sided sheets (Tenso locator holes etc.) come as _sideB_FIRST and _sideA: run side B first (drilling only, board whole), turn the board over left-to-right against the same stops, then run side A (drilling and cut-out).\nlabels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
   const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=base+'_CNC.zip'; a.click();
 }
 
