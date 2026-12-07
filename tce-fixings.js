@@ -121,6 +121,17 @@
       fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
       frontsListedTopFirst: true,
     },
+    // Häfele Matrix Runner UM A (concealed undermount, 19 mm sides, push-to-open soft close, 30 kg), Häfele drilling pattern.
+    //   Top row of runner holes 46 above the top of the carcass bottom (only the top row is used).
+    //   Numbered holes from the cabinet front, all +37: 1 = 0, 2 = 128, 3 = 224, 4 = 288, 5 = 320.
+    //   300–450 use 1/2/3, 500 uses 1/2/4, 550 uses 1/2/3/5. Drawer box inside width = inside cabinet width − 49.
+    matrixUMA: {
+      match: '\\bum\\s*-?a\\b|matrix\\s*runner',
+      profile: { front: [37], rearByNL: { 300: [165, 261], 350: [165, 261], 400: [165, 261], 450: [165, 261], 500: [165, 325], 550: [165, 261, 357] } },
+      lineAboveBottomPanel: 46, frontGap: 5, depthClearance: 10,
+      fixing: 'pilot', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
+      frontsListedTopFirst: true,
+    },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
@@ -139,6 +150,7 @@
     const r = (cab.drawers && Number(cab.drawers.count) > 0 && cab.drawers.runner) || '';
     if (!r) return null;
     if (/legra/i.test(r)) { const X = RULES.legrabox; return { key: 'legrabox', name: 'LEGRABOX', X, prof: X[X.useProfile] || X.profile750 }; }
+    if (new RegExp(RULES.matrixUMA.match, 'i').test(r)) { const X = RULES.matrixUMA; return { key: 'matrixUMA', name: 'Matrix Runner UM A', X, prof: X.profile }; }
     if (new RegExp(RULES.matrixBoxSlim.match, 'i').test(r)) { const X = RULES.matrixBoxSlim; return { key: 'matrixBoxSlim', name: 'Matrix Box Slim', X, prof: X.profile }; }
     return null;
   }
@@ -461,7 +473,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.4',
+    addFixings, partToDXF, version:'0.5',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
