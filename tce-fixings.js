@@ -48,10 +48,12 @@
     shelfPins: { dia: 5, depth: 12, fromFront: 37, fromBack: 37, step: 32,
                  backRowFrom: 'backPanel' },  // TBC: measure back row from back panel face ('backPanel') or rear edge ('rearEdge')
     snapShelfTo32: false,                      // TBC
-    // Blum 37/32 cruciform plates: two holes 32 apart, 37 in from the front (Blum catalogue p.158)
-    hingePlate: { dia: 5, depth: 10, fromFront: 37, pair: 32, fromEnd: 81.5,
-                  fixing: 'system',   // 'system' = Ø5 × 10 holes (system screws / EXPANDO); 'pilot' = small marks for chipboard screws — TBC
-                  pilotDia: 2.5, pilotDepth: 3,
+    // Blum CLIP mounting plates with EXPANDO (pre-mounted screws, split dowels): Ø5 × 11 holes.
+    //   horizontal (177H3100E): 20/32 — holes 20 and 52 in from the front, level with the hinge centre
+    //   cruciform  (174H7100E): 37/32 — holes 37 in from the front, 32 apart vertically about the hinge centre
+    hingePlate: { type: 'horizontal',   // default; the builder can send doors.plate = 'horizontal' | 'cruciform'
+                  dia: 5, depth: 11, fromFront: 37, pair: 32, horizFirst: 20, fromEnd: 81.5,
+                  fixing: 'system', pilotDia: 2.5, pilotDepth: 3,   // 'system' = EXPANDO Ø5 holes; 'pilot' = chipboard screw marks
                   // hinges per door by front height — Blum chart (600 wide door): 2 to ~750, 3 to 1500, 4 to ~2100, 5 to 2500
                   countSteps: [ { upTo: 750, count: 2 }, { upTo: 1500, count: 3 }, { upTo: 2100, count: 4 }, { upTo: 99999, count: 5 } ] },
     legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76,
@@ -190,8 +192,14 @@
       const P = RULES.hingePlate, count = hingeCount(Number(d.length));
       for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
         const pd = P.fixing === 'pilot' ? P.pilotDia : P.dia, pdep = P.fixing === 'pilot' ? P.pilotDepth : P.depth;
-        ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
-        ops.push(hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+        const type = String((cab.doors && cab.doors.plate) || P.type).toLowerCase();
+        if (type.startsWith('horiz')) {
+          ops.push(hole(c, P.horizFirst, pd, pdep, 'Hinge Clip'));
+          ops.push(hole(c, P.horizFirst + P.pair, pd, pdep, 'Hinge Clip'));
+        } else {
+          ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+          ops.push(hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+        }
       }
     }
 
