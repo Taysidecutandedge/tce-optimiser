@@ -202,7 +202,7 @@
     // label runs along the part's length; try the centre, then slide along the length until it clears the holes
     const along = part.alongY, lw = along ? Lb.h : Lb.w, lh = along ? Lb.w : Lb.h;
     const cx0 = B.x + B.w / 2, cy0 = B.y + B.h / 2;
-    const clash = (cx, cy) => part.ops.some(o => o.type === 'hole' && Math.abs(o.x - cx) < lw / 2 + o.dia / 2 && Math.abs(o.y - cy) < lh / 2 + o.dia / 2);
+    const clash = (cx, cy) => part.ops.some(o => o.type === 'hole' && o.side !== 'back' && Math.abs(o.x - cx) < lw / 2 + o.dia / 2 && Math.abs(o.y - cy) < lh / 2 + o.dia / 2);
     let cx = cx0, cy = cy0, ok = !Lb.keepClearOfHoles || !clash(cx, cy);
     const span = (along ? B.h - lh : B.w - lw) / 2;
     for (let d = 20; !ok && d <= span; d += 20) for (const s of [1, -1]) {
@@ -249,8 +249,13 @@
     if (lay === 'Label') return [9, 0];
     return [8, 0];
   }
-  function sheetToDXF(sheet, built) {
-    const M = built.machine, byLayer = new Map();
+  // side 'A' (default): everything on the face that's up, plus the cut-outs.
+  // side 'B': only the back-side holes, for the board turned over left-to-right (X mirrored across the sheet's
+  // width), drilled BEFORE side A while the board is still whole. Part outlines go on layer 0 for reference only.
+  function hasBackSide(sheet) { return sheet.parts.some(p => p.ops.some(o => o.side === 'back')); }
+  function sheetToDXF(sheet, built, side) {
+    const M = built.machine, byLayer = new Map(), B_ = side === 'B';
+    const mx = x => B_ ? r1(M.sheetOffset.x * 2 + sheet.fullW - x) : x;
     const put = (lay, ...codes) => { if (!byLayer.has(lay)) byLayer.set(lay, []); byLayer.get(lay).push(...codes); };
     const poly = (lay, pts, z) => {
       put(lay, '0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
@@ -261,14 +266,16 @@
     poly('0', [[ox, oy], [ox + sheet.fullW, oy], [ox + sheet.fullW, oy + sheet.fullL], [ox, oy + sheet.fullL], [ox, oy]]);
     for (const p of sheet.parts) {
       const T = p.thick, B = p.box;
-      poly(p.cutLayer, [[B.x, B.y], [B.x + B.w, B.y], [B.x + B.w, B.y + B.h], [B.x, B.y + B.h], [B.x, B.y]]);
-      for (const o of p.ops) {
+      const ops = p.ops.filter(o => B_ ? o.side === 'back' : o.side !== 'back');
+      if (B_ && !ops.length) continue;
+      poly(B_ ? '0' : p.cutLayer, [[mx(B.x), B.y], [mx(B.x + B.w), B.y], [mx(B.x + B.w), B.y + B.h], [mx(B.x), B.y + B.h], [mx(B.x), B.y]]);
+      for (const o of ops) {
         const lay = layerFor(o);
-        if (o.type === 'hole') put(lay, '0', 'CIRCLE', '8', lay, '10', o.x, '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
-        else put(lay, '0', 'LINE', '8', lay, '10', o.x1, '20', o.y1, '30', r1(T - o.depth), '11', o.x2, '21', o.y2, '31', r1(T - o.depth));
+        if (o.type === 'hole') put(lay, '0', 'CIRCLE', '8', lay, '10', mx(o.x), '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
+        else put(lay, '0', 'LINE', '8', lay, '10', mx(o.x1), '20', o.y1, '30', r1(T - o.depth), '11', mx(o.x2), '21', o.y2, '31', r1(T - o.depth));
       }
     }
-    for (const l of built.labels.filter(l => l.sheet === sheet.no)) {
+    if (!B_) for (const l of built.labels.filter(l => l.sheet === sheet.no)) {
       put('Label', '0', 'TEXT', '8', 'Label', '10', l.x, '20', l.y, '30', sheet.thick, '40', 10, '50', l.rotation, '72', 1, '11', l.x, '21', l.y, '31', sheet.thick, '1', l.lines.slice(1, 3).join(' | '));
     }
     const order = [...byLayer.keys()].sort((a, b) => { const A = layerRank(a, M), B = layerRank(b, M); return A[0] - B[0] || A[1] - B[1] || a.localeCompare(b); });
@@ -287,7 +294,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.4' };
+  const api = { buildSheets, sheetToDXF, hasBackSide, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.5' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);

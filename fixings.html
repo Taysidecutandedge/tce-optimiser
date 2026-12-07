@@ -330,7 +330,10 @@ const FORM=[
   ['divider.edge','First screw in from front and back','mm'],
   ['divider.maxGap','Most space between screws','mm'],
   ['divider.railScrewAt','Screw position across a top rail','mm'],
-  ['divider.tensoAxis','Zeta P2 positioning holes apart','mm','Tenso: not drilled yet (needs flip)'],
+  ['divider.tensoAxis','Tenso: Zeta P2 locator holes apart','mm','Lamello: 101. Drilled on the back side (side-B sheet)'],
+  ['divider.tensoDia','Tenso: locator hole diameter','mm'],
+  ['divider.tensoDepth','Tenso: locator hole depth','mm'],
+  ['divider.tensoClear','Tenso: locator holes at least this far from the panel edge','mm'],
   ['divider.throughShelfHoles','Shelf holes right through the divider','select','',[[true,'Yes — pins fit from both bays'],[false,'No — one face only']]],
  ]],
  ['Top rails',[
@@ -386,7 +389,7 @@ function loadFile(inp){
 }
 
 // ── drawing ──
-const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b'};
+const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b','Divider screw':'#9aa3b2','Tenso locator':'#ff7fd0'};
 function partSVG(p){
   const L=+p.length,W=+p.width, pad=14, sc=Math.min(300/L, 220/W), w=L*sc+pad*2, h=W*sc+pad*2;
   const X=x=>pad+x*sc, Y=y=>h-pad-y*sc;   // origin bottom-left, Y up
@@ -395,7 +398,7 @@ function partSVG(p){
   for(const o of p.ops){
     const c=COL[o.purpose]||'#fff';
     if(o.type==='line') s+=`<line x1="${X(o.x1)}" y1="${Y(o.y1)}" x2="${X(o.x2)}" y2="${Y(o.y2)}" stroke="${c}" stroke-width="1"/>`;
-    else s+=`<circle cx="${X(o.x).toFixed(1)}" cy="${Y(o.y).toFixed(1)}" r="${Math.max(1.6,o.dia/2*sc).toFixed(1)}" fill="none" stroke="${c}" stroke-width="${o.depth==='through'?1.6:1}"/>`;
+    else s+=`<circle cx="${X(o.x).toFixed(1)}" cy="${Y(o.y).toFixed(1)}" r="${Math.max(1.6,o.dia/2*sc).toFixed(1)}" fill="none" stroke="${c}" stroke-width="${o.depth==='through'?1.6:1}"${o.side==='back'?' stroke-dasharray="3 2"':''}/>`;
   }
   return s+'</svg>';
 }
