@@ -218,12 +218,32 @@
   }
 
 
+  // Machining order = toolpath order in VCarve: the gadget builds toolpaths layer by layer in the order
+  // the layers arrive, so the DXF lists them in the order the machine should run them:
+  // drill bank holes (5 mm first, then other sizes small to large), pockets, line profiles,
+  // inside profiles, small-part cut-outs, then big-part cut-outs. Fewest tool changes, drilling
+  // while the sheet is whole, small parts cut before the vacuum weakens.
+  function layerRank(lay, M) {
+    const L = M.cut.layers;
+    if (lay === '0') return [0, 0];
+    let m = /^Drilling\.\.d\(([\d.]+)mm\)/.exec(lay);
+    if (m) { const d = +m[1]; return [1, d === 5 ? 0 : d]; }
+    if (/^Pocket\.\./.test(lay)) return [2, 0];
+    if (/^Line\.Profile\.\./.test(lay)) return [3, 0];
+    if (/^In\.Profile\.\./.test(lay)) return [4, 0];
+    if (lay === L.micro) return [5, 0];
+    if (lay === L.slow) return [6, 0];
+    if (lay === L.fast) return [7, 0];
+    if (lay === 'Label') return [9, 0];
+    return [8, 0];
+  }
   function sheetToDXF(sheet, built) {
-    const M = built.machine, out = ['0', 'SECTION', '2', 'ENTITIES'];
+    const M = built.machine, byLayer = new Map();
+    const put = (lay, ...codes) => { if (!byLayer.has(lay)) byLayer.set(lay, []); byLayer.get(lay).push(...codes); };
     const poly = (lay, pts, z) => {
-      out.push('0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
-      for (const [x, y] of pts) out.push('0', 'VERTEX', '8', lay, '10', x, '20', y, '30', z || 0);
-      out.push('0', 'SEQEND', '8', lay);
+      put(lay, '0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
+      for (const [x, y] of pts) put(lay, '0', 'VERTEX', '8', lay, '10', x, '20', y, '30', z || 0);
+      put(lay, '0', 'SEQEND', '8', lay);
     };
     const ox = M.sheetOffset.x, oy = M.sheetOffset.y;
     poly('0', [[ox, oy], [ox + sheet.fullW, oy], [ox + sheet.fullW, oy + sheet.fullL], [ox, oy + sheet.fullL], [ox, oy]]);
@@ -232,13 +252,18 @@
       poly(p.cutLayer, [[B.x, B.y], [B.x + B.w, B.y], [B.x + B.w, B.y + B.h], [B.x, B.y + B.h], [B.x, B.y]]);
       for (const o of p.ops) {
         const lay = layerFor(o);
-        if (o.type === 'hole') out.push('0', 'CIRCLE', '8', lay, '10', o.x, '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
-        else out.push('0', 'LINE', '8', lay, '10', o.x1, '20', o.y1, '30', r1(T - o.depth), '11', o.x2, '21', o.y2, '31', r1(T - o.depth));
+        if (o.type === 'hole') put(lay, '0', 'CIRCLE', '8', lay, '10', o.x, '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
+        else put(lay, '0', 'LINE', '8', lay, '10', o.x1, '20', o.y1, '30', r1(T - o.depth), '11', o.x2, '21', o.y2, '31', r1(T - o.depth));
       }
     }
     for (const l of built.labels.filter(l => l.sheet === sheet.no)) {
-      out.push('0', 'TEXT', '8', 'Label', '10', l.x, '20', l.y, '30', sheet.thick, '40', 10, '50', l.rotation, '72', 1, '11', l.x, '21', l.y, '31', sheet.thick, '1', l.lines.slice(1, 3).join(' | '));
+      put('Label', '0', 'TEXT', '8', 'Label', '10', l.x, '20', l.y, '30', sheet.thick, '40', 10, '50', l.rotation, '72', 1, '11', l.x, '21', l.y, '31', sheet.thick, '1', l.lines.slice(1, 3).join(' | '));
     }
+    const order = [...byLayer.keys()].sort((a, b) => { const A = layerRank(a, M), B = layerRank(b, M); return A[0] - B[0] || A[1] - B[1] || a.localeCompare(b); });
+    const out = ['0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', order.length];
+    for (const lay of order) out.push('0', 'LAYER', '2', lay, '70', 0, '62', 7, '6', 'CONTINUOUS');
+    out.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
+    for (const lay of order) out.push(...byLayer.get(lay));
     out.push('0', 'ENDSEC', '0', 'EOF');
     return out.join('\n') + '\n';
   }
@@ -250,7 +275,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.2' };
+  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.3' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);
