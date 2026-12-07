@@ -108,6 +108,19 @@
                    centreFromFront: 37, pair: 32, linearFirst: 21,
                    // Häfele chart (600 wide door): 2 to ~1000, 3 to ~1600, 4 to ~2000, 5 to 2500
                    countSteps: [ { upTo: 1000, count: 2 }, { upTo: 1600, count: 3 }, { upTo: 2000, count: 4 }, { upTo: 99999, count: 5 } ] },
+    // Häfele Matrix Box Slim A H175 (519.05.0XX / .1XX), from the Häfele fitting sheet 732.25.177.
+    //   Runner hole line 47.5 above the top of the carcass bottom (65.5 from the end's bottom edge on an 18 bottom);
+    //   further lines follow the fronts the same way as LEGRABOX. Holes from the carcass front (overlay fronts):
+    //   37 and 69, then 229 and 261 on a 450 runner (37 + 192 / 224). Ø5 Varianta screws, 4–8 per drawer.
+    //   Inside depth must be at least runner length + 20; opening at least 208 high.
+    //   Inset fronts move every hole back by the front thickness (+4 more with push-to-open).
+    matrixBoxSlim: {
+      match: 'matrix\\s*box|box\\s*slim',
+      profile: { front: [37, 69], rearByNL: { 450: [229, 261] } },
+      lineAboveBottomPanel: 47.5, frontGap: 5, depthClearance: 20,
+      fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
+      frontsListedTopFirst: true,
+    },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
@@ -121,6 +134,14 @@
     return out;
   }
   let RULES = clone(DEFAULTS);
+  let WARN = [];
+  function runnerSystem(cab) {
+    const r = (cab.drawers && Number(cab.drawers.count) > 0 && cab.drawers.runner) || '';
+    if (!r) return null;
+    if (/legra/i.test(r)) { const X = RULES.legrabox; return { key: 'legrabox', name: 'LEGRABOX', X, prof: X[X.useProfile] || X.profile750 }; }
+    if (new RegExp(RULES.matrixBoxSlim.match, 'i').test(r)) { const X = RULES.matrixBoxSlim; return { key: 'matrixBoxSlim', name: 'Matrix Box Slim', X, prof: X.profile }; }
+    return null;
+  }
   const makeOf = cab => String((cab.doors && cab.doors.make) || RULES.hinges.defaultMake).toLowerCase().includes('haf') ? 'hafele' : 'blum';
   const hingeCount = (h, make) => { const st = (make === 'hafele' ? RULES.hafelePlate : RULES.hingePlate).countSteps.slice().sort((a, b) => a.upTo - b.upTo);
                             return (st.find(s => h <= s.upTo) || st[st.length - 1]).count; };
@@ -245,16 +266,20 @@
       }
     }
 
-    // LEGRABOX cabinet profiles
-    if (cab.drawers && Number(cab.drawers.count) > 0 && /legra/i.test(cab.drawers.runner || '')) {
-      const X = RULES.legrabox, prof = X[X.useProfile] || X.profile750;
-      const nls = Object.keys(prof.rearByNL).map(Number).sort((a, b) => a - b);
-      const nl = Number(cab.drawers.nl) || nls.filter(n => n <= g.innerDepth - X.depthClearance).pop() || nls[0];
+    // Drawer runner holes (LEGRABOX or Matrix Box Slim)
+    const rs = runnerSystem(cab);
+    if (rs) {
+      const X = rs.X, prof = rs.prof;
+      const nls = Object.keys(prof.rearByNL).filter(k => (prof.rearByNL[k] || []).length).map(Number).sort((a, b) => a - b);
+      const fit = nls.filter(n => n <= g.innerDepth - X.depthClearance).pop();
+      const nl = Number(cab.drawers.nl) || fit || nls[0];
+      if (!(prof.rearByNL[nl] || []).length) WARN.push(`${cab.cabinetId} ${part.partId}: no rear hole positions for a ${nl} runner (${rs.name}) — front holes only; add them on the rules page`);
+      else if (!cab.drawers.nl && !fit) WARN.push(`${cab.cabinetId} ${part.partId}: inside depth ${Math.round(g.innerDepth)} is too shallow for any ${rs.name} runner in the rules`);
       const ys = prof.front.concat(prof.rearByNL[nl] || []);
       let fronts = (g.fronts || []).map(f => Number(f.length));
       if (X.frontsListedTopFirst) fronts = fronts.slice().reverse();
       const d = X.fixing === 'pilot' ? X.pilotDia : X.dia, dep = X.fixing === 'pilot' ? X.pilotDepth : X.depth;
-      let line = g.t + X.lineAboveBottomPanel;
+      let line = (g.bt || g.t) + X.lineAboveBottomPanel;
       for (let i = 0; i < fronts.length; i++) {
         for (const y of ys) ops.push(hole(line, y, d, dep, 'Runner'));
         line += fronts[i] + X.frontGap;
@@ -336,7 +361,7 @@
     try { return run(job); } finally { RULES = saved; }
   }
   function run(job) {
-    const warnings = [], hardware = {};
+    const warnings = [], hardware = {}; WARN = warnings;
     const add = (k, n) => { hardware[k] = (hardware[k] || 0) + n; };
     const outParts = [];
 
@@ -370,6 +395,9 @@
               const hs = F.heights.slice(); if (L >= F.cFromFrontHeight) hs.push(F.heights[F.heights.length - 1] + F.cExtra);
               for (const x of hs) ops.push(hole(x, F.fromSide, F.dia, F.depth, 'Front fixing'), hole(x, W - F.fromSide, F.dia, F.depth, 'Front fixing'));
               face = 'inside';
+            } else if ((runnerSystem(cab) || {}).key === 'matrixBoxSlim' && !cab._mbsFrontWarned) {
+              cab._mbsFrontWarned = true;
+              warnings.push(`${cab.cabinetId}: Matrix Box Slim front bracket pilots not added — need the front fixing template`);
             }
             break;
           case 'shelf': case 'drawer box part':
@@ -377,8 +405,8 @@
           default: warnings.push(`${cab.cabinetId} ${p.partId}: unknown role '${p.role}'`);
         }
         if (cab.drawers && cab.drawers.count && (p.role === 'left end' || p.role === 'right end')) {
-          if (!/legra/i.test(cab.drawers.runner || ''))
-            warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — link to the drawer set-out tool`);
+          if (!runnerSystem(cab))
+            warnings.push(`${cab.cabinetId} ${p.partId}: runner holes (${cab.drawers.runner}) not added yet — no drilling rules for this runner`);
         }
         // drop exact duplicates (e.g. a pair of doors asking for the same hinge plates twice)
         const seen = new Set();
@@ -389,7 +417,7 @@
         for (const o of ops) if (o.purpose === 'Hinge Clip') add('Hinge plate holes', 1);
         if (p.role === 'bottom' && (cab.mounting || '').startsWith('legs')) add('Adjustable leg', ops.filter(o => o.purpose === 'Leg').length / 4);
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
-        if (p.role === 'left end' && cab.drawers && /legra/i.test(cab.drawers.runner || '')) add('LEGRABOX drawer set', (g.fronts || []).length);
+        if (p.role === 'left end' && runnerSystem(cab)) add(runnerSystem(cab).name + ' drawer set', (g.fronts || []).length);
       }
       if (g.k === 'wall') add('Wall hanger (pair)', 1);
       for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
@@ -433,7 +461,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.3',
+    addFixings, partToDXF, version:'0.4',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
