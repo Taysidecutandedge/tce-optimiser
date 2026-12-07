@@ -42,6 +42,7 @@
       flushRebate: { from: -0.5, to: 26, depth: 1.2 },   // Cabineo Flush line cut (cap version)
       edgeBottom: 50,      // bottom / full top: first connector in from front and back
       edgeBack: 45,        // back: first connector in from top and bottom
+      wallBackTop: 115,    // wall units: top back connector kept below the hanger cover caps (CC2 reaches 18+73.5+15 = 106.5)
       railAt: [30, 62],    // across a 100 mm top rail
       maxGap: { base: 220, wall: 220, tall: 300, 'drawer base': 220, media: 220, open: 220 },
     },
@@ -59,10 +60,18 @@
     legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76,
             middleIfOver: 600 },               // TBC: add a middle pair when the bottom is longer than this
     backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150 },
-    hanger: {  // TBC: copied from Scott's kitchen (CabinetSense default hanger); confirm make and size
-      endHoles: { dia: 10, depth: 12.5, fromRear: 14, firstFromTop: 82.5, step: 32, count: 4 },
-      backCutout: { dia: 18, fromTop: 17, fromSide: 17 },
+    // Italiana Ferramenta LIBRA H2 cabinet hanger (63420020ZN), fixed under the top, behind the back (16–21 void).
+    //   End: 4 × Ø10 dowel holes, first 37 below the underside of the top, then every 32,
+    //        5 behind the back panel's rear face (15 from the rear edge with the back set in 20).
+    //   Back: CC2 cover cap = two overlapping Ø30 holes, centres 49 and 73.5 below the underside of the top,
+    //         19.5 in from each end's inside face.
+    hanger: {
+      make: 'Libra H2',
+      endHoles: { dia: 10, depth: 12, behindBack: 5, firstBelowTop: 37, step: 32, count: 4 },
+      backCutout: { type: 'cc2', dia: 30, belowTop: [49, 73.5], fromSide: 19.5 },
     },
+    // Default shelf count when the builder sends none (Rob: base 1, wall 2, tall wall 3)
+    shelfDefaults: { base: 1, wall: 2, tallWall: 3, tallWallFrom: 900, tall: 4, media: 1, open: 1 },
     // Hinge cups on the door. Door coordinates: inside face up, X along the door's length from its
     // bottom edge, Y across from the HINGE edge (Y=0 on the hinge edge).
     hinges: {
@@ -104,7 +113,7 @@
     // pilot marks for Hospa Ø3.5 countersunk screws.
     //   cruciform4 (311.70.754 Euro / .752 Hospa): 4 points round a centre 37 from the front — 32 apart up/down and front/back
     //   linear     (311.70.760 Euro): 2 holes 21 and 53 from the front, level with the hinge centre (5 mm offset on drawing — TBC)
-    hafelePlate: { type: 'cruciform4', fixing: 'hospa', dia: 5, depth: 12, pilotDia: 2.5, pilotDepth: 3,
+    hafelePlate: { type: 'cruciform4', fixing: 'euro', dia: 5, depth: 12, pilotDia: 2.5, pilotDepth: 3,
                    centreFromFront: 37, pair: 32, linearFirst: 21,
                    // Häfele chart (600 wide door): 2 to ~1000, 3 to ~1600, 4 to ~2000, 5 to 2500
                    countSteps: [ { upTo: 1000, count: 2 }, { upTo: 1600, count: 3 }, { upTo: 2000, count: 4 }, { upTo: 99999, count: 5 } ] },
@@ -230,17 +239,21 @@
       for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(g.H - f, y));
     }
     // back joint: pilot 5.8 in from the back panel's rear face, along the height
-    for (const x of spread(C.edgeBack, g.H - C.edgeBack, g.maxGap)) ops.push(pilot(x, g.backFace - f));
+    for (const x of spread(C.edgeBack, g.H - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) ops.push(pilot(x, g.backFace - f));
 
     // adjustable shelves — Rob's rule: evenly spaced, hole on, 32 above, 32 below; front and back rows
-    let n = Number(cab.adjustableShelves) || 0;
+    const SD = RULES.shelfDefaults;
+    let n = cab.adjustableShelves == null
+      ? (g.k === 'wall' ? (g.H >= SD.tallWallFrom ? SD.tallWall : SD.wall) : (SD[g.k] || 0))
+      : Number(cab.adjustableShelves) || 0;
+    const given = !(cab.drawers && Number(cab.drawers.count) > 0) && Array.isArray(cab.shelfPositions) && cab.shelfPositions.length ? cab.shelfPositions.map(Number) : null;   // heights from the inside of the bottom
     if (n > 0 && cab.drawers && Number(cab.drawers.count) > 0) n = 0;   // shelf holes would clash with runners: skipped, warned in addFixings
-    if (n > 0) {
+    if (n > 0 || given) {
       const S = RULES.shelfPins;
       const lo = g.t, hi = g.H - g.t, inner = hi - lo;
       const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
-      for (let i = 1; i <= n; i++) {
-        let c = lo + inner * i / (n + 1);
+      const cs = given ? given.map(h => lo + h) : Array.from({ length: n }, (_, i) => lo + inner * (i + 1) / (n + 1));
+      for (let c of cs) {
         if (RULES.snapShelfTo32) c = lo + Math.round((c - lo) / S.step) * S.step;
         for (const dx of [-S.step, 0, S.step]) {
           ops.push(hole(c + dx, S.fromFront, S.dia, S.depth, 'Shelf Pin'));
@@ -304,7 +317,7 @@
     if (g.k === 'wall') {
       const Hh = RULES.hanger.endHoles;
       for (let i = 0; i < Hh.count; i++) {
-        ops.push(hole(g.H - Hh.firstFromTop - i * Hh.step, g.D - Hh.fromRear, Hh.dia, Hh.depth, 'Hanger'));
+        ops.push(hole(g.H - g.t - Hh.firstBelowTop - i * Hh.step, g.backFace + Hh.behindBack, Hh.dia, Hh.depth, 'Hanger'));
       }
     }
     return ops;
@@ -352,7 +365,7 @@
 
   function backOps(part, cab, g) {
     const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
-    for (const x of spread(C.edgeBack, L - C.edgeBack, g.maxGap)) {
+    for (const x of spread(C.edgeBack, L - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) {
       ops.push(...cabineoPocket(part, 'y0', x), ...cabineoPocket(part, 'yW', x));
     }
     // screws through the back into the bottom's edge (centre of the bottom's thickness)
@@ -360,7 +373,7 @@
     for (const y of spread(S.fromEdge, W - S.fromEdge, S.maxGap)) ops.push(through(g.t / 2, y, S.dia, 'Screw'));
     if (g.k === 'wall') {
       const B = RULES.hanger.backCutout;
-      ops.push(through(L - B.fromTop, B.fromSide, B.dia, 'Hanger access'), through(L - B.fromTop, W - B.fromSide, B.dia, 'Hanger access'));
+      for (const c of B.belowTop) ops.push(through(L - g.t - c, B.fromSide, B.dia, 'Hanger access'), through(L - g.t - c, W - B.fromSide, B.dia, 'Hanger access'));
     }
     return ops;
   }
@@ -433,7 +446,7 @@
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
         if (p.role === 'left end' && runnerSystem(cab)) add(runnerSystem(cab).name + ' drawer set', (g.fronts || []).length);
       }
-      if (g.k === 'wall') add('Wall hanger (pair)', 1);
+      if (g.k === 'wall') { add(RULES.hanger.make + ' hanger', 2); add('Cover cap (' + RULES.hanger.backCutout.type.toUpperCase() + ')', 2); }
       for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
     }
     delete hardware['Hinge plate holes'];
@@ -475,7 +488,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.7',
+    addFixings, partToDXF, version:'0.8',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
