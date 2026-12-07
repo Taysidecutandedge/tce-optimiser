@@ -1835,6 +1835,9 @@ function _saveNest(){
     if(!_lastSheets||!_lastSheets.length){ localStorage.removeItem('clp_nest'); return; }
     const slim=_lastSheets.map(s=>({ name:s.name, fullL:s.fullL, fullW:s.fullW, uw:s.uw, uh:s.uh,
       cost:s.cost, color:s.color, _isOffcut:s._isOffcut||false, jsid:s.jsid, thick:s.thick,
+      // which offcut this sheet IS. Left out, a reloaded plan showed "♻ OFFCUT" with no code or
+      // rack location, and scanning that board's label said it wasn't on the job.
+      _offcutId:s._offcutId||null, _offcutCode:s._offcutCode||null, _offL:s._offL||null, _offW:s._offW||null,
       placements:(s.placements||[]).map(p=>({label:p.label,x:p.x,y:p.y,w:p.w,h:p.h,
         origL:p.origL,origW:p.origW,eb:p.eb,grain:p.grain,rot:p.rot,company:p.company,
         _lam:p._lam,_lamRole:p._lamRole,_finL:p._finL,_finW:p._finW,_lamOv:p._lamOv,_ebLabel:p._ebLabel,
@@ -2007,6 +2010,16 @@ function _loadNest(){
     const d=JSON.parse(raw); if(!d||!d.sheets||!d.sheets.length) return false;
     if(String(d.project||'')!==String(projectName||'')) return false;   // different job → don't reuse
     _lastSheets=d.sheets; _lastUnplaced=[];
+    // Plans saved before the offcut fields were kept: put the identity back where exactly one
+    // in-stock offcut of that material and size fits it.
+    try{
+      _lastSheets.forEach(sh=>{
+        if(!sh||!sh._isOffcut||sh._offcutCode) return;
+        const m=(_offcutStock||[]).filter(o=>String(o.name||'').toLowerCase().trim()===String(sh.name||'').toLowerCase().trim()
+          && ((+o.l===+sh.fullL && +o.w===+sh.fullW) || (+o.l===+sh.fullW && +o.w===+sh.fullL)));
+        if(m.length===1){ sh._offcutId=m[0].id; sh._offcutCode=m[0].code; sh._offL=m[0].l; sh._offW=m[0].w; }
+      });
+    }catch(e){}
     if(d.sheetEquiv) _sheetEquiv=d.sheetEquiv;
     return true;
   }catch(e){ return false; }
