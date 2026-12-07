@@ -206,15 +206,17 @@
   // output
   // ---------------------------------------------------------------
   const fmtDepth = d => (d === 'through' ? 'DT' : `#${d}mm`);
-  function layerFor(op) {   // same names as tce-fixings.js
+  function layerFor(op) {
+    // CabinetSense Toolpath Checker names: Strategy..d(tool).#depth — the gadget matches toolpaths by these names
     if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
-    if (op.dia >= 10 && op.purpose === 'Cabineo') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
-    if (op.purpose === 'Leg' || op.purpose === 'Hinge Cup') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
-    if (op.purpose === 'Hanger') return `In.Profile..d(0.25).${fmtDepth(op.depth)}`;
-    if (op.purpose === 'Hanger access') return `In.Profile..d(0.375).DT`;
-    if (op.purpose === 'Screw') return `Drilling..d(0.125).DT`;
+    if (op.purpose === 'Hinge Cup') return `Drilling..d(35mm).${fmtDepth(op.depth)}`;          // 35 mm hinge bit
+    if (op.purpose === 'Cabineo' && op.dia >= 10) return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Leg') return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger') return `Drilling..d(10mm).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger access') return `In.Profile..d(8mm).DT`;
     return `Drilling..d(${op.dia}mm).${fmtDepth(op.depth)}`;
   }
+
 
   function sheetToDXF(sheet, built) {
     const M = built.machine, out = ['0', 'SECTION', '2', 'ENTITIES'];
@@ -224,7 +226,7 @@
       out.push('0', 'SEQEND', '8', lay);
     };
     const ox = M.sheetOffset.x, oy = M.sheetOffset.y;
-    poly('Sheet', [[ox, oy], [ox + sheet.fullW, oy], [ox + sheet.fullW, oy + sheet.fullL], [ox, oy + sheet.fullL], [ox, oy]]);
+    poly('0', [[ox, oy], [ox + sheet.fullW, oy], [ox + sheet.fullW, oy + sheet.fullL], [ox, oy + sheet.fullL], [ox, oy]]);
     for (const p of sheet.parts) {
       const T = p.thick, B = p.box;
       poly(p.cutLayer, [[B.x, B.y], [B.x + B.w, B.y], [B.x + B.w, B.y + B.h], [B.x, B.y + B.h], [B.x, B.y]]);
@@ -248,7 +250,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.1' };
+  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.2' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);
