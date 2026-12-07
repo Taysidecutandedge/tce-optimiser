@@ -43,7 +43,7 @@
     ],
     labeller: {
       enabled: true, w: 100, h: 50,       // TBC: label size
-      lines: ['{job}', '{cabinet} {name}', '{partId}   {L} × {W}', '{material}  Sheet {sheet}'],
+      lines: ['{job}', '{cabinet} {name}', '{partId}   {L} x {W}', '{material}  Sheet {sheet}'],
       keepClearOfHoles: true,
     },
     vacuumZones: 8, pushOff: true,
@@ -252,6 +252,8 @@
   // side 'A' (default): everything on the face that's up, plus the cut-outs.
   // side 'B': only the back-side holes, for the board turned over left-to-right (X mirrored across the sheet's
   // width), drilled BEFORE side A while the board is still whole. Part outlines go on layer 0 for reference only.
+  // DXF text: plain ASCII only (VCarve shows a × or an accented letter as ??)
+  const ascii = t => String(t).replace(/[×✕]/g, 'x').replace(/[–—]/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '');
   function hasBackSide(sheet) { return sheet.parts.some(p => p.ops.some(o => o.side === 'back')); }
   function sheetToDXF(sheet, built, side) {
     const M = built.machine, byLayer = new Map(), B_ = side === 'B';
@@ -276,7 +278,7 @@
       }
     }
     if (!B_) for (const l of built.labels.filter(l => l.sheet === sheet.no)) {
-      put('Label', '0', 'TEXT', '8', 'Label', '10', l.x, '20', l.y, '30', sheet.thick, '40', 10, '50', l.rotation, '72', 1, '11', l.x, '21', l.y, '31', sheet.thick, '1', l.lines.slice(1, 3).join(' | '));
+      put('Label', '0', 'TEXT', '8', 'Label', '10', l.x, '20', l.y, '30', sheet.thick, '40', 10, '50', l.rotation, '72', 1, '11', l.x, '21', l.y, '31', sheet.thick, '1', ascii(l.lines.slice(1, 3).join(' | ')));
     }
     const order = [...byLayer.keys()].sort((a, b) => { const A = layerRank(a, M), B = layerRank(b, M); return A[0] - B[0] || A[1] - B[1] || a.localeCompare(b); });
     const out = ['0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', order.length];

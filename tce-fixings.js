@@ -58,7 +58,7 @@
                   fixing: 'system', pilotDia: 2.5, pilotDepth: 3,   // 'system' = EXPANDO Ø5 holes; 'pilot' = chipboard screw marks
                   // hinges per door by front height — Blum chart (600 wide door): 2 to ~750, 3 to 1500, 4 to ~2100, 5 to 2500
                   countSteps: [ { upTo: 750, count: 2 }, { upTo: 1500, count: 3 }, { upTo: 2100, count: 4 }, { upTo: 99999, count: 5 } ] },
-    legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76,
+    legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76, clearance: 3,   // Cabineo kept this clear of leg holes
             middleIfOver: 600 },               // TBC: add a middle pair when the bottom is longer than this
     backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150 },
     // Italiana Ferramenta LIBRA H2 cabinet hanger (63420020ZN), fixed under the top, behind the back (16–21 void).
@@ -239,7 +239,7 @@
   function endOps(part, cab, g, doors) {
     const C = RULES.cabineo, ops = [], f = C.pilotFromFace;
     // bottom joint (bottom flush with the bottom edge of the end)
-    for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(f, y));
+    for (const y of bottomJointYs(cab, g, g.innerDepth)) ops.push(pilot(f, y));
     // top joint: rails or full top, flush with the top edge
     if (g.hasRails) {
       for (const y of C.railAt) ops.push(pilot(g.H - f, y));                                        // front rail
@@ -385,9 +385,24 @@
     return ops;
   }
 
+  // Cabineo positions along the bottom-to-end joint (from the front). On units with legs the leg plates sit at the
+  // ends of the bottom too, so a connector that would land in a leg's hole pattern moves inward to clear it.
+  function bottomJointYs(cab, g, depth) {
+    const C = RULES.cabineo, Lg = RULES.legs;
+    let a = C.edgeBottom, b = depth - C.edgeBottom;
+    if ((cab.mounting || '').toLowerCase().startsWith('legs')) {
+      const reach = Lg.square / 2 + Lg.dia / 2 + C.pocketDia / 2 + Lg.clearance;   // centre-to-centre to stay clear
+      const front = Lg.frontCentre, back = depth - Lg.backCentre;
+      if (Math.abs(a - front) < reach) a = front + reach;
+      if (Math.abs(b - back) < reach) b = back - reach;
+    }
+    return b > a ? spread(a, b, g.maxGap) : [depth / 2];
+  }
+
   function bottomOrTopOps(part, cab, g, isBottom) {
     const C = RULES.cabineo, ops = [];
-    for (const y of spread(C.edgeBottom, Number(part.width) - C.edgeBottom, g.maxGap)) {
+    const ys = isBottom ? bottomJointYs(cab, g, Number(part.width)) : spread(C.edgeBottom, Number(part.width) - C.edgeBottom, g.maxGap);
+    for (const y of ys) {
       ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
     }
     if (isBottom && (cab.mounting || '').toLowerCase().startsWith('legs')) {
@@ -560,7 +575,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.10',
+    addFixings, partToDXF, version:'0.11',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
