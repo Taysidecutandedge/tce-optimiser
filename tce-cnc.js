@@ -1,0 +1,254 @@
+/* TCE CNC sheets — v0.1
+   Turns an optimised TCE job (the optimiser's saved sheet layout) into machine-ready sheets:
+   every part's outline, its fixings (from tce-fixings.js) turned and moved to where the part sits,
+   and a label for each part. Output: one DXF per sheet (CabinetSense layer names for the VCarve
+   toolpath generator) and a label list for the labeller.
+
+   It never re-nests. The layout is the optimiser's; this only reads it.
+
+   Machine coordinates: origin at the bed's bottom-left corner, X across the sheet's width,
+   Y along the sheet's length, Z zero on the bed (same as tce-fixings.js).
+   Everything the engineer still has to confirm sits in MACHINE_DEFAULTS and is marked TBC;
+   it can all be changed on the CNC page's Machine tab.
+*/
+(function (root) {
+  'use strict';
+
+  const MACHINE_DEFAULTS = {
+    name: 'Mingshi MS-2130ATC', control: 'Syntec 63CA', serial: '32608155',
+    bed: { x: 2100, y: 3100 },
+    sheetOffset: { x: 0, y: 0 },          // where the sheet's corner sits on the bed (TBC: stops / pop-up pins)
+    cut: {
+      toolDia: 12,                        // TBC: main cutter
+      throughBy: 0.2,                     // how far a through cut goes into the spoilboard
+      layers: { fast: 'Fast Cut', slow: 'Slow Cut', micro: 'Micro Cut' },
+      slowBelowArea: 0.12,                // m² — smaller parts are cut slower / with onion skin
+      microBelowArea: 0.03,
+      narrowBelow: 80,                    // parts narrower than this count as small whatever their area
+      minGap: 12,                         // warn if parts sit closer than this (cutter + a little)
+    },
+    // HQD 5+4 vertical drill bank, L layout (TBC: positions, diameters and which way each row runs)
+    drillBank: [
+      { n: 1, dia: 5, dx: 0,   dy: 0 },  { n: 2, dia: 5, dx: 32, dy: 0 },  { n: 3, dia: 5, dx: 64, dy: 0 },
+      { n: 4, dia: 5, dx: 96,  dy: 0 },  { n: 5, dia: 5, dx: 128, dy: 0 },
+      { n: 6, dia: 5, dx: 0,   dy: 32 }, { n: 7, dia: 5, dx: 0,   dy: 64 }, { n: 8, dia: 5, dx: 0,   dy: 96 },
+      { n: 9, dia: 5, dx: 0,   dy: 128 },
+    ],
+    // ATC rack, 16 × ISO30 (TBC: what goes in each slot)
+    tools: [
+      { slot: 1, name: '12 mm compression', dia: 12, use: 'cutting out' },
+      { slot: 2, name: '6 mm down-cut',     dia: 6,  use: 'pockets, Cabineo, small parts' },
+      { slot: 3, name: '35 mm hinge bit',   dia: 35, use: 'hinge cups' },
+      { slot: 4, name: '15 mm Cabineo bit', dia: 15, use: 'Cabineo pockets' },
+    ],
+    labeller: {
+      enabled: true, w: 100, h: 50,       // TBC: label size
+      lines: ['{job}', '{cabinet} {name}', '{partId}   {L} × {W}', '{material}  Sheet {sheet}'],
+      keepClearOfHoles: true,
+    },
+    vacuumZones: 8, pushOff: true,
+  };
+
+  const r1 = n => Math.round(n * 10) / 10;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  const merge = (a, b) => { for (const k of Object.keys(b || {})) a[k] = isObj(a[k]) && isObj(b[k]) ? merge(a[k], b[k]) : b[k]; return a; };
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+  // ---------------------------------------------------------------
+  // match the optimiser's placed panels to the machined cabinet parts
+  // ---------------------------------------------------------------
+  function matcher(machinedParts) {
+    const pool = (machinedParts || []).map(p => ({ p, used: false }));
+    return function take(label, L, W, material) {
+      let best = null, bestScore = -1;
+      for (const c of pool) {
+        if (c.used) continue;
+        const pl = Number(c.p.length), pw = Number(c.p.width);
+        const same = Math.abs(pl - L) <= 2 && Math.abs(pw - W) <= 2, swapped = Math.abs(pl - W) <= 2 && Math.abs(pw - L) <= 2;
+        if (!same && !swapped) continue;
+        const m = norm(c.p.material), sm = norm(material);
+        if (m && sm && !(m.includes(sm) || sm.includes(m))) continue;
+        const lab = norm(label);
+        let score = same ? 1 : 0;
+        if (c.p.name && lab.includes(norm(c.p.name))) score += 3;
+        if (c.p.cabinetId && lab.includes(norm(c.p.cabinetId))) score += 1;
+        if (c.p.cabinetLabel && lab.includes(norm(c.p.cabinetLabel))) score += 2;
+        if (score > bestScore) { best = c; bestScore = score; }
+      }
+      if (!best) return null;
+      best.used = true;
+      const pl = Number(best.p.length);
+      return { part: best.p, swapped: !(Math.abs(pl - L) <= 2) };
+    };
+  }
+
+  // part-local point (x along the part's length, y across, machined face up) → machine X/Y.
+  // alongY: the part's length runs up the sheet (machine Y); the part is turned 90° anticlockwise, never mirrored.
+  function placer(ox, oy, L, W, alongY) {
+    return alongY ? (x, y) => [r1(ox + (W - y)), r1(oy + x)] : (x, y) => [r1(ox + x), r1(oy + y)];
+  }
+
+  function cutLayerFor(L, W, M) {
+    const a = (L * W) / 1e6, C = M.cut;
+    if (a < C.microBelowArea) return C.layers.micro;
+    if (a < C.slowBelowArea || Math.min(L, W) < C.narrowBelow) return C.layers.slow;
+    return C.layers.fast;
+  }
+
+  // ---------------------------------------------------------------
+  // build sheets
+  // ---------------------------------------------------------------
+  function buildSheets(jobData, machined, machineOver) {
+    const M = merge(clone(MACHINE_DEFAULTS), machineOver || {});
+    const warnings = [];
+    const res = jobData && jobData.lastResult;
+    if (!res || !Array.isArray(res.sheets) || !res.sheets.length) throw new Error('This job has no saved layout — optimise it in the optimiser and save first');
+    const optParts = {}; for (const p of jobData.parts || []) optParts[p.id] = p;
+    const jobSheets = {}; for (const s of jobData.jobSheets || []) jobSheets[s.id] = s;
+    const take = matcher(machined && machined.parts);
+    const jobName = jobData.projectName || jobData.customer || '';
+    const sheets = [], labels = [];
+
+    res.sheets.forEach((s, si) => {
+      const js = jobSheets[s.jsid] || {};
+      const fullL = Number(s.fullL) || Number(js.l) || 2800, fullW = Number(s.fullW) || Number(js.w) || 2070;
+      const trimX = Number(s._offcutId ? 0 : (js.trimL ?? (fullW - s.uw) / 2)) || 0;
+      const trimY = Number(s._offcutId ? 0 : (js.trimB ?? (fullL - s.uh) / 2)) || 0;
+      const sheetNo = si + 1, thick = Number(js.thick) || 18;
+      const ox0 = M.sheetOffset.x, oy0 = M.sheetOffset.y;
+      if (fullW > M.bed.x || fullL > M.bed.y) warnings.push(`Sheet ${sheetNo} (${fullL} × ${fullW}) is bigger than the bed (${M.bed.y} × ${M.bed.x})`);
+      const out = { no: sheetNo, material: s.name, thick, fullL, fullW, offcut: !!s._isOffcut, parts: [] };
+
+      for (const pl of s.placements || []) {
+        const op = optParts[pl.id] || {};
+        const label = pl.label || op.label || '';
+        const origL = Number(pl.origL), origW = Number(pl.origW);
+        // the placement's h runs along the sheet's length (machine Y)
+        const lengthAlongY = Math.abs(Number(pl.h) - origL) < 0.01 && Math.abs(Number(pl.w) - origW) < 0.01 ? true : !pl.rot;
+        const hit = take(label, origL, origW, op.matName || s.name);
+        let L = origL, W = origW, alongY = lengthAlongY, ops = [], mp = null;
+        if (hit) {
+          mp = hit.part; L = Number(mp.length); W = Number(mp.width);
+          alongY = hit.swapped ? !lengthAlongY : lengthAlongY;
+          ops = mp.ops || [];
+        }
+        const ox = ox0 + trimX + Number(pl.x), oy = oy0 + trimY + Number(pl.y);
+        const at = placer(ox, oy, L, W, alongY);
+        const tops = ops.map(o => {
+          if (o.type === 'hole') { const [x, y] = at(o.x, o.y); return Object.assign({}, o, { x, y }); }
+          const [x1, y1] = at(o.x1, o.y1), [x2, y2] = at(o.x2, o.y2); return Object.assign({}, o, { x1, y1, x2, y2 });
+        });
+        const box = alongY ? { x: r1(ox), y: r1(oy), w: W, h: L } : { x: r1(ox), y: r1(oy), w: L, h: W };
+        const part = {
+          label, partId: mp ? mp.partId : null, cabinetId: mp ? mp.cabinetId : null, name: mp ? (mp.name || mp.role) : label,
+          L, W, thick: Number(mp && mp.thickness) || thick, box, alongY, ops: tops,
+          cutLayer: cutLayerFor(L, W, M), machined: !!mp,
+        };
+        out.parts.push(part);
+        if (M.labeller.enabled) labels.push(labelFor(part, out, jobName, M));
+      }
+      gapCheck(out, M, warnings);
+      sheets.push(out);
+    });
+
+    if (machined) {
+      const placed = new Set(sheets.flatMap(s => s.parts.filter(p => p.machined).map(p => p.cabinetId + '/' + p.partId)));
+      const missing = (machined.parts || []).filter(p => (p.ops || []).length && !placed.has(p.cabinetId + '/' + p.partId));
+      if (missing.length) warnings.push(`${missing.length} machined part(s) aren't in the layout: ${missing.slice(0, 8).map(p => p.cabinetId + ' ' + p.partId + ' ' + (p.name || p.role)).join(', ')}${missing.length > 8 ? '…' : ''} — check sizes and materials, or re-optimise`);
+    }
+    const plain = sheets.reduce((n, s) => n + s.parts.filter(p => !p.machined).length, 0);
+    if (machined && plain) warnings.push(`${plain} panel(s) have no cabinet part — cut out only, no machining`);
+    for (const s of sheets) for (const p of s.parts) for (const o of p.ops) {
+      if (o.type === 'hole' && o.depth !== 'through' && /Drilling/.test(layerFor(o)) && !M.drillBank.some(d => Math.abs(d.dia - o.dia) < 0.05)) {
+        const k = `Ø${o.dia} holes aren't in the drill bank — they'll be drilled or bored with the spindle`;
+        if (!warnings.includes(k)) warnings.push(k);
+      }
+    }
+    return { machine: M, job: jobName, sheets, labels, warnings };
+  }
+
+  function gapCheck(sheet, M, warnings) {
+    const b = sheet.parts.map(p => p.box);
+    let min = Infinity;
+    for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+      const A = b[i], B = b[j];
+      const gx = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w)), gy = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h));
+      if (gx < 0 && gy < 0) { warnings.push(`Sheet ${sheet.no}: parts overlap`); return; }
+      const g = gx < 0 ? gy : gy < 0 ? gx : Math.hypot(gx, gy);
+      if (g < min) min = g;
+    }
+    sheet.minGap = min === Infinity ? null : r1(min);
+    if (min < M.cut.minGap) warnings.push(`Sheet ${sheet.no}: parts only ${r1(min)} mm apart — the cutter needs ${M.cut.minGap}. Re-optimise with the CNC gap as the kerf`);
+  }
+
+  function labelFor(part, sheet, job, M) {
+    const Lb = M.labeller, B = part.box;
+    const fill = s => s.replace('{job}', job).replace('{cabinet}', part.cabinetId || '').replace('{name}', part.name || '')
+      .replace('{partId}', part.partId || '').replace('{L}', part.L).replace('{W}', part.W)
+      .replace('{material}', sheet.material || '').replace('{sheet}', sheet.no).replace(/\s+/g, ' ').trim();
+    // label runs along the part's length; try the centre, then slide along the length until it clears the holes
+    const along = part.alongY, lw = along ? Lb.h : Lb.w, lh = along ? Lb.w : Lb.h;
+    const cx0 = B.x + B.w / 2, cy0 = B.y + B.h / 2;
+    const clash = (cx, cy) => part.ops.some(o => o.type === 'hole' && Math.abs(o.x - cx) < lw / 2 + o.dia / 2 && Math.abs(o.y - cy) < lh / 2 + o.dia / 2);
+    let cx = cx0, cy = cy0, ok = !Lb.keepClearOfHoles || !clash(cx, cy);
+    const span = (along ? B.h - lh : B.w - lw) / 2;
+    for (let d = 20; !ok && d <= span; d += 20) for (const s of [1, -1]) {
+      const tx = along ? cx0 : cx0 + s * d, ty = along ? cy0 + s * d : cy0;
+      if (!clash(tx, ty)) { cx = tx; cy = ty; ok = true; break; }
+    }
+    const fits = B.w >= lw && B.h >= lh;
+    return { sheet: sheet.no, partId: part.partId || '', name: part.name, x: r1(cx), y: r1(cy), rotation: along ? 90 : 0,
+             fits, clear: ok, lines: Lb.lines.map(fill) };
+  }
+
+  // ---------------------------------------------------------------
+  // output
+  // ---------------------------------------------------------------
+  const fmtDepth = d => (d === 'through' ? 'DT' : `#${d}mm`);
+  function layerFor(op) {   // same names as tce-fixings.js
+    if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
+    if (op.dia >= 10 && op.purpose === 'Cabineo') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Leg' || op.purpose === 'Hinge Cup') return `Pocket..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger') return `In.Profile..d(0.25).${fmtDepth(op.depth)}`;
+    if (op.purpose === 'Hanger access') return `In.Profile..d(0.375).DT`;
+    if (op.purpose === 'Screw') return `Drilling..d(0.125).DT`;
+    return `Drilling..d(${op.dia}mm).${fmtDepth(op.depth)}`;
+  }
+
+  function sheetToDXF(sheet, built) {
+    const M = built.machine, out = ['0', 'SECTION', '2', 'ENTITIES'];
+    const poly = (lay, pts, z) => {
+      out.push('0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
+      for (const [x, y] of pts) out.push('0', 'VERTEX', '8', lay, '10', x, '20', y, '30', z || 0);
+      out.push('0', 'SEQEND', '8', lay);
+    };
+    const ox = M.sheetOffset.x, oy = M.sheetOffset.y;
+    poly('Sheet', [[ox, oy], [ox + sheet.fullW, oy], [ox + sheet.fullW, oy + sheet.fullL], [ox, oy + sheet.fullL], [ox, oy]]);
+    for (const p of sheet.parts) {
+      const T = p.thick, B = p.box;
+      poly(p.cutLayer, [[B.x, B.y], [B.x + B.w, B.y], [B.x + B.w, B.y + B.h], [B.x, B.y + B.h], [B.x, B.y]]);
+      for (const o of p.ops) {
+        const lay = layerFor(o);
+        if (o.type === 'hole') out.push('0', 'CIRCLE', '8', lay, '10', o.x, '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
+        else out.push('0', 'LINE', '8', lay, '10', o.x1, '20', o.y1, '30', r1(T - o.depth), '11', o.x2, '21', o.y2, '31', r1(T - o.depth));
+      }
+    }
+    for (const l of built.labels.filter(l => l.sheet === sheet.no)) {
+      out.push('0', 'TEXT', '8', 'Label', '10', l.x, '20', l.y, '30', sheet.thick, '40', 10, '50', l.rotation, '72', 1, '11', l.x, '21', l.y, '31', sheet.thick, '1', l.lines.slice(1, 3).join(' | '));
+    }
+    out.push('0', 'ENDSEC', '0', 'EOF');
+    return out.join('\n') + '\n';
+  }
+
+  function labelsCSV(built) {
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const n = built.machine.labeller.lines.length;
+    const head = ['sheet', 'partId', 'x', 'y', 'rotation', 'fits', 'clearOfHoles'].concat(Array.from({ length: n }, (_, i) => 'line' + (i + 1)));
+    return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
+  }
+
+  const api = { buildSheets, sheetToDXF, labelsCSV, defaults: () => clone(MACHINE_DEFAULTS), version: '0.1' };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.TCECNC = api;
+})(typeof window !== 'undefined' ? window : this);
