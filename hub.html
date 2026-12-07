@@ -676,6 +676,35 @@ function bigClose(){
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('bigscreen').classList.contains('hidden')) bigClose(); });
 init();
+
+// ── Handheld scanner ────────────────────────────────────────────────────────
+// The wireless QR scanner types the label's link and presses Enter, wherever the cursor is.
+// A burst of keys far faster than anyone types, ending in Enter, is a scan: open that offcut.
+// Typing into a real box is never intercepted. (Same signature as the Offcut Stock page.)
+(function(){
+  let buf='', last=0;
+  const codeFrom=text=>{
+    const t=String(text||'').trim();
+    const m=t.match(/[?&]oc=([^&\s]+)/i);
+    if(m) return decodeURIComponent(m[1]).toUpperCase();
+    if(/^OC-[A-Z0-9]{3,}$/i.test(t)) return t.toUpperCase();
+    return null;
+  };
+  document.addEventListener('keydown',ev=>{
+    const t=ev.target, tag=t&&t.tagName;
+    if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(t&&t.isContentEditable)) return;
+    const now=Date.now();
+    if(now-last>120) buf='';
+    last=now;
+    if(ev.key==='Enter'){
+      const code=codeFrom(buf); buf='';
+      if(code){ ev.preventDefault(); location.href='./offcuts.html?oc='+encodeURIComponent(code); }
+      return;
+    }
+    if(ev.key.length===1) buf+=ev.key;
+    if(buf.length>200) buf='';
+  });
+})();
 </script>
 </body>
 </html>
