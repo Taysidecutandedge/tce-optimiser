@@ -225,6 +225,7 @@
   function layerFor(op) {
     // CabinetSense Toolpath Checker names: Strategy..d(tool).#depth — the gadget matches toolpaths by these names
     if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
+    if (op.type === 'poly' && op.depth === 'through') return `In.Profile..d(8mm).DT`;   // cut-outs (fire opening)
     if (op.purpose === 'Hinge Cup') return `Drilling..d(35mm).${fmtDepth(op.depth)}`;          // 35 mm hinge bit
     if (op.purpose === 'Cabineo' && op.dia >= 10) return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
     if (op.purpose === 'Leg') return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
@@ -281,7 +282,7 @@
         if (o.type === 'hole') put(lay, '0', 'CIRCLE', '8', lay, '10', mx(o.x), '20', o.y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth), '40', o.dia / 2);
         else if (o.type === 'poly') {
           put(lay, '0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
-          for (const [x, y] of o.pts) put(lay, '0', 'VERTEX', '8', lay, '10', mx(x), '20', y, '30', r1(T - o.depth));
+          for (const [x, y] of o.pts) put(lay, '0', 'VERTEX', '8', lay, '10', mx(x), '20', y, '30', o.depth === 'through' ? -M.cut.throughBy : r1(T - o.depth));
           put(lay, '0', 'SEQEND', '8', lay);
         }
         else put(lay, '0', 'LINE', '8', lay, '10', mx(o.x1), '20', o.y1, '30', r1(T - o.depth), '11', mx(o.x2), '21', o.y2, '31', r1(T - o.depth));

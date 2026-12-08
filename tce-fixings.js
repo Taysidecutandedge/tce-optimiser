@@ -244,7 +244,11 @@
     const hasRails = parts.some(p => p.role === 'top front rail');
     const innerDepth = D - setIn - bt;           // front edge to the back panel's front face
     const fronts = parts.filter(p => p.role === 'drawer front');
-    return { k, t, bt, setIn, H, D, hasRails, innerDepth, fronts,
+    // fire unit: no full back — two strips (top and bottom) in the back's place, open behind the fire
+    const backStrips = parts.some(p => p.role === 'back') ? [] : parts.filter(p => p.role === 'back strip');
+    // fixed shelves the builder gave a height to (top face, measured up from the top of the bottom panel)
+    const fixedShelves = parts.filter(p => p.role === 'shelf' && p.shelfType === 'fixed' && Number(p.position) > 0);
+    return { k, t, bt, setIn, H, D, hasRails, innerDepth, fronts, backStrips, fixedShelves,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -264,7 +268,13 @@
       for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(g.H - f, y));
     }
     // back joint: pilot 5.8 in from the back panel's rear face, along the height
-    for (const x of spread(C.edgeBack, g.H - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) ops.push(pilot(x, g.backFace - f));
+    if (g.backStrips.length) {
+      for (const sp of g.backStrips) for (const x of stripXs(sp, g)) ops.push(pilot(x, g.backFace - f));
+    } else {
+      for (const x of spread(C.edgeBack, g.H - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) ops.push(pilot(x, g.backFace - f));
+    }
+    // fixed shelves: pilot 5.8 above the shelf's underside, across the shelf's depth
+    for (const sh of g.fixedShelves) for (const y of fixedShelfYs(sh, g)) ops.push(pilot(Number(sh.position) + f, y));
 
     // adjustable shelves — Rob's rule: evenly spaced, hole on, 32 above, 32 below; front and back rows
     const S = RULES.shelfPins;
@@ -456,6 +466,38 @@
     return ops;
   }
 
+  // back strips: heights (from the end's bottom edge) of the connectors joining a strip to the ends
+  function stripXs(sp, g) {
+    const C = RULES.cabineo, w = Number(sp.width), xs = spread(C.edgeBack, w - C.edgeBack, g.maxGap);
+    return String(sp.position).toLowerCase() === 'top' ? xs.map(x => r1(g.H - x)) : xs;
+  }
+  function backStripOps(part, cab, g) {
+    // the strip lies across the cabinet: length = inside width, width = strip height.
+    // Cabineo pockets in both short edges into the ends; the bottom strip is also screwed into the bottom's edge.
+    const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
+    for (const y of spread(C.edgeBack, W - C.edgeBack, g.maxGap)) ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
+    if (String(part.position).toLowerCase() !== 'top') {
+      const S = RULES.backScrews;
+      for (const x of spread(S.fromEdge, L - S.fromEdge, S.maxGap)) ops.push(through(x, g.t / 2, S.dia, 'Screw'));
+    }
+    return ops;
+  }
+  const fixedShelfYs = (sh, g) => spread(RULES.cabineo.edgeBottom, Number(sh.width) - RULES.cabineo.edgeBottom, g.maxGap);
+  function fixedShelfOps(part, g) {
+    const ops = [];
+    for (const y of fixedShelfYs(part, g)) ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
+    return ops;
+  }
+  // a through cut-out in a fixed frontal (e.g. the fire opening): door coordinates, X up from the bottom edge
+  function cutoutOps(part) {
+    const c = part.cutout || {}, L = Number(part.length), W = Number(part.width);
+    const h = Number(c.height), w = Number(c.width);
+    if (!(h > 0 && w > 0)) return [];
+    const x0 = Number(c.fromBottom) >= 0 ? Number(c.fromBottom) : (L - h) / 2, y0 = (W - w) / 2;
+    const pts = [[x0, y0], [x0 + h, y0], [x0 + h, y0 + w], [x0, y0 + w], [x0, y0]].map(([x, y]) => [r1(x), r1(y)]);
+    return [{ type: 'poly', pts, depth: 'through', purpose: c.purpose || 'Cut-out' }];
+  }
+
   function backOps(part, cab, g) {
     const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
     for (const x of spread(C.edgeBack, L - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) {
@@ -501,6 +543,7 @@
           case 'top': ops = bottomOrTopOps(p, cab, g, false).concat(dividerJointOps(p, cab, g, dividers, false, false)); face = 'top'; break;
           case 'top front rail': case 'top back rail': ops = railOps(p).concat(dividerJointOps(p, cab, g, dividers, false, true)); face = 'top'; break;
           case 'back': ops = backOps(p, cab, g); face = 'rear'; break;
+          case 'back strip': ops = backStripOps(p, cab, g); face = 'rear'; break;
           case 'divider': {
             ops = dividerOps(p, cab, g); face = 'either';
             const fx = dividerFixing(cab, p);
@@ -510,6 +553,7 @@
             }
             break; }
           case 'door':
+            if (p.cutout) { ops = cutoutOps(p); face = 'inside'; }
             if (doors.includes(p)) {
               const d = doorOps(p, cab, g); ops = d.ops; face = 'inside';
               if (!(cab.doors && cab.doors.make)) warnings.push(`${cab.cabinetId} ${p.partId}: no hinge make sent — used ${d.make}`);
@@ -526,7 +570,10 @@
               warnings.push(`${cab.cabinetId}: Matrix Box Slim front bracket pilots not added — need the front fixing template`);
             }
             break;
-          case 'shelf': case 'drawer box part':
+          case 'shelf':
+            if (g.fixedShelves.includes(p)) { ops = fixedShelfOps(p, g); face = 'underside'; }
+            break;
+          case 'drawer box part':
           case 'drawer carcass side': case 'drawer carcass top rail': case 'other': break;
           default: warnings.push(`${cab.cabinetId} ${p.partId}: unknown role '${p.role}'`);
         }
@@ -563,6 +610,7 @@
   function layerFor(op) {
     // CabinetSense Toolpath Checker names: Strategy..d(tool).#depth — the gadget matches toolpaths by these names
     if (op.type === 'line') return `Line.Profile..${op.purpose}.#${op.depth}mm`;
+    if (op.type === 'poly' && op.depth === 'through') return `In.Profile..d(8mm).DT`;
     if (op.type === 'poly') return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
     if (op.purpose === 'Hinge Cup') return `Drilling..d(35mm).${fmtDepth(op.depth)}`;          // 35 mm hinge bit
     if (op.purpose === 'Cabineo' && op.dia >= 10) return `Pocket..d(6mm).${fmtDepth(op.depth)}`;
@@ -585,7 +633,7 @@
       if (op.type === 'hole') out.push('0', 'CIRCLE', '8', lay, '10', op.x, '20', op.y, '30', z(op), '40', op.dia / 2);
       else if (op.type === 'poly') {
         out.push('0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
-        for (const [x, y] of op.pts) out.push('0', 'VERTEX', '8', lay, '10', x, '20', y, '30', r1(T - op.depth));
+        for (const [x, y] of op.pts) out.push('0', 'VERTEX', '8', lay, '10', x, '20', y, '30', z(op));
         out.push('0', 'SEQEND', '8', lay);
       }
       else if (op.type === 'line') out.push('0', 'LINE', '8', lay, '10', op.x1, '20', op.y1, '30', r1(T - op.depth), '11', op.x2, '21', op.y2, '31', r1(T - op.depth));
