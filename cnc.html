@@ -92,11 +92,14 @@ th{color:var(--txt2);font-weight:600}
   <div class="tabs">
     <div class="tab on" data-tab="sheets" onclick="showTab('sheets')">Sheets for the CNC</div>
     <div class="tab" data-tab="machine" onclick="showTab('machine')">Machine</div>
+    <div class="tab" data-tab="doors" onclick="showTab('doors')">Door styles</div>
   </div>
   <main>
     <div class="panel" id="tab-sheets">
       <div class="toolbar">
         <select id="jobsel" onchange="loadJob()"><option value="">Choose an optimised job…</option></select>
+        <label class="note" for="doorsel">Shaker fronts:</label>
+        <select id="doorsel" onchange="render()" title="How the builder's shaker doors and drawer fronts are machined"></select>
         <button class="btn btn-sm btn-acc" onclick="downloadZip()" id="dl" disabled>⬇ Sheet DXFs + labels (zip)</button>
         <span class="note" id="srcNote"></span>
       </div>
@@ -118,6 +121,18 @@ th{color:var(--txt2);font-weight:600}
         </div>
       </div>
       <div id="machform"></div>
+    </div>
+
+    <div class="panel hidden" id="tab-doors">
+      <div class="card">
+        <div class="note">One-piece doors machined from solid MDF. Both faces are pocketed so the panel sits in the middle of the board and the door stays flat. The builder's shaker doors and drawer fronts get the style picked on the Sheets tab (<b>Auto</b> = the style whose frame matches the rail width chosen in the builder). <span class="tbc">TBC</span> Every number here is a placeholder until the door makers' advice is in. Change a box and the Sheets tab updates; <b>Save</b> keeps it with the machine set-up.</div>
+        <div class="row" style="margin-top:10px">
+          <input id="savenote2" placeholder="What did you change? (optional)" style="flex:1;min-width:200px">
+          <button class="btn btn-acc" onclick="saveMachine('savenote2')">Save door styles</button>
+          <button class="btn" onclick="addStyle()">+ Add a style</button>
+        </div>
+      </div>
+      <div id="doorform"></div>
     </div>
   </main>
 </div>
@@ -151,7 +166,7 @@ async function doLogin(){
     $('login').classList.add('hidden');showApp();
   }catch(e){$('li-err').textContent=e.message;}
 }
-function showTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));['sheets','machine'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==t));}
+function showTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));['sheets','machine','doors'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==t));}
 
 let MACH=TCECNC.defaults(), JOBS=[], JOBDATA=null, BUILT=null, HIST=[];
 async function showApp(){
@@ -186,6 +201,7 @@ async function loadJob(){
 }
 
 const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b','Divider screw':'#9aa3b2','Tenso locator':'#ff7fd0'};
+Object.assign(COL,{'Door rough':'#3d7fb8','Door floor':'#3d7fb8','Door finish':'#7fd0ff','Door profile':'#b48cff','Door corner':'#b48cff','Door edge':'#b48cff'});
 const LAYCOL={'Fast Cut':'#d4820a','Medium Cut':'#c9a227','Slow Cut':'#e0b03c','Micro Cut':'#f06b6b'};
 function render(){
   if(!JOBDATA) return;
@@ -193,13 +209,14 @@ function render(){
   if(!sheets||!sheets.length||!Array.isArray(sheets[0].placements)){ $('out').innerHTML='<div class="warn">This job has no saved layout. Open it in the optimiser, optimise, and save — then come back.</div>'; return; }
   let machined=null, fixWarn=[];
   if(JOBDATA.cabinetJob){ try{ machined=TCEFixings.addFixings(JOBDATA.cabinetJob); fixWarn=machined.warnings||[]; }catch(e){ fixWarn=['Fixings failed: '+e.message]; } }
-  try{ BUILT=TCECNC.buildSheets(JOBDATA,machined,MACH); }catch(e){ $('out').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
+  try{ BUILT=TCECNC.buildSheets(JOBDATA,machined,MACH,{doorStyle:$('doorsel').value||undefined}); }catch(e){ $('out').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
   BUILT.job=JOBDATA._name||BUILT.job;
   const nParts=BUILT.sheets.reduce((n,s)=>n+s.parts.length,0), nOps=BUILT.sheets.reduce((n,s)=>n+s.parts.reduce((m,p)=>m+p.ops.length,0),0);
   let h=`<div class="card"><h2>${esc(BUILT.job)}</h2><div class="note">${BUILT.sheets.length} sheet(s) · ${nParts} parts · ${nOps} machining operations · ${machined?'cabinet job — fixings added':'no cabinet data — cut out and labelled only'}</div></div>`;
   const ws=BUILT.warnings.concat(fixWarn);
   if(ws.length) h+='<div class="card">'+ws.map(w=>`<div class="warn">${esc(w)}</div>`).join('')+'</div>';
   for(const s of BUILT.sheets) h+=sheetCard(s);
+  h+=flipCard();
   $('out').innerHTML=h; $('dl').disabled=false;
 }
 function sheetCard(s){
@@ -226,6 +243,13 @@ function sheetCard(s){
     <svg viewBox="0 0 ${W+pad*2} ${L+pad*2}">${g}</svg>
     <div class="note" style="margin-top:6px">Machine view: the sheet's corner on the bed bottom-left, length up the bed (Y). White boxes are labels (red outline = sits over a hole).${two?' Dashed holes are on the back: they go in a separate side-B file, run first, then the board is turned over left-to-right.':''}</div></div>`;
 }
+function flipCard(){
+  const fl=TCECNC.doorFlips(BUILT); if(!fl.length) return '';
+  const D=MACH.doors, side=(D.sheetFace||'front')==='back'?'back (inside)':'front';
+  return `<div class="card"><h3>Doors to turn over <span class="pill">${fl.reduce((n,g)=>n+g.parts.length,0)} doors · ${fl.length} file(s)</span></h3>
+    <div class="note" style="margin-bottom:8px">The ${side} face is pocketed while the door is in the sheet. After the sheet is cut, each door below is turned over and laid against the stops, and its file run. Doors that are the same share a file.</div>
+    <table class="tbl"><tr><th>File</th><th>Doors</th><th>Size</th><th>Style</th><th>How to lay it</th></tr>${fl.map(g=>`<tr><td>flip ${String(g.no).padStart(2,'0')}</td><td>${g.parts.map(p=>esc((p.cabinetId||'')+' '+(p.partId||'')+' (sheet '+p.sheet+')')).join('<br>')}</td><td>${g.L} × ${g.W} × ${g.thick}</td><td>${esc(g.style)}</td><td>${esc(TCECNC.flipHow(g,D))}</td></tr>`).join('')}</table></div>`;
+}
 async function downloadZip(){
   if(!BUILT) return;
   const zip=new JSZip(), base=(BUILT.job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
@@ -235,8 +259,12 @@ async function downloadZip(){
     if(TCECNC.hasBackSide(s)){ twoSided++; zip.file(nm+'_sideB_FIRST.dxf',TCECNC.sheetToDXF(s,BUILT,'B')); zip.file(nm+'_sideA.dxf',TCECNC.sheetToDXF(s,BUILT,'A')); }
     else zip.file(nm+'.dxf',TCECNC.sheetToDXF(s,BUILT));
   }
+  const flips=TCECNC.doorFlips(BUILT);
+  for(const g of flips){ const who=g.parts.map(p=>(p.cabinetId||'')+(p.partId||'')).join('-').slice(0,40); zip.file(`${base}_zdoor_flip${String(g.no).padStart(2,'0')}_${who}${g.parts.length>1?'_x'+g.parts.length:''}.dxf`,TCECNC.doorFlipToDXF(g,BUILT)); }
   zip.file(base+'_labels.csv',TCECNC.labelsCSV(BUILT));
-  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nTwo-sided sheets (Tenso locator holes etc.) come as _sideB_FIRST and _sideA: run side B first (drilling only, board whole), turn the board over left-to-right against the same stops, then run side A (drilling and cut-out).\nlabels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
+  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nTwo-sided sheets (Tenso locator holes etc.) come as _sideB_FIRST and _sideA: run side B first (drilling only, board whole), turn the board over left-to-right against the same stops, then run side A (drilling and cut-out).\nOne-piece doors: the ${(MACH.doors.sheetFace||'front')==='back'?'back':'front'} face is pocketed in the sheet run (Door.* layers). The _zdoor_flip files come last: after the sheet is cut, turn each door over, lay it against the stops as its file says, and run it (other face pocket${(MACH.doors.sheetFace||'front')==='back'?'':', hinge cups'}). Run the flip file once per door listed in its name (_x2 = two doors).
+${flips.map(g=>'  flip '+g.no+': '+g.parts.map(p=>(p.cabinetId||'')+' '+(p.partId||'')).join(', ')+' - '+g.L+' x '+g.W+' - '+TCECNC.flipHow(g,MACH.doors)).join('\n')}
+labels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
   const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=base+'_CNC.zip'; a.click();
 }
 
@@ -280,7 +308,7 @@ function buildForm(){
     <table class="tbl"><tr><th>Drill</th><th>Ø mm</th><th>X from drill 1</th><th>Y from drill 1</th></tr>${MACH.drillBank.map((d,i)=>`<tr><td>${d.n}</td><td><input data-a="drillBank.${i}.dia" value="${d.dia}"></td><td><input data-a="drillBank.${i}.dx" value="${d.dx}"></td><td><input data-a="drillBank.${i}.dy" value="${d.dy}"></td></tr>`).join('')}</table></div>`;
   h+=`<div class="card"><h2>Tool rack (16 × ISO30) <span class="tbc">TBC</span></h2>
     <table class="tbl"><tr><th>Slot</th><th>Tool</th><th>Ø mm</th><th>Used for</th></tr>${Array.from({length:16},(_,i)=>{const t=MACH.tools.find(t=>t.slot===i+1)||{slot:i+1,name:'',dia:'',use:''};return `<tr><td>${i+1}</td><td><input data-tool="${i+1}" data-k="name" value="${esc(t.name)}"></td><td><input data-tool="${i+1}" data-k="dia" value="${esc(t.dia)}" inputmode="decimal"></td><td><input data-tool="${i+1}" data-k="use" value="${esc(t.use)}"></td></tr>`}).join('')}</table></div>`;
-  $('machform').innerHTML=h;
+  $('machform').innerHTML=h; buildDoorForm();
   $('machform').querySelectorAll('[data-p]').forEach(el=>el.addEventListener('change',()=>{
     const t=el.dataset.t, raw=el.value; let v;
     if(t==='bool') v=raw==='1'; else if(t==='text') v=raw; else if(t==='lines') v=raw.split('\n').map(s=>s.trim()).filter(Boolean); else { v=parseFloat(raw); if(isNaN(v)) return toast('Not a number',1); }
@@ -292,12 +320,74 @@ function buildForm(){
     t[el.dataset.k]=el.dataset.k==='dia'?(parseFloat(el.value)||0):el.value; MACH.tools=MACH.tools.filter(t=>t.name||t.dia);
   }));
 }
-async function saveMachine(){
-  try{ const r=await fetch(SB_URL+'/rest/v1/tce_machine_profile',{method:'POST',headers:Object.assign(H(),{'Prefer':'return=minimal'}),body:JSON.stringify({profile:MACH,note:$('savenote').value.trim()||null})});
-    if(!r.ok) throw new Error(await r.text()); $('savenote').value=''; toast('Machine saved'); await loadMachine(); }catch(e){toast('Save failed: '+e.message,1);}
+async function saveMachine(noteId){
+  noteId=noteId||'savenote';
+  try{ const r=await fetch(SB_URL+'/rest/v1/tce_machine_profile',{method:'POST',headers:Object.assign(H(),{'Prefer':'return=minimal'}),body:JSON.stringify({profile:MACH,note:$(noteId).value.trim()||null})});
+    if(!r.ok) throw new Error(await r.text()); $(noteId).value=''; toast('Machine saved'); await loadMachine(); }catch(e){toast('Save failed: '+e.message,1);}
 }
 function resetMachine(){ if(!confirm('Put every machine setting back to the defaults? (Not saved until you press Save.)')) return; MACH=TCECNC.defaults(); buildForm(); render(); }
 function restoreVersion(){ const h=HIST.find(x=>String(x.id)===$('histsel').value); if(!h) return; MACH=deepMerge(TCECNC.defaults(),h.profile); buildForm(); render(); toast('Loaded — press Save to make it current'); }
+// ---------------- door styles ----------------
+function fillDoorSel(){
+  const el=$('doorsel'), cur=el.value||MACH.doors.defaultStyle||'auto';
+  el.innerHTML=`<option value="auto">Auto (match the builder's rail width)</option>`+(MACH.doors.styles||[]).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')+`<option value="none">Leave as slabs (no pockets)</option>`;
+  el.value=[...el.options].some(o=>o.value===cur)?cur:'auto';
+}
+const DOORF=[
+ ['name','Name','text'],['frame','Frame width (front)','mm'],['backFrame','Frame width (back)','mm','Wide enough to keep the 35 mm hinge cups (5 to 40 mm in) out of the back pocket'],
+ ['panel','Panel thickness left','mm','Pockets are (door − panel) ÷ 2 deep on each face, so the panel sits centred'],
+ ['frontDepth','Front pocket depth','mm','Blank = centred (from the panel thickness)'],['backDepth','Back pocket depth','mm','Blank = centred'],
+ ['rough.dia','Roughing cutter Ø','mm'],['rough.slot','Roughing cutter tool no.','T'],
+ ['finish.dia','Finishing cutter Ø','mm','Sets the inside corner radius (half this)'],['finish.slot','Finishing cutter tool no.','T'],
+ ['wallAllowance','Left on the walls for the finishing pass','mm'],['floorAllowance','Left on the floor for a skim pass','mm','0 = no floor skim'],
+ ['profile.dia','Inside-edge profile bit Ø','mm','e.g. ovolo or bevel on the frame edge'],['profile.slot','Profile bit tool no.','T'],['profile.depth','Profile depth','mm','0 = square edge, no profile'],
+ ['edge.dia','Outside-edge bit Ø','mm','e.g. a small round-over on the front edges'],['edge.slot','Outside-edge bit tool no.','T'],['edge.depth','Outside-edge depth','mm','0 = none'],
+ ['cornerCleanup','Corner clean-up lines','bool','Draws short lines into each inside corner on a Door.Corner layer (toolpath by hand for now)'],
+ ['minPanel','Smallest panel','mm','Narrower fronts (small drawer fronts) are left as slabs'],
+ ['note','Notes','text'],
+];
+function buildDoorForm(){
+  const D=MACH.doors;
+  let h=`<div class="card"><h2>Turning doors over <span class="tbc">TBC</span></h2><div class="grid">
+    <div class="fld"><label>Face pocketed while the door is in the sheet</label><select data-d="sheetFace"><option value="front" ${D.sheetFace!=='back'?'selected':''}>Front (show face) — back and hinge cups after turning over</option><option value="back" ${D.sheetFace==='back'?'selected':''}>Back (inside) and hinge cups — front after turning over</option></select></div>
+    <div class="fld"><label>Door corner against the stops — X</label><input data-d="flipStop.x" value="${esc(D.flipStop.x)}" inputmode="decimal"><div class="unit">mm</div><div class="hint">Where the stop corner is on the bed</div></div>
+    <div class="fld"><label>Door corner against the stops — Y</label><input data-d="flipStop.y" value="${esc(D.flipStop.y)}" inputmode="decimal"><div class="unit">mm</div></div>
+    <div class="fld"><label>Turned-over door lies</label><select data-d="flipAlongY"><option value="1" ${D.flipAlongY!==false?'selected':''}>Length up the bed (Y)</option><option value="0" ${D.flipAlongY===false?'selected':''}>Length across the bed (X)</option></select></div>
+  </div></div>`;
+  (D.styles||[]).forEach((st,i)=>{
+    h+=`<div class="card"><h2>${esc(st.name||'Style '+(i+1))} <span class="tbc">TBC</span> <button class="btn btn-sm btn-ghost" style="float:right" onclick="delStyle(${i})">Delete</button></h2><div class="grid">${DOORF.map(([k,label,type,hint])=>{
+      const v=get(st,k);
+      const inp=type==='bool'?`<select data-s="${i}" data-k="${k}" data-t="bool"><option value="1" ${v?'selected':''}>Yes</option><option value="0" ${!v?'selected':''}>No</option></select>`
+        :`<input data-s="${i}" data-k="${k}" data-t="${type}" value="${esc(v??'')}" ${type==='text'?'':'inputmode="decimal"'}>`;
+      return `<div class="fld"><label>${esc(label)}</label>${inp}${hint?`<div class="hint">${esc(hint)}</div>`:''}${type==='mm'?'<div class="unit">mm</div>':''}</div>`;}).join('')}</div>
+      <div class="note" style="margin-top:6px">${styleSummary(st)}</div></div>`;
+  });
+  $('doorform').innerHTML=h;
+  $('doorform').querySelectorAll('[data-d]').forEach(el=>el.addEventListener('change',()=>{
+    const k=el.dataset.d; let v=el.value;
+    if(k==='flipAlongY') v=v==='1'; else if(k.startsWith('flipStop')){ v=parseFloat(v); if(isNaN(v)) return toast('Not a number',1); }
+    set(MACH.doors,k,v); render(); buildDoorForm();
+  }));
+  $('doorform').querySelectorAll('[data-s]').forEach(el=>el.addEventListener('change',()=>{
+    const st=MACH.doors.styles[+el.dataset.s], k=el.dataset.k, t=el.dataset.t, raw=el.value.trim(); let v;
+    if(t==='bool') v=raw==='1'; else if(t==='text') v=raw;
+    else if(raw===''&&/Depth$/.test(k)) v=null;
+    else { v=parseFloat(raw); if(isNaN(v)) return toast('Not a number',1); }
+    if(k==='name'&&!v) return toast('A style needs a name',1);
+    set(st,k,v); fillDoorSel(); render(); buildDoorForm();
+  }));
+  fillDoorSel();
+}
+function styleSummary(st){
+  const T=22, auto=(T-(+st.panel||9))/2, f=+st.frontDepth>0?+st.frontDepth:auto, b=+st.backDepth>0?+st.backDepth:auto;
+  return `On a ${T} mm door: front pocket ${f} mm, back pocket ${b} mm, panel ${Math.round((T-f-b)*10)/10} mm${Math.abs(f-b)>0.05?' <b style="color:#f0a020">(not centred: may cup)</b>':''}. Rough with T${st.rough?.slot} Ø${st.rough?.dia}, finish the walls with T${st.finish?.slot} Ø${st.finish?.dia} (corners R${(+st.finish?.dia||0)/2}).`;
+}
+function addStyle(){
+  const base=JSON.parse(JSON.stringify((MACH.doors.styles||[])[0]||TCECNC.defaults().doors.styles[0]));
+  base.name='New style '+((MACH.doors.styles||[]).length+1); base.note='';
+  MACH.doors.styles=(MACH.doors.styles||[]).concat([base]); buildDoorForm(); toast('Added: change its name and sizes, then Save');
+}
+function delStyle(i){ if(!confirm('Delete the style "'+MACH.doors.styles[i].name+'"? (Not saved until you press Save.)')) return; MACH.doors.styles.splice(i,1); buildDoorForm(); render(); }
 boot();
 </script>
 </body>
