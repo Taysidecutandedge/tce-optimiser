@@ -142,8 +142,21 @@
   }
   function doorStyleFor(mp, M, choice, warnings) {
     if (!mp || (mp.role !== 'door' && mp.role !== 'drawer front') || mp.cutout) return null;
-    const sh = shakerInfo(mp); if (!sh) return null;
     const D = M.doors || {}, styles = D.styles || [];
+    // Door Builder orders name their CNC style on each part (doorStyle; 'none' = plain slab). That wins over
+    // Auto and over a style picked on the Sheets tab; only "Leave as slabs" switches it off.
+    if (mp.doorStyle) {
+      if (choice === 'none' || mp.doorStyle === 'none') return null;
+      const st = styles.find(s => s.name === mp.doorStyle);
+      if (!st) {
+        const k = `Door style "${mp.doorStyle}" (from the Door Builder) isn't on the Door styles tab — those doors are left as slabs`;
+        if (!warnings.includes(k)) warnings.push(k);
+        return null;
+      }
+      const n = mp.role === 'door' ? Math.max(1, Math.min(3, parseInt(mp.panels) || 1)) : 1;
+      return { style: st, panels: n, midC: n === 2 ? Number(mp.midC) || 0 : 0 };
+    }
+    const sh = shakerInfo(mp); if (!sh) return null;
     const pick = choice || D.defaultStyle || 'auto';
     if (pick === 'none' || !styles.length) return null;
     let st = pick === 'auto' ? styles.find(s => sh.rail != null && Number(s.frame) === sh.rail) : styles.find(s => s.name === pick);

@@ -125,7 +125,7 @@ th{color:var(--txt2);font-weight:600}
 
     <div class="panel hidden" id="tab-doors">
       <div class="card">
-        <div class="note">One-piece doors machined from solid MDF. Both faces are pocketed so the panel sits in the middle of the board and the door stays flat. The builder's shaker doors and drawer fronts get the style picked on the Sheets tab (<b>Auto</b> = the style whose frame matches the rail width chosen in the builder). <span class="tbc">TBC</span> Every number here is a placeholder until the door makers' advice is in. Change a box and the Sheets tab updates; <b>Save</b> keeps it with the machine set-up.</div>
+        <div class="note">One-piece doors machined from solid MDF. Both faces are pocketed so the panel sits in the middle of the board and the door stays flat. The builder's shaker doors and drawer fronts get the style picked on the Sheets tab (<b>Auto</b> = the style whose frame matches the rail width chosen in the builder). Doors ordered on the website Door Builder carry the name of their style here, so keep a style's name the same once the website uses it. <span class="tbc">TBC</span> Every number here is a placeholder until the door makers' advice is in. Change a box and the Sheets tab updates; <b>Save</b> keeps it with the machine set-up.</div>
         <div class="row" style="margin-top:10px">
           <input id="savenote2" placeholder="What did you change? (optional)" style="flex:1;min-width:200px">
           <button class="btn btn-acc" onclick="saveMachine('savenote2')">Save door styles</button>
@@ -330,7 +330,7 @@ function restoreVersion(){ const h=HIST.find(x=>String(x.id)===$('histsel').valu
 // ---------------- door styles ----------------
 function fillDoorSel(){
   const el=$('doorsel'), cur=el.value||MACH.doors.defaultStyle||'auto';
-  el.innerHTML=`<option value="auto">Auto (match the builder's rail width)</option>`+(MACH.doors.styles||[]).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')+`<option value="none">Leave as slabs (no pockets)</option>`;
+  el.innerHTML=`<option value="auto">Auto (builder's rail width; Door Builder orders use their own style)</option>`+(MACH.doors.styles||[]).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')+`<option value="none">Leave as slabs (no pockets)</option>`;
   el.value=[...el.options].some(o=>o.value===cur)?cur:'auto';
 }
 const DOORF=[
