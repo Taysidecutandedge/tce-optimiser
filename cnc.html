@@ -201,7 +201,7 @@ async function loadJob(){
 }
 
 const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b','Divider screw':'#9aa3b2','Tenso locator':'#ff7fd0'};
-Object.assign(COL,{'Door rough':'#3d7fb8','Door floor':'#3d7fb8','Door finish':'#7fd0ff','Door profile':'#b48cff','Door corner':'#b48cff','Door edge':'#b48cff'});
+Object.assign(COL,{'Groove':'#ffd27f','Door rough':'#3d7fb8','Door floor':'#3d7fb8','Door finish':'#7fd0ff','Door profile':'#b48cff','Door corner':'#b48cff','Door edge':'#b48cff'});
 const LAYCOL={'Fast Cut':'#d4820a','Medium Cut':'#c9a227','Slow Cut':'#e0b03c','Micro Cut':'#f06b6b'};
 function render(){
   if(!JOBDATA) return;
@@ -209,7 +209,8 @@ function render(){
   if(!sheets||!sheets.length||!Array.isArray(sheets[0].placements)){ $('out').innerHTML='<div class="warn">This job has no saved layout. Open it in the optimiser, optimise, and save — then come back.</div>'; return; }
   let machined=null, fixWarn=[];
   if(JOBDATA.cabinetJob){ try{ machined=TCEFixings.addFixings(JOBDATA.cabinetJob); fixWarn=machined.warnings||[]; }catch(e){ fixWarn=['Fixings failed: '+e.message]; } }
-  try{ BUILT=TCECNC.buildSheets(JOBDATA,machined,MACH,{doorStyle:$('doorsel').value||undefined}); }catch(e){ $('out').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
+  PARTS=machined?machined.parts:[];
+  try{ BUILT=TCECNC.buildSheets(JOBDATA,machined,MACH,{doorStyle:$('doorsel').value||undefined,partStyles:partStyles()}); }catch(e){ $('out').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
   BUILT.job=JOBDATA._name||BUILT.job;
   const nParts=BUILT.sheets.reduce((n,s)=>n+s.parts.length,0), nOps=BUILT.sheets.reduce((n,s)=>n+s.parts.reduce((m,p)=>m+p.ops.length,0),0);
   let h=`<div class="card"><h2>${esc(BUILT.job)}</h2><div class="note">${BUILT.sheets.length} sheet(s) · ${nParts} parts · ${nOps} machining operations · ${machined?'cabinet job — fixings added':'no cabinet data — cut out and labelled only'}</div></div>`;
@@ -217,6 +218,7 @@ function render(){
   if(ws.length) h+='<div class="card">'+ws.map(w=>`<div class="warn">${esc(w)}</div>`).join('')+'</div>';
   for(const s of BUILT.sheets) h+=sheetCard(s);
   h+=flipCard();
+  h+=partStyleCard();
   $('out').innerHTML=h; $('dl').disabled=false;
 }
 function sheetCard(s){
@@ -243,12 +245,27 @@ function sheetCard(s){
     <svg viewBox="0 0 ${W+pad*2} ${L+pad*2}">${g}</svg>
     <div class="note" style="margin-top:6px">Machine view: the sheet's corner on the bed bottom-left, length up the bed (Y). White boxes are labels (red outline = sits over a hole).${two?' Dashed holes are on the back: they go in a separate side-B file, run first, then the board is turned over left-to-right.':''}</div></div>`;
 }
+// styles picked for individual parts (media wall / cladding panels, slab doors). Kept on this computer, per job.
+let PARTS=[];
+const psKey=()=>'tce_cnc_partstyles_'+$('jobsel').value;
+function partStyles(){ try{ return JSON.parse(localStorage.getItem(psKey())||'{}'); }catch(e){ return {}; } }
+function setPartStyle(keys,v){ const ps=partStyles(); for(const k of keys.split(',')){ if(v) ps[k]=v; else delete ps[k]; } localStorage.setItem(psKey(),JSON.stringify(ps)); render(); }
+function partStyleCard(){
+  if(!PARTS.length) return '';
+  const ps=partStyles(), groups=new Map();
+  for(const p of PARTS){ const g=(p.name||p.role)+'|'+p.length+'|'+p.width; if(!groups.has(g)) groups.set(g,{name:p.name||p.role,L:p.length,W:p.width,role:p.role,keys:[]}); groups.get(g).keys.push(p.cabinetId+'/'+p.partId); }
+  const opts=v=>`<option value="">${'Auto'}</option>`+(MACH.doors.styles||[]).map(s=>`<option ${v===s.name?'selected':''}>${esc(s.name)}</option>`).join('')+`<option value="none" ${v==='none'?'selected':''}>Plain (no style)</option>`;
+  const set=[...groups.values()].filter(g=>g.keys.some(k=>ps[k])).length;
+  return `<details class="card"${set?' open':''}><summary style="cursor:pointer;font-weight:700">Styles for individual parts${set?` <span class="pill">${set} set</span>`:''}</summary>
+    <div class="note" style="margin:8px 0">Give any part a style from the Door styles tab: grooved or fluted media wall and cladding panels, slab doors with a round-over, and so on. <b>Auto</b> = shaker fronts from the builder get their style, everything else stays plain. Parts that are the same are listed once. Kept on this computer for this job.</div>
+    <table class="tbl"><tr><th>Part</th><th>Size</th><th>Qty</th><th>Style</th></tr>${[...groups.values()].map(g=>{const v=ps[g.keys[0]]||'';return `<tr><td>${esc(g.name)}</td><td>${g.L} × ${g.W}</td><td>${g.keys.length}</td><td><select onchange="setPartStyle('${g.keys.join(',')}',this.value)">${opts(v)}</select></td></tr>`;}).join('')}</table></details>`;
+}
 function flipCard(){
   const fl=TCECNC.doorFlips(BUILT); if(!fl.length) return '';
   const D=MACH.doors, side=(D.sheetFace||'front')==='back'?'back (inside)':'front';
-  return `<div class="card"><h3>Doors to turn over <span class="pill">${fl.reduce((n,g)=>n+g.parts.length,0)} doors · ${fl.length} file(s)</span></h3>
+  return `<div class="card"><h3>Doors and panels to turn over <span class="pill">${fl.reduce((n,g)=>n+g.parts.length,0)} parts · ${fl.length} file(s)</span></h3>
     <div class="note" style="margin-bottom:8px">The ${side} face is pocketed while the door is in the sheet. Cut and clear all the sheets first, then turn each door below over, lay it against the stops and run its file. Doors that are the same share a file.</div>
-    <table class="tbl"><tr><th>File</th><th>Doors</th><th>Size</th><th>Style</th><th>How to lay it</th></tr>${fl.map(g=>`<tr><td>flip ${String(g.no).padStart(2,'0')}</td><td>${g.parts.map(p=>esc((p.cabinetId||'')+' '+(p.partId||'')+' (sheet '+p.sheet+')')).join('<br>')}</td><td>${g.L} × ${g.W} × ${g.thick}</td><td>${esc(g.style)}</td><td>${esc(TCECNC.flipHow(g,D))}</td></tr>`).join('')}</table></div>`;
+    <table class="tbl"><tr><th>File</th><th>Parts</th><th>Size</th><th>Style</th><th>How to lay it</th></tr>${fl.map(g=>`<tr><td>flip ${String(g.no).padStart(2,'0')}</td><td>${g.parts.map(p=>esc((p.cabinetId||'')+' '+(p.partId||'')+' (sheet '+p.sheet+')')).join('<br>')}</td><td>${g.L} × ${g.W} × ${g.thick}</td><td>${esc(g.style)}</td><td>${esc(TCECNC.flipHow(g,D))}</td></tr>`).join('')}</table></div>`;
 }
 async function downloadZip(){
   if(!BUILT) return;
@@ -333,19 +350,29 @@ function fillDoorSel(){
   el.innerHTML=`<option value="auto">Auto (builder's rail width; Door Builder orders use their own style)</option>`+(MACH.doors.styles||[]).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')+`<option value="none">Leave as slabs (no pockets)</option>`;
   el.value=[...el.options].some(o=>o.value===cur)?cur:'auto';
 }
+const ETYPES=[['none','None'],['roundover','Round-over'],['bevel','Bevel (90° V-bit)']];
+const GTYPES=[['none','None'],['vgroove','V-groove (V-bit)'],['square','Square groove / T&G (straight bit)'],['fluted','Fluted (ball nose)'],['reeded','Reeded (reeding bit)']];
 const DOORF=[
- ['name','Name','text'],['frame','Frame width (front)','mm'],['backFrame','Frame width (back)','mm','Wide enough to keep the 35 mm hinge cups (5 to 40 mm in) out of the back pocket'],
+ ['name','Name','text'],['pocket','Pocketed (shaker)','bool','No = flat face: grooves and edges only (slab doors, media wall and cladding panels)'],
+ ['frame','Frame width (front)','mm'],['backFrame','Frame width (back)','mm','Wide enough to keep the 35 mm hinge cups (5 to 40 mm in) out of the back pocket'],
  ['panel','Panel thickness left','mm','Pockets are (door − panel) ÷ 2 deep on each face, so the panel sits centred'],
  ['frontDepth','Front pocket depth','mm','Blank = centred (from the panel thickness)'],['backDepth','Back pocket depth','mm','Blank = centred'],
  ['rough.dia','Roughing cutter Ø','mm'],['rough.slot','Roughing cutter tool no.','T'],
  ['finish.dia','Finishing cutter Ø','mm','Sets the inside corner radius (half this)'],['finish.slot','Finishing cutter tool no.','T'],
  ['wallAllowance','Left on the walls for the finishing pass','mm'],['floorAllowance','Left on the floor for a skim pass','mm','0 = no floor skim'],
- ['profile.dia','Inside-edge profile bit Ø','mm','e.g. ovolo or bevel on the frame edge'],['profile.slot','Profile bit tool no.','T'],['profile.depth','Profile depth','mm','0 = square edge, no profile'],
- ['edge.dia','Outside-edge bit Ø','mm','e.g. a small round-over on the front edges'],['edge.slot','Outside-edge bit tool no.','T'],['edge.depth','Outside-edge depth','mm','0 = none'],
+ ['edge.type','Outside edge (front)','sel:E','Round-over or bevel round the door\'s front edges'],['edge.size','Outside edge size','mm','Round-over radius, or bevel width'],
+ ['edge.dia','Outside-edge bit Ø','mm'],['edge.tip','Round-over bit tip Ø','mm','The small diameter at the bottom of the round-over (where it meets the edge)'],['edge.slot','Outside-edge bit tool no.','T'],
+ ['profile.type','Panel edge (inside the frame)','sel:E','Round-over or bevel on the frame\'s inside edge'],['profile.size','Panel edge size','mm'],
+ ['profile.dia','Panel-edge bit Ø','mm'],['profile.tip','Round-over bit tip Ø','mm'],['profile.slot','Panel-edge bit tool no.','T'],
+ ['grooves.type','Grooves','sel:G','Evenly spaced straight grooves: in the panel when pocketed, else over the whole face'],
+ ['grooves.spacing','Board width between grooves','mm','Stretched a little so the boards come out equal'],['grooves.depth','Groove depth','mm','Below the panel / face'],
+ ['grooves.dia','Groove bit Ø','mm'],['grooves.slot','Groove bit tool no.','T'],
+ ['grooves.dir','Grooves run','sel:D'],['grooves.margin','Stop grooves short of the ends by','mm','Flat faces only; 0 = run right through'],
  ['cornerCleanup','Corner clean-up lines','bool','Draws short lines into each inside corner on a Door.Corner layer (toolpath by hand for now)'],
  ['minPanel','Smallest panel','mm','Narrower fronts (small drawer fronts) are left as slabs'],
  ['note','Notes','text'],
 ];
+const SELS={E:ETYPES,G:GTYPES,D:[['length','Along the length'],['width','Across the width']]};
 function buildDoorForm(){
   const D=MACH.doors;
   let h=`<div class="card"><h2>Turning doors over <span class="tbc">TBC</span></h2><div class="grid">
@@ -354,10 +381,12 @@ function buildDoorForm(){
     <div class="fld"><label>Door corner against the stops — Y</label><input data-d="flipStop.y" value="${esc(D.flipStop.y)}" inputmode="decimal"><div class="unit">mm</div></div>
     <div class="fld"><label>Turned-over door lies</label><select data-d="flipAlongY"><option value="1" ${D.flipAlongY!==false?'selected':''}>Length up the bed (Y)</option><option value="0" ${D.flipAlongY===false?'selected':''}>Length across the bed (X)</option></select></div>
   </div></div>`;
+  D.styles=(D.styles||[]).map(TCECNC.normStyle);
   (D.styles||[]).forEach((st,i)=>{
     h+=`<div class="card"><h2>${esc(st.name||'Style '+(i+1))} <span class="tbc">TBC</span> <button class="btn btn-sm btn-ghost" style="float:right" onclick="delStyle(${i})">Delete</button></h2><div class="grid">${DOORF.map(([k,label,type,hint])=>{
       const v=get(st,k);
-      const inp=type==='bool'?`<select data-s="${i}" data-k="${k}" data-t="bool"><option value="1" ${v?'selected':''}>Yes</option><option value="0" ${!v?'selected':''}>No</option></select>`
+      const inp=type.startsWith('sel:')?`<select data-s="${i}" data-k="${k}" data-t="text">${SELS[type.slice(4)].map(([v2,l])=>`<option value="${v2}" ${v===v2?'selected':''}>${esc(l)}</option>`).join('')}</select>`
+        :type==='bool'?`<select data-s="${i}" data-k="${k}" data-t="bool"><option value="1" ${v?'selected':''}>Yes</option><option value="0" ${!v?'selected':''}>No</option></select>`
         :`<input data-s="${i}" data-k="${k}" data-t="${type}" value="${esc(v??'')}" ${type==='text'?'':'inputmode="decimal"'}>`;
       return `<div class="fld"><label>${esc(label)}</label>${inp}${hint?`<div class="hint">${esc(hint)}</div>`:''}${type==='mm'?'<div class="unit">mm</div>':''}</div>`;}).join('')}</div>
       <div class="note" style="margin-top:6px">${styleSummary(st)}</div></div>`;
@@ -379,6 +408,12 @@ function buildDoorForm(){
   fillDoorSel();
 }
 function styleSummary(st){
+  const G=st.grooves||{}, gt=G.type&&G.type!=='none'?` ${(GTYPES.find(g=>g[0]===G.type)||[])[1]} about every ${G.spacing} mm, ${G.depth} mm deep, T${G.slot}.`:'';
+  const ed=(e,w)=>e&&e.type&&e.type!=='none'?` ${w}: ${e.type==='bevel'?e.size+' mm bevel':'R'+e.size+' round-over'} (T${e.slot}).`:'';
+  if(st.pocket===false) return `Flat face, no pockets.${gt}${ed(st.edge,'Outside edge')} Nothing on the back, so no turning over unless the part has hinge or fixing holes.`;
+  return styleSummary0(st)+gt+ed(st.profile,'Panel edge')+ed(st.edge,'Outside edge');
+}
+function styleSummary0(st){
   const T=22, auto=(T-(+st.panel||9))/2, f=+st.frontDepth>0?+st.frontDepth:auto, b=+st.backDepth>0?+st.backDepth:auto;
   return `On a ${T} mm door: front pocket ${f} mm, back pocket ${b} mm, panel ${Math.round((T-f-b)*10)/10} mm${Math.abs(f-b)>0.05?' <b style="color:#f0a020">(not centred: may cup)</b>':''}. Rough with T${st.rough?.slot} Ø${st.rough?.dia}, finish the walls with T${st.finish?.slot} Ø${st.finish?.dia} (corners R${(+st.finish?.dia||0)/2}).`;
 }
