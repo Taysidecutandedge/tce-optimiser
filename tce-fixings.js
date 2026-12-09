@@ -241,14 +241,16 @@
     const end = parts.find(p => p.role === 'left end') || parts.find(p => p.role === 'right end');
     const H = end ? Number(end.length) : Number(cab.height);
     const D = end ? Number(end.width) : Number(cab.depth);
-    const hasRails = parts.some(p => p.role === 'top front rail');
+    const hasFrontRail = parts.some(p => p.role === 'top front rail');
+    // Gola base units have no front rail (the top profile sits in a gable notch) — back rail only
+    const hasRails = hasFrontRail || parts.some(p => p.role === 'top back rail');
     const innerDepth = D - setIn - bt;           // front edge to the back panel's front face
     const fronts = parts.filter(p => p.role === 'drawer front');
     // fire unit: no full back — two strips (top and bottom) in the back's place, open behind the fire
     const backStrips = parts.some(p => p.role === 'back') ? [] : parts.filter(p => p.role === 'back strip');
     // fixed shelves the builder gave a height to (top face, measured up from the top of the bottom panel)
     const fixedShelves = parts.filter(p => p.role === 'shelf' && p.shelfType === 'fixed' && Number(p.position) > 0);
-    return { k, t, bt, setIn, H, D, hasRails, innerDepth, fronts, backStrips, fixedShelves,
+    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, innerDepth, fronts, backStrips, fixedShelves,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -262,7 +264,7 @@
     for (const y of bottomJointYs(cab, g, g.innerDepth)) ops.push(pilot(f, y));
     // top joint: rails or full top, flush with the top edge
     if (g.hasRails) {
-      for (const y of C.railAt) ops.push(pilot(g.H - f, y));                                        // front rail
+      if (g.hasFrontRail) for (const y of C.railAt) ops.push(pilot(g.H - f, y));                    // front rail
       for (const y of C.railAt) ops.push(pilot(g.H - f, g.innerDepth - RULES.railWidth + y));       // back rail
     } else {
       for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(g.H - f, y));
@@ -295,7 +297,7 @@
       const h = (d.hinge || '').toLowerCase();
       if (!(h === side || h === 'pair')) continue;
       const make = makeOf(cab), P = RULES.hingePlate, count = hingeCount(Number(d.length), make);
-      for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
+      for (const c of hingeCentres(d, g, count)) {
         if (make === 'hafele') {
           const Q = RULES.hafelePlate, t = String((cab.doors && cab.doors.plate) || Q.type).toLowerCase();
           const qd = Q.fixing === 'hospa' ? Q.pilotDia : Q.dia, qdep = Q.fixing === 'hospa' ? Q.pilotDepth : Q.depth;
@@ -336,7 +338,7 @@
       let line = (g.bt || g.t) + X.lineAboveBottomPanel;
       for (let i = 0; i < fronts.length; i++) {
         for (const y of ys) ops.push(hole(line, y, d, dep, 'Runner'));
-        line += fronts[i] + X.frontGap;
+        line += fronts[i] + (Number(cab.drawers && cab.drawers.frontGap) || X.frontGap);   // Gola drawers have wider gaps (mid profile)
       }
     }
 
@@ -442,13 +444,27 @@
   }
 
   // hinge cups, lined up with the hinge plates on the carcass end
+  // where a door's bottom edge sits above the carcass bottom. Centred (2.5 top and bottom on an H-5 door) unless the
+  // builder sends topDrop = carcass top to door top (Gola doors, stacked tall doors).
+  function doorOffset(part, g) {
+    const L = Number(part.length);
+    return part.topDrop != null && isFinite(Number(part.topDrop)) ? g.H - L - Number(part.topDrop) : (g.H - L) / 2;
+  }
+  // hinge centres, measured up from the carcass bottom: spread over the door's own height as if it were a full
+  // H-5 door (2.5 margin), so an ordinary door gives exactly the same positions as before
+  function hingeCentres(part, g, count) {
+    const P = RULES.hingePlate, L = Number(part.length), off = doorOffset(part, g);
+    const lo = off - 2.5 + P.fromEnd, hi = off + L + 2.5 - P.fromEnd;
+    return spread(lo, hi, (hi - lo) / Math.max(1, count - 1));
+  }
   function doorOps(part, cab, g) {
     const Hs = RULES.hinges, P = RULES.hingePlate;
     const makeKey = makeOf(cab);
     const M = Hs.makes[makeKey] || Hs.makes.blum;   // screw fixing: small Ø2.5 × 3 pilot marks beside the cup
-    const L = Number(part.length), offsetDown = (g.H - L) / 2;     // door assumed centred on the carcass height
+    const L = Number(part.length);
+    const offsetDown = doorOffset(part, g);   // door X runs up from its bottom edge
     const count = hingeCount(L, makeKey), ops = [];
-    for (const c of spread(P.fromEnd, g.H - P.fromEnd, (g.H - 2 * P.fromEnd) / Math.max(1, count - 1))) {
+    for (const c of hingeCentres(part, g, count)) {
       const B = (cab.doors && cab.doors.boringDistance != null) ? Number(cab.doors.boringDistance) : Hs.boringDistance;
       const x = c - offsetDown, y = M.cupDia / 2 + B;
       ops.push(hole(x, y, M.cupDia, M.cupDepth, 'Hinge Cup'));
@@ -486,6 +502,28 @@
   function fixedShelfOps(part, g) {
     const ops = [];
     for (const y of fixedShelfYs(part, g)) ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
+    return ops;
+  }
+  // an end set back at the front (Gola vertical profile on a tall unit): the board is shallower by s mm,
+  // so every op measured from the carcass front moves s mm towards the board's front edge
+  function shiftFront(ops, s) {
+    s = Number(s) || 0;
+    if (!s) return ops;
+    return ops.map(o => o.type === 'hole' ? { ...o, y: r1(o.y - s) }
+      : o.type === 'poly' ? { ...o, pts: o.pts.map(([x, y]) => [x, r1(y - s)]) }
+      : o.type === 'line' ? { ...o, y1: r1(o.y1 - s), y2: r1(o.y2 - s) } : o).filter(o => o.type !== 'hole' || o.y > 0);
+  }
+  // Gola rail notches in the front edge of an end: X up from the bottom edge, Y in from the front edge.
+  // Each notch is a through cut that runs 5 mm past the board edge(s) so the cutter clears them.
+  function notchOps(part) {
+    const ops = [], H = Number(part.length), over = 5;
+    for (const n of part.notches || []) {
+      const h = Number(n.h), d = Number(n.d), x0 = Number(n.fromBottom);
+      if (!(h > 0 && d > 0 && x0 >= 0)) continue;
+      const x1 = Math.min(H + over, n.at === 'top' ? H + over : x0 + h);
+      const pts = [[x0, -over], [x1, -over], [x1, d], [x0, d], [x0, -over]].map(([x, y]) => [r1(x), r1(y)]);
+      ops.push({ type: 'poly', pts, depth: 'through', purpose: 'Gola notch' });
+    }
     return ops;
   }
   // a through cut-out in a fixed frontal (e.g. the fire opening): door coordinates, X up from the bottom edge
@@ -538,7 +576,7 @@
       for (const p of parts) {
         let ops = [], face = 'top', flip = false;
         switch (p.role) {
-          case 'left end': case 'right end': ops = endOps(p, cab, g, doors); face = 'interior'; break;
+          case 'left end': case 'right end': ops = shiftFront(endOps(p, cab, g, doors).concat(notchOps(p)), p.frontSetback); face = 'interior'; break;
           case 'bottom': ops = bottomOrTopOps(p, cab, g, true).concat(dividerJointOps(p, cab, g, dividers, true, false)); face = 'underside'; break;
           case 'top': ops = bottomOrTopOps(p, cab, g, false).concat(dividerJointOps(p, cab, g, dividers, false, false)); face = 'top'; break;
           case 'top front rail': case 'top back rail': ops = railOps(p).concat(dividerJointOps(p, cab, g, dividers, false, true)); face = 'top'; break;
