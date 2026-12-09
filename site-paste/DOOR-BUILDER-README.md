@@ -1,6 +1,6 @@
 # Door Builder (test page, not live)
 
-`page-door-builder-v0.1-CODE-BLOCK.txt` is the whole page: paste it into one Squarespace **Code** block.
+`page-door-builder-v0.2-CODE-BLOCK.txt` is the whole page: paste it into one Squarespace **Code** block.
 
 ## Putting it up hidden
 1. Squarespace > Pages > **Not linked** > add a blank page, e.g. "Door builder test", slug `/door-builder-test`.
@@ -21,3 +21,9 @@ Add an entry to `TDB_STYLES` at the top of the file (fields explained there) and
 
 ## Going live later
 Remove the red `tdbTest` banner (that also stops orders being tagged as tests), set prices, link the page.
+
+## v0.2 (review fixes)
+- Hidden `<div>` after the last `</script>` so a stripped trailing tag can't kill the script (cutlist page rule).
+- All non-ASCII characters escaped, so dashes and quotes can't turn into garbage if the page encoding slips.
+- Preview no longer throws console errors while a size is half typed.
+- Note: the `/submit-cutlist` header script replaces the job name with the customer's ref, so the "TEST door order" name doesn't survive. The job keeps `test: true` and `source: "door builder v0.2"`; put TEST in the reference when test ordering.
