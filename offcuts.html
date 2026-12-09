@@ -179,10 +179,12 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
         <input id="q" type="search" placeholder="Search decor, code, bay…" oninput="renderList()">
         <select id="fdecor" onchange="renderList()"><option value="">All decors</option></select>
         <select id="fthick" onchange="renderList()"><option value="">All thickness</option></select>
-        <select id="fsort" onchange="renderList()"><option value="size">Biggest first</option><option value="newest">Newest</option><option value="bay">By bay</option></select>
+        <select id="fsort" onchange="renderList()"><option value="size">Biggest first</option><option value="newest">Newest</option><option value="oldest">Oldest first</option><option value="bay">By bay</option></select>
+        <select id="fage" onchange="renderList()"><option value="">All ages</option><option value="bin">🗑 Due to bin</option><option value="soon">⏳ Getting old</option><option value="binsoon">🗑 + ⏳ both</option></select>
         <select id="fgroup" onchange="renderList()"><option value="decor">Group: decor</option><option value="cust">Group: customer</option></select>
         <span class="count" id="count"></span>
       </div>
+      <div id="binSummary"></div>
       <div id="list"></div>
     </section>
   </div>
@@ -205,7 +207,7 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
 // material snap all looked broken when they had shipped fine. Bump this whenever the file
 // changes. Phones hold a cached page far longer than a desktop does, which is exactly why
 // the page that lives on a phone needed this most.
-const TCE_BUILD='2026-12-01-c';
+const TCE_BUILD='2026-12-09-a';
 // ── Where offcuts live ──────────────────────────────────────────────────────
 // A fixed list, chosen on purpose. Free typing had produced four spellings of "top rack",
 // two of "standing up" and one "comtainer", which makes searching by bay useless and means
@@ -350,7 +352,9 @@ async function showApp(){
   $('login').classList.add('hidden');$('app').classList.remove('hidden');
   $('userline').textContent=_user.email;
   await loadDecors();
+  await loadBinRules();
   await loadOffcuts();
+  loadUsage();   // not awaited: the list shows straight away, flags fill in a moment later
   if(_scanCode) window.scrollTo({top:0});
 }
 async function doLogin(){
@@ -639,6 +643,7 @@ function ocCard(o){
         <div class="code">${esc(o.code||'')}${o.qty>1?` <span class="pill-qty">×${o.qty}</span>`:''}${o.label_printed===false?` <span style="color:#e6a23c;font-size:11px;font-family:var(--mono)">🕓 label queued</span>`:''}</div>
         <div class="meta" style="color:var(--txt);font-weight:600">${esc(o.name)}</div>
         <div class="meta">${o.l} × ${o.w} · ${o.thick}mm${o.grain_len?' · grain ↕':''}</div>
+        ${_binBadge(o)}
         ${o.location?`<span class="loc">📍 ${esc(o.location)}</span>`:''}
         ${o.notes?`<div class="meta" style="color:var(--txt3);margin-top:3px">👤 ${esc(o.notes)}</div>`:''}
         ${o.descr?`<div class="meta" style="color:var(--txt3);margin-top:3px">📝 ${esc(o.descr)}</div>`:''}
@@ -648,7 +653,7 @@ function ocCard(o){
         <button class="btn btn-sm" onclick="editOffcut(${o.id})">Edit</button>
         <button class="btn btn-sm" onclick="useOne(${o.id})">Use 1</button>
         <button class="btn btn-sm" style="border-color:#2a5a6a;color:#7fd3e3" onclick="moveToStock(${o.id})" title="It's actually a full sheet — move to board stock">↗ To stock</button>
-        <button class="btn btn-sm btn-danger" onclick="delOffcut(${o.id})">Scrap</button>
+        ${_binInfo(o).state==='bin'?`<button class="btn btn-sm btn-danger" style="background:#5a2a2a;color:#fff" onclick="binOffcut(${o.id})">🗑 Bin</button>`:`<button class="btn btn-sm btn-danger" onclick="delOffcut(${o.id})">Scrap</button>`}
       </div>
     </div>`;
 }
@@ -661,22 +666,26 @@ function renderList(){
   let items=_offcuts.slice();
   if(ft!=='')items=items.filter(o=>String(o.thick)===ft);
   if(fd!=='')items=items.filter(o=>o.name===fd);
+  const fa=$('fage')?$('fage').value:'';
+  if(fa) items=items.filter(o=>{ const st=_binInfo(o).state; return fa==='binsoon'?(st==='bin'||st==='soon'):st===fa; });
+  renderBinSummary();
   if(q)items=items.filter(o=>(o.name+' '+(o.code||'')+' '+(o.location||'')+' '+(o.notes||'')+' '+(o.descr||'')).toLowerCase().includes(q));
   const cmp=({
     size:(a,b)=>(b.l*b.w)-(a.l*a.w),
     newest:(a,b)=>(b.id||0)-(a.id||0),
+    oldest:(a,b)=>(_ocAgeDays(b)||0)-(_ocAgeDays(a)||0),
     bay:(a,b)=>String(a.location||'~~').localeCompare(String(b.location||'~~'))
   })[sortMode]||((a,b)=>(b.l*b.w)-(a.l*a.w));
   const totalPieces=items.reduce((s,o)=>s+(o.qty||1),0);
   const totalM2=items.reduce((s,o)=>s+(o.l*o.w*(o.qty||1)),0)/1e6;
   $('count').textContent=totalPieces+' offcut'+(totalPieces===1?'':'s')+' · '+totalM2.toFixed(2)+' m²'+(ft?(' · '+ft+'mm'):'');
-  if(!items.length){$('list').innerHTML='<div class="empty">No offcuts'+(q||ft||fd?' match your filter':' logged yet — add one above')+'.</div>';return;}
+  if(!items.length){$('list').innerHTML='<div class="empty">No offcuts'+(q||ft||fd||fa?' match your filter':' logged yet — add one above')+'.</div>';return;}
   const groupBy=($('fgroup')&&$('fgroup').value)||'decor';
   const keyOf=o=>groupBy==='cust'?(o.notes&&o.notes.trim()?o.notes.trim():'— no customer —'):(o.name||'—');
   const groups={};
   items.forEach(o=>{ const k=keyOf(o); (groups[k]=groups[k]||[]).push(o); });
   const names=Object.keys(groups).sort((a,b)=>String(a).localeCompare(String(b)));
-  const searching=!!(q||fd);   // when narrowing, open matching groups automatically
+  const searching=!!(q||fd||fa);   // when narrowing, open matching groups automatically
   $('list').innerHTML=names.map(name=>{
     const arr=groups[name].slice().sort(cmp);
     const pcs=arr.reduce((s,o)=>s+(o.qty||1),0);
@@ -688,7 +697,7 @@ function renderList(){
         <div class="swatch" style="background:${esc(sw)};width:22px;height:22px"></div>
         <div style="flex:1;min-width:0">
           <div class="grp-name">${esc(name)}</div>
-          <div class="grp-sub">${pcs} piece${pcs===1?'':'s'} · ${m2.toFixed(2)} m²${ft?(' · '+ft+'mm'):''}</div>
+          <div class="grp-sub">${pcs} piece${pcs===1?'':'s'} · ${m2.toFixed(2)} m²${ft?(' · '+ft+'mm'):''}${_grpBinText(arr)}</div>
         </div>
         <div class="grp-chev">${open?'▾':'▸'}</div>
       </div>
@@ -733,6 +742,7 @@ async function renderScanCard(){
     <div class="s-decor">${esc(o.name||'')}</div>
     <div class="s-size">${o.l} × ${o.w} · ${o.thick}mm${o.grain_len?' · grain ↕':''}</div>
     ${o.location?`<div class="s-bay">📍 ${esc(o.location)}</div>`:'<div class="s-line">📍 No bay set (tap Edit to add one)</div>'}
+    ${inStock?_binNote(o):''}
     ${_ocAgeNote(o)}
     ${o.notes?`<div class="s-line">👤 ${esc(o.notes)}</div>`:''}
     ${o.descr?`<div class="s-line">📝 ${esc(o.descr)}</div>`:''}
@@ -741,6 +751,7 @@ async function renderScanCard(){
       <button class="btn btn-acc" onclick="usePart(${o.id})">Used part of it</button>
       <button class="btn" onclick="editOffcut(${o.id})">Edit</button>
       <button class="btn" onclick="printLabel(${o.id})">🏷 Reprint label</button>
+      ${_binInfo(o).state!=='ok'&&_binInfo(o).state!=='unknown'?`<button class="btn btn-danger" onclick="binOffcut(${o.id})">🗑 Bin it</button>`:''}
     </div>`:`<div class="s-acts">
       <button class="btn btn-acc" onclick="foundOffcut(${o.id})">✓ Found it — back in stock</button>
       <button class="btn" onclick="editOffcut(${o.id})">Edit</button>
@@ -825,7 +836,211 @@ function _ocAgeNote(o){
     return '<div class="s-warn" style="background:#3a2f16;border-color:#5a4a1f;color:#ffd79a">'
       +'\u26a0 '+esc(_ocAgeText(o))+from+' \u2014 under '+OFFCUT_FRESH_DAYS+' days, so that job could still come back. Check before cutting it up.</div>';
   }
+  if(typeof _binInfo==='function' && _binInfo(o).state==='bin') return '<div class="s-line" style="color:var(--txt3)">'+esc(_ocAgeText(o))+from+'</div>';
   return '<div class="s-line" style="color:#9fd6b4">\u2713 '+esc(_ocAgeText(o))+from+' \u2014 fair use.</div>';
+}
+// ── Bin check: offcuts that have sat in the rack too long ──────────────────────────────────
+// A board's face changes with time — veneer and light colours darken or yellow, and each new
+// delivery of a decor is a slightly different batch — so an offcut that has sat for months
+// will not match a fresh sheet beside it on the same job. It also takes up a bay.
+// How long is "too long" depends on how much that board gets used:
+//   BUSY   — cut often lately, so an offcut still has a fair chance of being picked. Longest limit.
+//   STEADY — cut now and then.
+//   SLOW   — not cut at all lately. An offcut of it will probably never be picked, and every
+//            month it sits the colour match gets worse, so it gets the shortest limit.
+//   PLAIN  — raw MDF (gets painted), where colour doesn't matter; only rack space does.
+// "Used" = days that board was cut on the saw in the look-back window, plus offcuts of it used.
+// Age = time since the offcut was logged. The first big batch was logged on 25 June 2026, so
+// those show at least that old even if they were cut earlier.
+// All the numbers live in the "⚙ Bin rules" box on this page — no code to edit.
+const BIN_DEFAULTS={
+  busyDays:180,    // busy board: bin after 6 months in the rack
+  steadyDays:120,  // steady board: 4 months
+  slowDays:90,     // slow board: 3 months
+  plainDays:365,   // plain MDF: 12 months (colour doesn't matter, just space)
+  warnDays:30,     // show "getting old" this many days before the limit
+  busyUses:3,      // this many uses in the look-back window counts as busy
+  lookbackDays:90  // how far back to count uses
+};
+let BIN_RULES={...BIN_DEFAULTS};
+let _binRulesWhere='default';
+let _usage=null;   // word-key -> {days:Set, used:n}; null until loaded
+const _matKeyN=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean).sort().join(' ');
+const _decorCode=s=>{ const m=String(s||'').toUpperCase().match(/\b([HUWF]\d{3,4})\b/); return m?m[1]:''; };
+
+async function loadBinRules(){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_offcut_rules?select=rules,saved_at&order=saved_at.desc&limit=1',{headers:H()});
+    if(r.ok){ const d=await r.json(); if(d[0]&&d[0].rules){ BIN_RULES={...BIN_DEFAULTS,...d[0].rules}; _binRulesWhere='shared'; return; } _binRulesWhere='default'; return; }
+  }catch(e){}
+  // Table not there yet: fall back to this device's copy so the box still works.
+  try{ const j=JSON.parse(localStorage.getItem('tce_offcut_rules')||'null'); if(j){ BIN_RULES={...BIN_DEFAULTS,...j}; _binRulesWhere='device'; } }catch(e){}
+}
+async function saveBinRules(rules){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_offcut_rules',{method:'POST',headers:Object.assign(H(),{'Prefer':'return=minimal'}),
+      body:JSON.stringify({rules,user_id:_user&&_user.id})});
+    if(r.ok){ _binRulesWhere='shared'; return 'shared'; }
+  }catch(e){}
+  try{ localStorage.setItem('tce_offcut_rules',JSON.stringify(rules)); }catch(e){}
+  _binRulesWhere='device'; return 'device';
+}
+
+async function loadUsage(){
+  const since=new Date(Date.now()-(+BIN_RULES.lookbackDays||90)*86400000).toISOString();
+  const u={};
+  const slot=name=>{ const k=_matKeyN(name); if(!k) return null; return (u[k]=u[k]||{days:new Set(),used:0,name}); };
+  try{
+    for(let off=0; off<50000; off+=1000){
+      const r=await fetch(SB_URL+'/rest/v1/tce_cut_events?select=created_at,sheet:panel->>sheetName,nm:panel->>name'
+        +'&action=eq.confirm&created_at=gte.'+encodeURIComponent(since)+'&order=id&offset='+off+'&limit=1000',{headers:H()});
+      if(!r.ok) break;
+      const rows=await r.json();
+      rows.forEach(x=>{ const s=slot(x.sheet||x.nm); if(s) s.days.add(String(x.created_at).slice(0,10)); });
+      if(rows.length<1000) break;
+    }
+    const r2=await fetch(SB_URL+'/rest/v1/tce_library?select=name&is_offcut=eq.true&status=eq.used&used_at=gte.'+encodeURIComponent(since),{headers:H()});
+    if(r2.ok) (await r2.json()).forEach(x=>{ const s=slot(x.name); if(s) s.used++; });
+  }catch(e){}
+  _usage=u;
+  renderList();
+}
+// How many times this board was used in the window. Falls back to the decor code (H1367,
+// U767…) so "H1367" logged on an offcut still finds "H1367 ST40" cut on the saw.
+function _usesOf(name){
+  if(!_usage) return null;
+  const hit=_usage[_matKeyN(name)];
+  if(hit) return hit.days.size+hit.used;
+  const code=_decorCode(name); if(!code) return 0;
+  let n=0; Object.values(_usage).forEach(v=>{ if(_decorCode(v.name)===code) n+=v.days.size+v.used; });
+  return n;
+}
+function _isPlain(name){
+  const s=String(name||'').toLowerCase();
+  if(_decorCode(name) || /veneer|oak|walnut|\bash\b|\bpm\b|\bst\d/.test(s)) return false;
+  return /\bmdf\b/.test(s);
+}
+function _binInfo(o){
+  const R=BIN_RULES, d=_ocAgeDays(o), uses=_usesOf(o&&o.name), plain=_isPlain(o&&o.name);
+  const lvl=plain?'plain':(uses==null?'steady':uses>=(+R.busyUses||3)?'busy':uses>=1?'steady':'slow');
+  const limit=+R[lvl+'Days']||0;      // 0 = never flag this kind
+  let state='ok';
+  if(d==null) state='unknown';
+  else if(limit>0 && d>=limit) state='bin';
+  else if(limit>0 && d>=limit-(+R.warnDays||0)) state='soon';
+  return {d,uses,lvl,plain,limit,state};
+}
+const _LVL={busy:'busy',steady:'steady',slow:'slow — not cut lately',plain:'plain MDF'};
+function _monthsTxt(days){ if(days<14) return days+(days===1?' day':' days'); return days<70?Math.round(days/7)+' weeks':Math.round(days/30)+' months'; }
+function _binBadge(o){
+  const b=_binInfo(o);
+  if(b.d==null) return '';
+  const age=_monthsTxt(b.d);
+  if(b.state==='bin')  return `<div class="meta" style="color:#ff8a80;font-weight:700;margin-top:3px">🗑 Bin — ${age} in rack (limit ${_monthsTxt(b.limit)}, ${_LVL[b.lvl]})</div>`;
+  if(b.state==='soon') return `<div class="meta" style="color:#ffd79a;margin-top:3px">⏳ Getting old — ${age} in rack, bin at ${_monthsTxt(b.limit)}</div>`;
+  return `<div class="meta" style="color:var(--txt3);margin-top:3px">🕓 ${age} in rack</div>`;
+}
+function _binNote(o){
+  const b=_binInfo(o);
+  if(b.state==='bin') return `<div class="s-warn" style="font-weight:700">🗑 Bin this one — ${_monthsTxt(b.d)} in the rack. The colour won't match fresh board any more. (${esc(o.name||'')} is ${_LVL[b.lvl]}; limit ${_monthsTxt(b.limit)}.)</div>`;
+  if(b.state==='soon') return `<div class="s-warn" style="background:#3a2f16;border-color:#5a4a1f;color:#ffd79a">⏳ Getting old — ${_monthsTxt(b.d)} in the rack, due to bin at ${_monthsTxt(b.limit)}. Use it first if it fits.</div>`;
+  return '';
+}
+function _grpBinText(arr){
+  let bin=0,soon=0; arr.forEach(o=>{ const st=_binInfo(o).state; if(st==='bin') bin+=(o.qty||1); else if(st==='soon') soon+=(o.qty||1); });
+  return (bin?` · <span style="color:#ff8a80">🗑 ${bin} to bin</span>`:'')+(soon?` · <span style="color:#ffd79a">⏳ ${soon}</span>`:'');
+}
+let _binShowUsage=false;
+function renderBinSummary(){
+  const el=$('binSummary'); if(!el) return;
+  let bin=0,binM2=0,soon=0;
+  _offcuts.forEach(o=>{ const st=_binInfo(o).state, q=(o.qty||1);
+    if(st==='bin'){ bin+=q; binM2+=o.l*o.w*q/1e6; } else if(st==='soon') soon+=q; });
+  const fa=$('fage')?$('fage').value:'';
+  let html=`<div class="card" style="padding:12px;margin-bottom:12px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:180px;font-size:14px">
+        ${bin?`<b style="color:#ff8a80">🗑 ${bin} offcut${bin===1?'':'s'} due to bin</b> <span class="count">${binM2.toFixed(2)} m²</span>`:'<b style="color:#9fd6b4">✓ Nothing due to bin</b>'}
+        ${soon?` · <span style="color:#ffd79a">⏳ ${soon} getting old</span>`:''}
+        ${_usage?'':' <span class="count">· checking usage…</span>'}
+      </div>
+      ${bin&&fa!=='bin'?`<button class="btn btn-sm" onclick="$('fage').value='bin';renderList()">Show them</button>`:''}
+      ${fa?`<button class="btn btn-sm btn-ghost" onclick="$('fage').value='';renderList()">Show all</button>`:''}
+      <button class="btn btn-sm" onclick="_binShowUsage=!_binShowUsage;renderList()">📊 Usage</button>
+      <button class="btn btn-sm" onclick="openBinRules()">⚙ Bin rules</button>
+    </div>`;
+  if(_binShowUsage) html+=_usageTable();
+  el.innerHTML=html+'</div>';
+}
+function _usageTable(){
+  const by={};
+  _offcuts.forEach(o=>{ const k=o.name||'—'; const g=(by[k]=by[k]||{name:k,pcs:0,oldest:0,bin:0}); const b=_binInfo(o);
+    g.pcs+=(o.qty||1); g.oldest=Math.max(g.oldest,b.d||0); g.info=b; if(b.state==='bin') g.bin+=(o.qty||1); });
+  const rows=Object.values(by).sort((a,b)=>b.bin-a.bin||b.oldest-a.oldest);
+  const col={busy:'#9fd6b4',steady:'var(--txt)',slow:'#ff8a80',plain:'var(--txt3)'};
+  return `<div style="font-size:12px;color:var(--txt3);margin:10px 0 6px">Uses = days cut on the saw + offcuts used, last ${+BIN_RULES.lookbackDays} days.</div>
+  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+    <tr style="color:var(--txt3);text-align:left"><th style="padding:4px">Board</th><th>Use</th><th style="text-align:right">Uses</th><th style="text-align:right">In rack</th><th style="text-align:right">Oldest</th><th style="text-align:right">Limit</th><th style="text-align:right">To bin</th></tr>
+    ${rows.map(g=>`<tr style="border-top:1px solid var(--brd)">
+      <td style="padding:5px 4px">${esc(g.name)}</td>
+      <td style="color:${col[g.info.lvl]}">${g.info.lvl}</td>
+      <td style="text-align:right;font-family:var(--mono)">${g.info.uses==null?'…':g.info.uses}</td>
+      <td style="text-align:right;font-family:var(--mono)">${g.pcs}</td>
+      <td style="text-align:right;font-family:var(--mono)">${_monthsTxt(g.oldest)}</td>
+      <td style="text-align:right;font-family:var(--mono)">${g.info.limit?_monthsTxt(g.info.limit):'never'}</td>
+      <td style="text-align:right;font-family:var(--mono);color:${g.bin?'#ff8a80':'var(--txt3)'}">${g.bin||'–'}</td></tr>`).join('')}
+  </table></div>`;
+}
+function openBinRules(){
+  const R=BIN_RULES;
+  const f=(id,label,help,unit)=>`<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+    <div style="flex:1"><div style="font-size:14px;font-weight:600">${label}</div><div style="font-size:12px;color:var(--txt3)">${help}</div></div>
+    <input id="br-${id}" type="number" min="0" inputmode="numeric" value="${+R[id]}" style="width:86px;text-align:right"><span style="font-size:12px;color:var(--txt3);width:34px">${unit}</span></div>`;
+  const where={shared:'Saved for everyone on this login.',device:'Saved on this device only (the shared settings table isn\'t set up yet).',default:'Using the starting defaults.'}[_binRulesWhere];
+  _useDlg('<h2 style="margin-bottom:4px">Bin rules</h2>'
+    +'<div style="font-size:12px;color:var(--txt3);margin-bottom:12px">How long an offcut can sit in the rack before it\'s flagged to bin. Put 0 to never flag that kind. '+where+'</div>'
+    +f('busyDays','Busy boards','cut often lately','days')
+    +f('steadyDays','Steady boards','cut now and then','days')
+    +f('slowDays','Slow boards','not cut at all lately','days')
+    +f('plainDays','Plain MDF','colour doesn\'t matter, just space','days')
+    +f('warnDays','Warn early','show "getting old" this long before','days')
+    +f('busyUses','Busy means','uses in the look-back to count as busy','uses')
+    +f('lookbackDays','Look back','how far back to count uses','days')
+    +'<div style="display:flex;gap:8px;margin-top:14px">'
+    +'<button class="btn" style="flex:1" onclick="closeUseDlg()">Cancel</button>'
+    +'<button class="btn" style="flex:1" onclick="resetBinRules()">Defaults</button>'
+    +'<button class="btn btn-acc" style="flex:2" onclick="applyBinRules()">Save</button></div>');
+}
+function resetBinRules(){ Object.keys(BIN_DEFAULTS).forEach(k=>{ const el=$('br-'+k); if(el) el.value=BIN_DEFAULTS[k]; }); }
+async function applyBinRules(){
+  const n={}; for(const k of Object.keys(BIN_DEFAULTS)){ const v=parseInt(($('br-'+k)||{}).value,10); if(!(v>=0)){ toast('Check the numbers',true); return; } n[k]=v; }
+  if(n.lookbackDays<1) n.lookbackDays=1;
+  const lookChanged=n.lookbackDays!==+BIN_RULES.lookbackDays;
+  BIN_RULES=n;
+  const where=await saveBinRules(n);
+  closeUseDlg();
+  toast(where==='shared'?'Bin rules saved':'Saved on this device only');
+  if(lookChanged){ _usage=null; loadUsage(); }
+  renderList();
+}
+// Binning is a scrap with a reason: the row is kept (status scrapped) so it can be found and
+// put back, and it drops out of the optimiser's offcut list like any scrapped offcut.
+async function binOffcut(id){
+  const o=_offcuts.find(x=>x.id===id); if(!o) return;
+  const b=_binInfo(o);
+  if(!confirm('Bin '+(o.code||'this offcut')+'?\n\n'+(b.d!=null?_monthsTxt(b.d)+' in the rack. ':'')+'It comes off the rack list. The record is kept, so it can be put back.')) return;
+  const base={status:'scrapped',qty:0,used_at:new Date().toISOString()};
+  const why='Binned — too old'+(b.d!=null?(' ('+_monthsTxt(b.d)+' in rack)'):'');
+  try{
+    let r=await fetch(SB_URL+'/rest/v1/tce_library?id=eq.'+id,{method:'PATCH',headers:H(),body:JSON.stringify({...base,used_for:why})});
+    if(!r.ok) r=await fetch(SB_URL+'/rest/v1/tce_library?id=eq.'+id,{method:'PATCH',headers:H(),
+      body:JSON.stringify({...base,descr:[o.descr,why].filter(Boolean).join(' · ')})});
+    if(!r.ok){ toast('Could not bin it',true); return; }
+    if(_scanFetched) _scanFetched._stale=true;
+    toast('Binned — record kept');
+    if(_scanCode && String(o.code||'').toUpperCase()===_scanCode) closeScan();
+    await loadOffcuts();
+  }catch(e){ toast('Network error',true); }
 }
 // ── Using an offcut off-book ────────────────────────────────────────────────
 // Offcuts get cut up for the workshop, for samples, for a quick job that never went near a
