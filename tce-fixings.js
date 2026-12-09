@@ -156,6 +156,27 @@
     },
     // One Ø5 screw hole for every drawer runner system (LEGRABOX, Matrix Box Slim, Matrix Runner UM A)
     runnerScrew: { dia: 5, depth: 15 },
+    // Internal fittings from the Kitchen Builder (cab.fitting = { key, name, code, size, hand, frontFixed, ... }).
+    // A unit with a fitting gets no shelf-pin holes. Holes for a fitting are only drilled once its pattern is filled in
+    // here from the maker's fitting instructions / installation template and 'confirmed' is set true. Until then the
+    // CNC page warns that the fitting is fixed by hand. Each hole: { on: 'ends'|'left end'|'right end'|'hinge end'|'bottom'|'top',
+    //   x, y, dia, depth } in that part's coordinates (see the PART COORDINATES note at the top), x on ends measured up
+    //   from the TOP of the bottom panel. bySize: { '<size>': [holes] } for patterns that change with the fitting size.
+    fittings: {
+      bin:      { name: 'Häfele Utensio Pro Maxi pull-out bin', mount: 'side runners on both ends', confirmed: false, holes: [], bySize: {} },
+      pullout:  { name: 'Utensio Pro / Kesseböhmer base pull-out', mount: 'runners on the ends or centre frame on the bottom', confirmed: false, holes: [], bySize: {} },
+      towel:    { name: 'Utensio Pro towel base', mount: 'side runner on one end', confirmed: false, holes: [], bySize: {} },
+      bdrawers: { name: 'Utensio Pro drawer base', mount: 'runners on both ends', confirmed: false, holes: [], bySize: {} },
+      drawers:  { name: 'Utensio Pro drawer larder', mount: 'runners on both ends', confirmed: false, holes: [], bySize: {} },
+      larder:   { name: 'Utensio Pro / Kesseböhmer pull-out larder', mount: 'centre frame on the bottom and top', confirmed: false, holes: [], bySize: {} },
+      swing:    { name: 'Utensio Pro swing / Kesseböhmer Tandem larder', mount: 'frame on the hinge end', confirmed: false, holes: [], bySize: {} },
+      glide:    { name: 'Utensio Pro Glide / Kesseböhmer LeMans corner', mount: 'post on the bottom and top, hinge-side end', confirmed: false, holes: [], bySize: {} },
+      fold:     { name: 'Utensio Pro Fold Corner', mount: 'frame on the bottom', confirmed: false, holes: [], bySize: {} },
+      inline:   { name: 'Utensio Pro Inline Corner', mount: 'runners on the bottom', confirmed: false, holes: [], bySize: {} },
+      slide:    { name: 'Utensio Pro Slide Corner', mount: 'frame on the bottom and end', confirmed: false, holes: [], bySize: {} },
+      magic:    { name: 'Kesseböhmer Magic Corner', mount: 'frame on the end and bottom', confirmed: false, holes: [], bySize: {} },
+      carousel: { name: 'Kesseböhmer 3/4 carousel', mount: 'pole through bottom and top', confirmed: false, holes: [], bySize: {} },
+    },
     railWidth: 100,
     setIn: { base: 40, tall: 40, wall: 20, 'drawer base': 40, media: 40, open: 40 },
   };
@@ -177,6 +198,15 @@
     if (new RegExp(RULES.matrixUMA.match, 'i').test(r)) { const X = RULES.matrixUMA; return { key: 'matrixUMA', name: 'Matrix Runner UM A', X, prof: X.profile }; }
     if (new RegExp(RULES.matrixBoxSlim.match, 'i').test(r)) { const X = RULES.matrixBoxSlim; return { key: 'matrixBoxSlim', name: 'Matrix Box Slim', X, prof: X.profile }; }
     return null;
+  }
+  function fittingRule(cab) { const f = cab && cab.fitting; return f ? (RULES.fittings || {})[f.key] || null : null; }
+  function fittingHoles(cab, where, part) {
+    const F = fittingRule(cab); if (!F || !F.confirmed) return [];
+    const size = cab.fitting && cab.fitting.size != null ? String(cab.fitting.size) : '';
+    const list = (F.bySize && F.bySize[size]) || F.holes || [];
+    const hingeEnd = (cab.fitting && cab.fitting.hand === 'right') ? 'right end' : 'left end';
+    const isEnd = /end$/.test(where);
+    return list.filter(h => h.on === where || (isEnd && (h.on === 'ends' || (h.on === 'hinge end' && where === hingeEnd))));
   }
   const makeOf = cab => String((cab.doors && cab.doors.make) || RULES.hinges.defaultMake).toLowerCase().includes('haf') ? 'hafele' : 'blum';
   const hingeCount = (h, make) => { const st = (make === 'hafele' ? RULES.hafelePlate : RULES.hingePlate).countSteps.slice().sort((a, b) => a.upTo - b.upTo);
@@ -342,6 +372,9 @@
       }
     }
 
+    // internal fitting (Kitchen Builder) — only once its pattern is confirmed in RULES.fittings
+    for (const h of fittingHoles(cab, part.role, part)) ops.push(hole(g.t + Number(h.x), Number(h.y), Number(h.dia) || 5, h.depth || 12, 'Fitting'));
+
     // wall hangers (TBC geometry)
     if (g.k === 'wall') {
       const Hh = RULES.hanger.endHoles;
@@ -356,6 +389,7 @@
   // typed heights (top face of each shelf, from the top of the bottom panel). Holes go at each and ±32.
   function shelfHeights(cab, g) {
     if (cab.drawers && Number(cab.drawers.count) > 0) return [];   // would clash with runners (warned in addFixings)
+    if (cab.fitting) return [];                                    // a pull-out / larder / bin / corner fitting replaces the shelves
     const SD = RULES.shelfDefaults, S = RULES.shelfPins;
     const lo = g.t, hi = g.H - g.t, inner = hi - lo;
     const given = Array.isArray(cab.shelfPositions) && cab.shelfPositions.length ? cab.shelfPositions.map(Number) : null;
@@ -570,6 +604,14 @@
       const g = geometry(cab, parts);
       const doors = parts.filter(p => p.role === 'door' && !/none/i.test(p.hinge || ''));
       const dividers = parts.filter(p => p.role === 'divider');
+      if (cab.machining && /manual/i.test(cab.machining)) warnings.push(`${cab.cabinetId} ${cab.name || ''}: ${cab.machining}`);
+      if (cab.fitting) {
+        const F = fittingRule(cab), f = cab.fitting;
+        add((f.name || f.key) + (f.code ? ' (' + f.code + ')' : ''), 1);
+        if (!F) warnings.push(`${cab.cabinetId}: fitting '${f.key}' isn't in the fittings rules — fit by hand`);
+        else if (!F.confirmed) warnings.push(`${cab.cabinetId}: ${f.name || F.name}${f.code ? ' ' + f.code : ''} — no drilling yet (${F.mount}); fit by hand from the maker's template until its holes are added to the fittings rules`);
+      }
+      for (const a of cab.accessories || []) add((a.name || a.key) + (a.code ? ' (' + a.code + ')' : ''), 1);
       if (Number(cab.adjustableShelves) > 0 && cab.drawers && Number(cab.drawers.count) > 0)
         warnings.push(`${cab.cabinetId}: has drawers and ${cab.adjustableShelves} adjustable shelf — shelf holes skipped so they don't clash with the runners; check the builder`);
 
@@ -577,8 +619,8 @@
         let ops = [], face = 'top', flip = false;
         switch (p.role) {
           case 'left end': case 'right end': ops = shiftFront(endOps(p, cab, g, doors).concat(notchOps(p)), p.frontSetback); face = 'interior'; break;
-          case 'bottom': ops = bottomOrTopOps(p, cab, g, true).concat(dividerJointOps(p, cab, g, dividers, true, false)); face = 'underside'; break;
-          case 'top': ops = bottomOrTopOps(p, cab, g, false).concat(dividerJointOps(p, cab, g, dividers, false, false)); face = 'top'; break;
+          case 'bottom': ops = bottomOrTopOps(p, cab, g, true).concat(dividerJointOps(p, cab, g, dividers, true, false), fittingHoles(cab, 'bottom', p).map(h => hole(Number(h.x), Number(h.y), Number(h.dia) || 5, h.depth || 12, 'Fitting'))); face = 'underside'; break;
+          case 'top': ops = bottomOrTopOps(p, cab, g, false).concat(dividerJointOps(p, cab, g, dividers, false, false), fittingHoles(cab, 'top', p).map(h => hole(Number(h.x), Number(h.y), Number(h.dia) || 5, h.depth || 12, 'Fitting'))); face = 'top'; break;
           case 'top front rail': case 'top back rail': ops = railOps(p).concat(dividerJointOps(p, cab, g, dividers, false, true)); face = 'top'; break;
           case 'back': ops = backOps(p, cab, g); face = 'rear'; break;
           case 'back strip': ops = backStripOps(p, cab, g); face = 'rear'; break;
@@ -629,6 +671,7 @@
         for (const o of ops) if (o.purpose === 'Screw') add('Screw (back to bottom)', 1);
         for (const o of ops) if (o.purpose === 'Divider screw') add('Screw (divider)', 1);
         for (const o of ops) if (o.purpose === 'Hinge Clip') add('Hinge plate holes', 1);
+        for (const o of ops) if (o.purpose === 'Fitting') add('Fitting screw', 1);
         if (p.role === 'bottom' && (cab.mounting || '').startsWith('legs')) add('Adjustable leg', ops.filter(o => o.purpose === 'Leg').length / 4);
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
         if (p.role === 'left end' && runnerSystem(cab)) add(runnerSystem(cab).name + ' drawer set', (g.fronts || []).length);
