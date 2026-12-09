@@ -1,4 +1,4 @@
-/* TCE CNC sheets — v0.7 (one-piece doors added)
+/* TCE CNC sheets — v0.8 (one-piece doors, edge round-over/bevel, grooved panels)
    Turns an optimised TCE job (the optimiser's saved sheet layout) into machine-ready sheets:
    every part's outline, its fixings (from tce-fixings.js) turned and moved to where the part sits,
    and a label for each part. Output: one DXF per sheet (CabinetSense layer names for the VCarve
@@ -57,15 +57,38 @@
       flipStop: { x: 0, y: 0 },           // TBC: where the door's corner sits when it's turned over against the stops
       flipAlongY: true,                   // turned-over door lies with its length up the bed (machine Y)
       defaultStyle: 'auto',               // 'auto' = the style whose frame matches the builder's rail width; 'none' = leave as slabs
+      // edge / profile type: 'none' | 'roundover' (size = radius, tip = the bit's small diameter at the bearing line)
+      //                      | 'bevel' (size = bevel width, 90° V-bit)
+      // grooves type: 'none' | 'vgroove' (V-bit) | 'square' (straight bit, T&G look) | 'fluted' (ball nose) | 'reeded' (reeding bit)
       styles: [
-        { name: 'Shaker 70', frame: 70, backFrame: 70, panel: 9, frontDepth: null, backDepth: null,
+        { name: 'Shaker 70', pocket: true, frame: 70, backFrame: 70, panel: 9, frontDepth: null, backDepth: null,
           rough: { dia: 16, slot: 5 }, finish: { dia: 6, slot: 6 }, wallAllowance: 0.5, floorAllowance: 0.3,
-          profile: { dia: 0, slot: 0, depth: 0 }, edge: { dia: 0, slot: 0, depth: 0 }, cornerCleanup: false, minPanel: 60,
-          note: 'Square inside edge, 3 mm corner radius from the 6 mm finisher. 9 mm panel centred in 22 mm.' },
-        { name: 'Micro shaker', frame: 30, backFrame: 50, panel: 9, frontDepth: null, backDepth: null,
+          profile: { type: 'none', size: 2, dia: 10, tip: 6, slot: 7 },
+          edge: { type: 'roundover', size: 2, dia: 10, tip: 6, slot: 7 },
+          grooves: { type: 'none', dia: 12, slot: 8, depth: 3, spacing: 100, dir: 'length', area: 'panel', margin: 0 },
+          cornerCleanup: false, minPanel: 60,
+          note: 'Square inside edge, 3 mm corner radius from the 6 mm finisher. 9 mm panel centred in 22 mm. R2 round-over on the outside front edges.' },
+        { name: 'Micro shaker', pocket: true, frame: 30, backFrame: 50, panel: 9, frontDepth: null, backDepth: null,
           rough: { dia: 16, slot: 5 }, finish: { dia: 6, slot: 6 }, wallAllowance: 0.5, floorAllowance: 0.3,
-          profile: { dia: 0, slot: 0, depth: 0 }, edge: { dia: 0, slot: 0, depth: 0 }, cornerCleanup: false, minPanel: 40,
+          profile: { type: 'none', size: 2, dia: 10, tip: 6, slot: 7 },
+          edge: { type: 'roundover', size: 2, dia: 10, tip: 6, slot: 7 },
+          grooves: { type: 'none', dia: 12, slot: 8, depth: 3, spacing: 100, dir: 'length', area: 'panel', margin: 0 },
+          cornerCleanup: false, minPanel: 40,
           note: 'Back frame 50 so the 35 mm hinge cups (5 to 40 mm in) stay out of the back pocket.' },
+        { name: 'V-groove panel', pocket: false, frame: 0, backFrame: 0, panel: 9, frontDepth: null, backDepth: null,
+          rough: { dia: 16, slot: 5 }, finish: { dia: 6, slot: 6 }, wallAllowance: 0.5, floorAllowance: 0.3,
+          profile: { type: 'none', size: 2, dia: 10, tip: 6, slot: 7 },
+          edge: { type: 'bevel', size: 2, dia: 12.7, tip: 0, slot: 9 },
+          grooves: { type: 'vgroove', dia: 12.7, slot: 9, depth: 3, spacing: 100, dir: 'length', area: 'full', margin: 0 },
+          cornerCleanup: false, minPanel: 40,
+          note: 'Tongue-and-groove look: 90° V-grooves about every 100 mm, spaced evenly to fit. For doors, media wall and cladding panels.' },
+        { name: 'Fluted panel', pocket: false, frame: 0, backFrame: 0, panel: 9, frontDepth: null, backDepth: null,
+          rough: { dia: 16, slot: 5 }, finish: { dia: 6, slot: 6 }, wallAllowance: 0.5, floorAllowance: 0.3,
+          profile: { type: 'none', size: 2, dia: 10, tip: 6, slot: 7 },
+          edge: { type: 'roundover', size: 2, dia: 10, tip: 6, slot: 7 },
+          grooves: { type: 'fluted', dia: 12, slot: 10, depth: 4, spacing: 25, dir: 'length', area: 'full', margin: 0 },
+          cornerCleanup: false, minPanel: 40,
+          note: 'Round-bottomed flutes about every 25 mm. Change the type to reeded (ribs) with a reeding bit.' },
       ],
     },
   };
@@ -140,9 +163,19 @@
     const rw = /22\/9,\s*([\d.]+)\s*mm/i.exec(t), pn = /(\d)\s*panels/i.exec(t), mc = /mid-rail c\/l\s*([\d.]+)/i.exec(t);
     return { rail: rw ? +rw[1] : null, panels: mp.role === 'door' && pn ? Math.max(1, Math.min(3, +pn[1])) : 1, midC: mc ? +mc[1] : 0 };
   }
-  function doorStyleFor(mp, M, choice, warnings) {
-    if (!mp || (mp.role !== 'door' && mp.role !== 'drawer front') || mp.cutout) return null;
+  function doorStyleFor(mp, M, choice, warnings, assigned) {
+    if (!mp || mp.cutout) return null;
     const D = M.doors || {}, styles = D.styles || [];
+    // a style picked for this part on the CNC page (any part: doors, media wall and cladding panels)
+    if (assigned) {
+      if (assigned === 'none') return null;
+      const st = styles.find(s => s.name === assigned);
+      if (st) return { style: st, panels: 1, midC: 0 };
+      const k = `Style "${assigned}" picked for some parts isn't on the Door styles tab — those parts are left plain`;
+      if (!warnings.includes(k)) warnings.push(k);
+      return null;
+    }
+    if (mp.role !== 'door' && mp.role !== 'drawer front') return null;
     // Door Builder orders name their CNC style on each part (doorStyle; 'none' = plain slab). That wins over
     // Auto and over a style picked on the Sheets tab; only "Leave as slabs" switches it off.
     if (mp.doorStyle) {
@@ -180,10 +213,63 @@
     return [[f, f, L - f, W - f]];
   }
   const rectPts = ([x0, y0, x1, y1], inset) => [[x0 + inset, y0 + inset], [x1 - inset, y0 + inset], [x1 - inset, y1 - inset], [x0 + inset, y1 - inset], [x0 + inset, y0 + inset]].map(([x, y]) => [r1(x), r1(y)]);
+  // older saved styles had edge/profile as { dia, slot, depth } and no pocket / grooves settings
+  function normStyle(S0) {
+    const S = Object.assign({}, S0);
+    const ed = e => {
+      e = Object.assign({}, e || {});
+      if (!e.type) { e.type = +e.depth > 0 ? 'roundover' : 'none'; if (e.size == null) e.size = +e.depth || 0; if (e.tip == null) e.tip = 0; }
+      return e;
+    };
+    S.edge = ed(S.edge); S.profile = ed(S.profile);
+    S.grooves = Object.assign({ type: 'none', dia: 12, slot: 0, depth: 3, spacing: 100, dir: 'length', area: 'panel', margin: 0 }, S.grooves || {});
+    if (S.pocket === undefined) S.pocket = true;
+    return S;
+  }
+  // a profile run along a closed rectangle: the bit's path, the tool kind and the depth for each edge type.
+  // Round-over: the bit's tip (bearing line) sits on the edge, so its centre runs tip/2 off it (outward = +1, into the pocket = -1).
+  // Bevel: a 90° V-bit with its point on the edge line, as deep as the bevel is wide.
+  function edgeOps(e, rect, outward, pass, purpose) {
+    if (!e || e.type === 'none' || !(+e.size > 0)) return [];
+    const v = e.type === 'bevel', off = v ? 0 : (+e.tip || 0) / 2 * outward, d = r1(+e.size);
+    return [{ type: 'poly', pts: rectPts(rect, -off), depth: d, purpose, layer: `Door.${pass}${v ? 'V' : ''}..d(${+e.dia || 0}mm).T${+e.slot || 0}.#${d}mm` }];
+  }
+  // how far the outside-edge bit reaches past the part's edge (it runs while the neighbours are still in the sheet)
+  function edgeReach(S0) {
+    const e = normStyle(S0).edge;
+    if (!e || e.type === 'none' || !(+e.size > 0)) return 0;
+    return r1(e.type === 'bevel' ? +e.size : (+e.tip || 0) + +e.size);
+  }
+  // evenly spaced straight grooves inside a rectangle. spacing = the board width wanted between grooves;
+  // the real pitch is stretched so the boards come out equal. Ends stop a bit radius short of pocket walls.
+  function grooveOps(G, rect, baseDepth, inPocket) {
+    if (!G || G.type === 'none' || !(+G.depth > 0) || !(+G.spacing > 0)) return [];
+    const [x0, y0, x1, y1] = rect, along = G.dir !== 'width';
+    const span = along ? y1 - y0 : x1 - x0, n = Math.max(1, Math.round(span / +G.spacing) - 1), pitch = span / (n + 1);
+    const endIn = inPocket ? (+G.dia || 0) / 2 : (+G.margin || 0);
+    const a0 = (along ? x0 : y0) + endIn, a1 = (along ? x1 : y1) - endIn;
+    if (a1 <= a0) return [];
+    const kind = G.type === 'vgroove' ? 'V' : G.type === 'fluted' ? 'Ball' : '';
+    const d = r1(baseDepth + +G.depth), layer = `Door.Groove${kind}..d(${+G.dia || 0}mm).T${+G.slot || 0}.#${d}mm`, out = [];
+    for (let k = 1; k <= n; k++) {
+      const c = r1((along ? y0 : x0) + k * pitch);
+      out.push(along ? { type: 'line', x1: r1(a0), y1: c, x2: r1(a1), y2: c, depth: d, purpose: 'Groove', layer }
+                     : { type: 'line', x1: c, y1: r1(a0), x2: c, y2: r1(a1), depth: d, purpose: 'Groove', layer });
+    }
+    return out;
+  }
   // ops in the part's own frame (x along the length from the bottom edge, y across), for the face that is up
   function oneDoorOps(sel, L, W, T) {
-    const S = sel.style, out = { front: [], back: [], rects: null, skip: null };
+    const S = normStyle(sel.style), out = { front: [], back: [], rects: null, skip: null };
     const num = (v, d) => (v === null || v === undefined || v === '' || isNaN(+v)) ? d : +v;
+    if (!S.pocket) {
+      // flat face: grooves over the whole face (or stopping short by the margin), then the edge profile
+      out.front.push(...grooveOps(S.grooves, [0, 0, L, W], 0, false));
+      out.front.push(...edgeOps(S.edge, [0, 0, L, W], 1, 'Edge', 'Door edge'));
+      out.dF = 0; out.dB = 0; out.rects = [];
+      if (!out.front.length) out.skip = `style "${S.name}" has no pockets, grooves or edge set`;
+      return out;
+    }
     const auto = (T - num(S.panel, 9)) / 2;
     const dF = r1(num(S.frontDepth, 0) > 0 ? +S.frontDepth : auto), dB = r1(num(S.backDepth, 0) > 0 ? +S.backDepth : auto);
     if (!(dF > 0) || dF + dB >= T) { out.skip = `pocket depths (${dF} + ${dB}) don't fit a ${T} mm door`; return out; }
@@ -196,7 +282,8 @@
         P(`Door.Rough..d(${R.dia}mm).T${R.slot}.#${r1(depth - fa)}mm`, 'Door rough', rectPts(r, wa), r1(depth - fa));
         if (fa > 0) P(`Door.Floor..d(${R.dia}mm).T${R.slot}.#${depth}mm`, 'Door floor', rectPts(r, wa), depth);
         P(`Door.Finish..d(${F.dia}mm).T${F.slot}.#${depth}mm`, 'Door finish', rectPts(r, 0), depth);
-        if (isFront && S.profile && +S.profile.depth > 0) P(`Door.Profile..d(${S.profile.dia}mm).T${S.profile.slot}.#${r1(+S.profile.depth)}mm`, 'Door profile', rectPts(r, 0), r1(+S.profile.depth));
+        if (isFront) list.push(...grooveOps(S.grooves, r, depth, true));
+        if (isFront) list.push(...edgeOps(S.profile, r, -1, 'Profile', 'Door profile'));
         if (isFront && S.cornerCleanup) {
           const pts = rectPts(r, 0).slice(0, 4), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, k = 5 / Math.SQRT2;
           for (const [x, y] of pts) list.push({ type: 'line', x1: x, y1: y, x2: r1(x + Math.sign(cx - x) * k), y2: r1(y + Math.sign(cy - y) * k), depth, purpose: 'Door corner', layer: `Door.Corner..#${depth}mm` });
@@ -207,7 +294,7 @@
     };
     const bad = face(S.frame, dF, out.front, true) || (dB > 0 ? face(S.backFrame ?? S.frame, dB, out.back, false) : null);
     if (bad) { out.skip = bad; return out; }
-    if (S.edge && +S.edge.depth > 0) out.front.push({ type: 'poly', pts: rectPts([0, 0, L, W], 0), depth: r1(+S.edge.depth), purpose: 'Door edge', layer: `Door.Edge..d(${S.edge.dia}mm).T${S.edge.slot}.#${r1(+S.edge.depth)}mm` });
+    out.front.push(...edgeOps(S.edge, [0, 0, L, W], 1, 'Edge', 'Door edge'));
     out.dF = dF; out.dB = dB;
     return out;
   }
@@ -225,7 +312,7 @@
   // ---------------------------------------------------------------
   function buildSheets(jobData, machined, machineOver, opts) {
     const M = merge(clone(MACHINE_DEFAULTS), machineOver || {});
-    const doorChoice = opts && opts.doorStyle;
+    const doorChoice = opts && opts.doorStyle, partStyles = (opts && opts.partStyles) || {};
     const warnings = [];
     const res = jobData && jobData.lastResult;
     if (!res || !Array.isArray(res.sheets) || !res.sheets.length) throw new Error('This job has no saved layout — optimise it in the optimiser and save first');
@@ -260,17 +347,17 @@
         }
         // one-piece door: split its machining between the face up in the sheet and the face done after turning it over
         let door = null;
-        const sel = mp && doorStyleFor(mp, M, doorChoice, warnings);
+        const sel = mp && doorStyleFor(mp, M, doorChoice, warnings, partStyles[mp.cabinetId + '/' + mp.partId]);
         if (sel) {
           const T = Number(mp.thickness) || thick, d = oneDoorOps(sel, L, W, T);
           if (d.skip) warnings.push(`${mp.cabinetId} ${mp.partId} ${mp.name || ''}: left as a slab — ${d.skip}`);
           else {
             const inside = ops.concat(d.back);
-            if (backClash(ops, d.back)) warnings.push(`${mp.cabinetId} ${mp.partId}: hinge / fixing holes break into the back pocket — widen the "${sel.style.name}" back frame`);
+            if (d.back.length && backClash(ops, d.back)) warnings.push(`${mp.cabinetId} ${mp.partId}: hinge / fixing holes break into the back pocket — widen the "${sel.style.name}" back frame`);
             const frontUp = (M.doors.sheetFace || 'front') !== 'back';
             ops = frontUp ? d.front : inside;
             door = { style: sel.style.name, panels: sel.panels, depthFront: d.dF, depthBack: d.dB, rects: d.rects,
-                     flipFace: frontUp ? 'inside' : 'front', flipOps: frontUp ? inside : d.front };
+                     flipFace: frontUp ? 'inside' : 'front', flipOps: frontUp ? inside : d.front, edgeReach: frontUp ? edgeReach(sel.style) : 0 };
           }
         }
         const ox = ox0 + trimX + Number(pl.x), oy = oy0 + trimY + Number(pl.y);
@@ -290,6 +377,10 @@
         if (M.labeller.enabled) labels.push(labelFor(part, out, jobName, M));
       }
       gapCheck(out, M, warnings);
+      for (const p of out.parts) if (p.door && p.door.edgeReach && out.minGap != null && p.door.edgeReach > out.minGap) {
+        warnings.push(`Sheet ${out.no}: the outside-edge bit on ${p.cabinetId || ''} ${p.partId || ''} reaches ${p.door.edgeReach} mm past the edge but parts are only ${out.minGap} mm apart — re-optimise with a bigger gap`);
+        break;
+      }
       sheets.push(out);
     });
 
@@ -373,7 +464,7 @@
     if (m) { const d = +m[1]; return [1, d === 5 ? 0 : d]; }
     if (/^Pocket\.\./.test(lay)) return [2, 0];
     m = /^Door\.(\w+)\.\./.exec(lay);
-    if (m) return [2.5, ['Rough', 'Floor', 'Finish', 'Profile', 'Corner', 'Edge'].indexOf(m[1]) + 1];
+    if (m) return [2.5, ['Rough', 'Floor', 'Finish', 'Groove', 'GrooveV', 'GrooveBall', 'Profile', 'ProfileV', 'Corner', 'Edge', 'EdgeV'].indexOf(m[1]) + 1];
     if (/^Line\.Profile\.\./.test(lay)) return [3, 0];
     if (/^In\.Profile\.\./.test(lay)) return [4, 0];
     if (lay === L.micro) return [5, 0];
@@ -475,7 +566,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, sheetToDXF, hasBackSide, labelsCSV, doorFlips, doorFlipToDXF, flipHow, defaults: () => clone(MACHINE_DEFAULTS), version: '0.7' };
+  const api = { buildSheets, normStyle, sheetToDXF, hasBackSide, labelsCSV, doorFlips, doorFlipToDXF, flipHow, defaults: () => clone(MACHINE_DEFAULTS), version: '0.8' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);
