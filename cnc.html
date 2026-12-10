@@ -100,7 +100,9 @@ th{color:var(--txt2);font-weight:600}
         <select id="jobsel" onchange="loadJob()"><option value="">Choose an optimised job…</option></select>
         <label class="note" for="doorsel">Shaker fronts:</label>
         <select id="doorsel" onchange="render()" title="How the builder's shaker doors and drawer fronts are machined"></select>
-        <button class="btn btn-sm btn-acc" onclick="downloadZip()" id="dl" disabled>⬇ Sheet DXFs + labels (zip)</button>
+        <button class="btn btn-sm btn-acc" onclick="saveJobFolder()" id="savefolder" disabled title="Makes a folder for this job inside your CNC jobs folder, with all its sheet and door files, ready for the VCarve Whole Folder gadget">📁 Save job folder for VCarve</button>
+        <button class="btn btn-sm" onclick="downloadZip()" id="dl" disabled title="The same files as one zip download, in a folder named after the job">⬇ Zip</button>
+        <a href="#" class="note" id="jobsroot" onclick="pickJobsRoot(true);return false" title="Choose the folder that holds a folder for each job"></a>
         <span class="note" id="srcNote"></span>
       </div>
       <div class="note" style="margin-bottom:10px">Uses the layout saved from the optimiser — optimise the job and save it first. For CNC jobs, set the optimiser's kerf to the cutter gap (Machine tab) so parts sit far enough apart. Cabinet-builder jobs get their fixings; any other job is cut out and labelled only.</div>
@@ -172,7 +174,7 @@ let MACH=TCECNC.defaults(), JOBS=[], JOBDATA=null, BUILT=null, HIST=[];
 async function showApp(){
   $('app').classList.remove('hidden'); $('userline').textContent=_user.email;
   await Promise.all([loadRules(),loadMachine(),loadJobs()]);
-  buildForm();
+  buildForm(); showRoot();
 }
 async function loadRules(){
   try{ const r=await fetch(SB_URL+'/rest/v1/tce_fixing_rules?select=rules,saved_at&order=saved_at.desc&limit=1',{headers:H()}); const d=r.ok?await r.json():[];
@@ -192,7 +194,7 @@ async function loadJobs(){
   }catch(e){toast('Could not load jobs',1);}
 }
 async function loadJob(){
-  const id=$('jobsel').value; JOBDATA=null; BUILT=null; $('dl').disabled=true;
+  const id=$('jobsel').value; JOBDATA=null; BUILT=null; $('dl').disabled=true; $('savefolder').disabled=true;
   if(!id){$('out').innerHTML='';return;}
   $('out').innerHTML='<div class="note">Loading…</div>';
   try{ const r=await fetch(SB_URL+'/rest/v1/tce_jobs?select=job_name,job_data,cabinet_job&id=eq.'+id,{headers:H()}); const d=await r.json();
@@ -219,7 +221,7 @@ function render(){
   for(const s of BUILT.sheets) h+=sheetCard(s);
   h+=flipCard();
   h+=partStyleCard();
-  $('out').innerHTML=h; $('dl').disabled=false;
+  $('out').innerHTML=h; $('dl').disabled=false; $('savefolder').disabled=false;
 }
 function sheetCard(s){
   const W=s.fullW, L=s.fullL, ox=MACH.sheetOffset.x, oy=MACH.sheetOffset.y, pad=20;
@@ -267,9 +269,9 @@ function flipCard(){
     <div class="note" style="margin-bottom:8px">The ${side} face is pocketed while the door is in the sheet. Cut and clear all the sheets first, then turn each door below over, lay it against the stops and run its file. Doors that are the same share a file.</div>
     <table class="tbl"><tr><th>File</th><th>Parts</th><th>Size</th><th>Style</th><th>How to lay it</th></tr>${fl.map(g=>`<tr><td>flip ${String(g.no).padStart(2,'0')}</td><td>${g.parts.map(p=>esc((p.cabinetId||'')+' '+(p.partId||'')+' (sheet '+p.sheet+')')).join('<br>')}</td><td>${g.L} × ${g.W} × ${g.thick}</td><td>${esc(g.style)}</td><td>${esc(TCECNC.flipHow(g,D))}</td></tr>`).join('')}</table></div>`;
 }
-async function downloadZip(){
-  if(!BUILT) return;
-  const zip=new JSZip(), base=(BUILT.job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
+// every file for the job: [[name, text], ...]
+function jobFiles(){
+  const files=[], zip={file:(n,d)=>files.push([n,d])}, base=jobBase();
   let twoSided=0;
   for(const s of BUILT.sheets){
     const nm=`${base}_sheet${String(s.no).padStart(2,'0')}_${(s.material||'').replace(/[^\w\-]+/g,'_')}`;
@@ -282,8 +284,79 @@ async function downloadZip(){
   zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nTwo-sided sheets (Tenso locator holes etc.) come as _sideB_FIRST and _sideA: run side B first (drilling only, board whole), turn the board over left-to-right against the same stops, then run side A (drilling and cut-out).\nOne-piece doors: the ${(MACH.doors.sheetFace||'front')==='back'?'back':'front'} face is pocketed in the sheet run (Door.* layers). The _zdoor_flip files come last: cut and clear ALL the sheets first (nothing left on the bed), then turn each door over, lay it against the stops as its file says, and run it (other face pocket${(MACH.doors.sheetFace||'front')==='back'?'':', hinge cups'}). Run the flip file once per door listed in its name (_x2 = two doors).
 ${flips.map(g=>'  flip '+g.no+': '+g.parts.map(p=>(p.cabinetId||'')+' '+(p.partId||'')).join(', ')+' - '+g.L+' x '+g.W+' - '+TCECNC.flipHow(g,MACH.doors)).join('\n')}
 labels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
+  return files;
+}
+const jobBase=()=>(BUILT.job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'job';
+async function downloadZip(){
+  if(!BUILT) return;
+  const zip=new JSZip(), base=jobBase();
+  for(const [n,d] of jobFiles()) zip.file(n,d);
   const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=base+'_CNC.zip'; a.click();
 }
+
+// ---------------- save straight into a folder per job (Chrome / Edge) ----------------
+// Rob picks his CNC jobs folder once; each job then gets its own subfolder holding only that job's
+// DXFs, so the VCarve "Whole Folder" gadget never picks up old files. The gadget finds
+// "TCE drill head.txt" in the jobs folder (one level up), so there's one drill head file for every job.
+// "TCE latest job.txt" in the jobs folder tells the gadget (v15+) which folder to open first.
+const DRILL_FILE='TCE drill head.txt', LATEST_FILE='TCE latest job.txt';
+const DRILL_STARTER=`TCE drill head - which bit is in each drill (T number = bit size in mm, 0 = empty)
+Change this when you change the bits on the machine. Lines not like T21 = 5 are ignored.
+PLACEHOLDER - these sizes are NOT confirmed. They come from general tooling advice,
+not a drill head list. Put in the real bits and positions when the machine arrives.
+9 drills = T21 to T29. Check with Mingshi which T number is which position on the head.
+Any size can go here, e.g. a 35 mm or 15 mm bit: holes of that size are then done by the head.
+If two drills have the same size, the first one listed is used.
+This one file is used for every job folder in this folder.
+
+T21 = 2
+T22 = 4
+T23 = 5
+T24 = 5
+T25 = 6
+T26 = 8
+T27 = 3.2
+T28 = 10
+T29 = 15
+`.replace(/\n/g,'\r\n');
+const idb=(mode,fn)=>new Promise((res,rej)=>{const o=indexedDB.open('tce_cnc',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onerror=()=>rej(o.error);
+  o.onsuccess=()=>{const t=o.result.transaction('kv',mode),r=fn(t.objectStore('kv'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);};});
+const getRoot=()=>idb('readonly',s=>s.get('jobsRoot')).catch(()=>null);
+const putRoot=h=>idb('readwrite',s=>s.put(h,'jobsRoot'));
+async function showRoot(){ const el=$('jobsroot'); if(!el) return; if(!window.showDirectoryPicker){el.textContent='';return;} const h=await getRoot(); el.textContent=h?'Jobs folder: '+h.name+' (change)':''; }
+async function pickJobsRoot(change){
+  const h=await window.showDirectoryPicker({id:'tce-cnc-jobs',mode:'readwrite',startIn:'documents'});
+  await putRoot(h); showRoot(); if(change) toast('Jobs folder: '+h.name); return h;
+}
+async function saveJobFolder(){
+  if(!BUILT) return;
+  if(!window.showDirectoryPicker){ toast('This browser can’t save into folders — downloading a zip instead (use Chrome or Edge for folders)',1); return downloadZip(); }
+  try{
+    let root=await getRoot();
+    if(root && root.requestPermission && (await root.requestPermission({mode:'readwrite'}))!=='granted') root=null;
+    if(!root){ toast('First time only: pick (or make) the folder for all your CNC jobs, e.g. Documents\\CNC Jobs. Each job gets its own folder inside it.'); root=await pickJobsRoot(); }
+    const name=jobBase();
+    const dir=await root.getDirectoryHandle(name,{create:true});
+    // clear out files from an earlier save of this job, so nothing old gets machined
+    let cleared=0;
+    for await (const [n,h] of dir.entries()) if(h.kind==='file' && /\.(dxf|csv)$|^README\.txt$/i.test(n)){ await dir.removeEntry(n); cleared++; }
+    const files=jobFiles();
+    for(const [n,d] of files){ const w=await (await dir.getFileHandle(n,{create:true})).createWritable(); await w.write(d); await w.close(); }
+    // one drill head file for every job, kept in the jobs folder (the gadget looks one level up)
+    let drillNew=false;
+    try{ await root.getFileHandle(DRILL_FILE); }catch(e){ const w=await (await root.getFileHandle(DRILL_FILE,{create:true})).createWritable(); await w.write(DRILL_STARTER); await w.close(); drillNew=true; }
+    { const w=await (await root.getFileHandle(LATEST_FILE,{create:true})).createWritable(); await w.write(name+'\r\n'); await w.close(); }
+    const dxfs=files.filter(f=>/\.dxf$/i.test(f[0])).length;
+    toast(`Saved ${dxfs} DXFs to ${root.name}\\${name}`);
+    const prev=$('savedmsg'); if(prev) prev.remove();
+    $('out').insertAdjacentHTML('afterbegin',`<div class="card" id="savedmsg" style="border-color:#5fd16f"><b>✓ Saved to ${esc(root.name)}\\${esc(name)}</b> — ${dxfs} DXF file(s)${cleared?`, old files from the last save cleared out`:''}.${drillNew?` A starter <b>${DRILL_FILE}</b> was put in ${esc(root.name)} — every job uses that one file.`:''}<div class="note" style="margin-top:6px">Next: in VCarve, run <b>TCE Make Machine Files - Whole Folder</b>, click any DXF in the <b>${esc(name)}</b> folder and press Open. It makes one VCarve job with every sheet, and the machine files go in the same folder.</div></div>`);
+    showRoot();
+  }catch(e){
+    if(e&&e.name==='AbortError') return;
+    toast('Could not save the folder: '+(e.message||e),1);
+  }
+}
+
 
 // ---------------- machine form ----------------
 const FORM=[
