@@ -187,7 +187,8 @@
       swing:    { name: 'Utensio Pro swing / Kesseböhmer Tandem larder', mount: 'frame on the hinge end', confirmed: false, holes: [], bySize: {} },
       glide:    { name: 'Utensio Pro Glide / Kesseböhmer LeMans corner', mount: 'post on the bottom and top, hinge-side end', confirmed: false, holes: [], bySize: {} },
       fold:     { name: 'Utensio Pro Fold Corner', mount: 'frame on the bottom', confirmed: false, holes: [], bySize: {} },
-      inline:   { name: 'Utensio Pro Inline Corner', mount: 'runners on the bottom', confirmed: false, holes: [], bySize: {} },
+      // Rob, 10 Dec 2026: fixes to the end AND the bottom, so it's fitted by hand on site (no CNC holes)
+      inline:   { name: 'Utensio Pro Inline Corner', mount: 'side and base fixing', manual: true, confirmed: false, holes: [], bySize: {} },
       slide:    { name: 'Utensio Pro Slide Corner', mount: 'frame on the bottom and end', confirmed: false, holes: [], bySize: {} },
       magic:    { name: 'Kesseböhmer Magic Corner', mount: 'frame on the end and bottom', confirmed: false, holes: [], bySize: {} },
       carousel: { name: 'Kesseböhmer 3/4 carousel', mount: 'pole through bottom and top', confirmed: false, holes: [], bySize: {} },
@@ -634,6 +635,7 @@
         const F = fittingRule(cab), f = cab.fitting;
         add((f.name || f.key) + (f.code ? ' (' + f.code + ')' : ''), 1);
         if (!F) warnings.push(`${cab.cabinetId}: fitting '${f.key}' isn't in the fittings rules — fit by hand`);
+        else if (F.manual) warnings.push(`${cab.cabinetId}: ${f.name || F.name}${f.code ? ' ' + f.code : ''} is fitted by hand (${F.mount}) — no CNC holes`);
         else if (!((F.bySize && Object.keys(F.bySize).length) || (F.holes || []).length)) warnings.push(`${cab.cabinetId}: ${f.name || F.name}${f.code ? ' ' + f.code : ''} — no drilling yet (${F.mount}); fit by hand from the maker's template until its holes are added to the fittings rules`);
         else if (!F.confirmed) warnings.push(`${cab.cabinetId}: ${f.name || F.name} holes are from the ${F.source || 'fitting sheet'} but not yet checked on a real unit — check the ends and front against the sheet before cutting`);
         if (F && f.size != null && Number(cab.width) && String(f.size) !== String(Math.round(Number(cab.width))) && f.key === 'bin') warnings.push(`${cab.cabinetId}: bin size ${f.size} doesn't match the ${cab.width} cabinet`);
