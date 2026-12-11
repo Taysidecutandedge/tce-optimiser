@@ -1,4 +1,4 @@
-/* TCE CNC sheets — v0.8 (one-piece doors, edge round-over/bevel, grooved panels)
+/* TCE CNC sheets — v0.9 (one-piece doors, edge round-over/bevel, grooved panels, handleless pulls)
    Turns an optimised TCE job (the optimiser's saved sheet layout) into machine-ready sheets:
    every part's outline, its fixings (from tce-fixings.js) turned and moved to where the part sits,
    and a label for each part. Output: one DXF per sheet (CabinetSense layer names for the VCarve
@@ -89,6 +89,20 @@
           grooves: { type: 'fluted', dia: 12, slot: 10, depth: 4, spacing: 25, dir: 'length', area: 'full', margin: 0 },
           cornerCleanup: false, minPanel: 40,
           note: 'Round-bottomed flutes about every 25 mm. Change the type to reeded (ribs) with a reeding bit.' },
+      ],
+      // HANDLELESS PULLS, machined into a door's edge or back. PLACEHOLDERS until bits are bought.
+      // type 'notch'   = finger cut-out through the door from its edge (changes the cut-out outline)
+      //      'jpull'   = J-pull: a rebate along the edge on the BACK face, so fingers hook behind the front lip
+      //      'chamfer' = chamfered edge pull: a 45° V-bit chamfer along the edge on the BACK face
+      // edge: 'top' | 'bottom' | 'side' (the edge away from the hinges). length 0 = the whole edge.
+      // offset 0 = centred on the edge; more = this far from the top corner (side) or the opening corner (top/bottom).
+      pulls: [
+        { name: 'Finger notch', type: 'notch', edge: 'top', width: 120, depth: 25, radius: 10, offset: 0,
+          note: 'Cut right through with the cut-out cutter. Inside corners R10.' },
+        { name: 'J-pull', type: 'jpull', edge: 'top', width: 22, depth: 12, length: 0, offset: 0, dia: 16, slot: 5,
+          note: 'Rebate on the back along the whole edge: 22 mm in, 12 mm deep, leaving a 10 mm lip on a 22 mm door. Base units: top edge. Wall units: bottom edge.' },
+        { name: 'Chamfer pull', type: 'chamfer', edge: 'top', size: 15, length: 0, offset: 0, dia: 32, slot: 11,
+          note: '45° chamfer on the back of the edge with a 32 mm 90° V-bit.' },
       ],
     },
   };
@@ -308,11 +322,102 @@
   }
 
   // ---------------------------------------------------------------
+  // handleless pulls: finger notch (outline), J-pull rebate and chamfer (back face)
+  // ---------------------------------------------------------------
+  // Everything here is drawn on the INSIDE (back) face, door frame as tce-fixings uses it: x up from the bottom
+  // edge, y in from the hinge edge. The front face is the mirror (y -> W - y) because the door turns over left-to-right.
+  function pullFor(mp, M, warnings, assigned) {
+    if (!mp || mp.cutout) return null;
+    let name = mp.pull, edge = mp.pullEdge;
+    if (assigned) { const a = String(assigned).split('|'); name = a[0]; if (a[1]) edge = a[1]; }
+    else if (mp.role !== 'door' && mp.role !== 'drawer front') return null;
+    if (!name || name === 'none') return null;
+    const P = ((M.doors || {}).pulls || []).find(p => p.name === name);
+    if (!P) {
+      const k = `Pull "${name}" isn't on the Door styles tab — those fronts are made without a pull`;
+      if (!warnings.includes(k)) warnings.push(k);
+      return null;
+    }
+    edge = edge || P.edge || 'top';
+    if (edge === 'side' && mp.role === 'drawer front') edge = 'top';
+    if (!['top', 'bottom', 'side'].includes(edge)) edge = 'top';
+    return { pull: P, edge };
+  }
+  // where a pull sits: u runs along the edge, v goes in from it. Returns the mapping and the span [u0, u1].
+  function pullFrame(edge, L, W, len, offset) {
+    const Le = edge === 'side' ? L : W;
+    len = len > 0 ? Math.min(len, Le) : Le;
+    const u0 = offset > 0 ? Math.max(0, Le - offset - len) : (Le - len) / 2;
+    const at = edge === 'top' ? (u, v) => [r1(L - v), r1(u)] : edge === 'bottom' ? (u, v) => [r1(v), r1(u)] : (u, v) => [r1(u), r1(W - v)];
+    return { at, Le, u0, u1: u0 + len, full: len >= Le };
+  }
+  // the door's outline with a finger notch let into one edge (CCW, closed), or null
+  function notchOutline(P, edge, L, W) {
+    const nw = +P.width || 0, nd = +P.depth || 0;
+    if (!(nw > 0 && nd > 0)) return null;
+    const F = pullFrame(edge, L, W, nw, +P.offset || 0), r = Math.max(0, Math.min(+P.radius || 0, nd, (F.u1 - F.u0) / 2));
+    const n = [[F.u0, 0]];
+    const arc = (cu, cv, a0, a1) => { const k = Math.max(2, Math.ceil(Math.abs(a1 - a0) / (Math.PI / 24))); for (let i = 0; i <= k; i++) { const a = a0 + (a1 - a0) * i / k; n.push([cu + r * Math.cos(a), cv + r * Math.sin(a)]); } };
+    if (r > 0) { arc(F.u0 + r, nd - r, Math.PI, Math.PI / 2); arc(F.u1 - r, nd - r, Math.PI / 2, 0); }
+    else n.push([F.u0, nd], [F.u1, nd]);
+    n.push([F.u1, 0]);
+    const notch = n.map(([u, v]) => F.at(u, v));
+    // rectangle CCW: (0,0) bottom-hinge, (L,0) top-hinge, (L,W), (0,W). top = B->C (u up), side = C->D (u down), bottom = D->A (u down)
+    const A = [0, 0], B = [L, 0], C = [L, W], D = [0, W];
+    const pts = edge === 'top' ? [A, B, ...notch, C, D] : edge === 'side' ? [A, B, C, ...notch.reverse(), D] : [A, B, C, D, ...notch.reverse()];
+    const out = pts.filter((p, i) => i === 0 || Math.abs(p[0] - pts[i - 1][0]) > 0.01 || Math.abs(p[1] - pts[i - 1][1]) > 0.01);
+    out.push(out[0].slice());
+    return out;
+  }
+  // back-face ops for a J-pull or chamfer pull. over = how far the cut may run past the door's edges
+  // (only when the door is on its own against the stops; 0 in the sheet, where neighbours are close).
+  function pullBackOps(P, edge, L, W, over) {
+    if (P.type === 'jpull') {
+      const w = +P.width || 0, d = r1(+P.depth || 0);
+      if (!(w > 0 && d > 0)) return [];
+      const F = pullFrame(edge, L, W, +P.length || 0, +P.offset || 0), e = F.full ? over : 0;
+      const pts = [[F.u0 - e, -over], [F.u1 + e, -over], [F.u1 + e, w], [F.u0 - e, w], [F.u0 - e, -over]].map(([u, v]) => F.at(u, v));
+      return [{ type: 'poly', pts, depth: d, purpose: 'Pull', layer: `Door.Pull..d(${+P.dia || 0}mm).T${+P.slot || 0}.#${d}mm` }];
+    }
+    if (P.type === 'chamfer') {
+      const c = r1(+P.size || 0);
+      if (!(c > 0)) return [];
+      const F = pullFrame(edge, L, W, +P.length || 0, +P.offset || 0), e = F.full ? c + 1 : 0;
+      const [x1, y1] = F.at(F.u0 - e, 0), [x2, y2] = F.at(F.u1 + e, 0);
+      return [{ type: 'line', x1, y1, x2, y2, depth: c, purpose: 'Pull', layer: `Door.PullV..d(${+P.dia || 0}mm).T${+P.slot || 0}.#${c}mm` }];
+    }
+    return [];
+  }
+  // how far a pull's cutter reaches past the door's edge
+  const pullReach = P => P && P.type === 'chamfer' ? r1(+P.size || 0) : 0;
+  const mirrorY = (W, pts) => pts && pts.map(([x, y]) => [x, r1(W - y)]).reverse();
+  // a closed polygon moved out (d > 0) or in (d < 0) by d, corners mitred
+  function offsetPoly(pts, d) {
+    const P = pts.slice(0, -1), n = P.length;
+    let a = 0; for (let i = 0; i < n; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % n]; a += x1 * y2 - x2 * y1; }
+    const s = a > 0 ? 1 : -1;   // CCW: outward normal of edge (dx,dy) is (dy,-dx)
+    const nrm = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [s * dy / l, -s * dx / l]; };
+    const out = P.map((p, i) => {
+      const n1 = nrm(P[(i - 1 + n) % n], p), n2 = nrm(p, P[(i + 1) % n]), k = 1 + n1[0] * n2[0] + n1[1] * n2[1];
+      const f = k > 0.1 ? d / k : d;
+      return [r1(p[0] + (n1[0] + n2[0]) * f), r1(p[1] + (n1[1] + n2[1]) * f)];
+    });
+    out.push(out[0].slice());
+    return out;
+  }
+  // the outside-edge profile following a notched outline instead of the rectangle
+  function edgeOpsOutline(e, outline, pass, purpose) {
+    if (!e || e.type === 'none' || !(+e.size > 0)) return [];
+    const v = e.type === 'bevel', off = v ? 0 : (+e.tip || 0) / 2, d = r1(+e.size);
+    return [{ type: 'poly', pts: off ? offsetPoly(outline, off) : outline, depth: d, purpose, layer: `Door.${pass}${v ? 'V' : ''}..d(${+e.dia || 0}mm).T${+e.slot || 0}.#${d}mm` }];
+  }
+
+  // ---------------------------------------------------------------
   // build sheets
   // ---------------------------------------------------------------
   function buildSheets(jobData, machined, machineOver, opts) {
     const M = merge(clone(MACHINE_DEFAULTS), machineOver || {});
-    const doorChoice = opts && opts.doorStyle, partStyles = (opts && opts.partStyles) || {};
+    const doorChoice = opts && opts.doorStyle, partStyles = (opts && opts.partStyles) || {}, partPulls = (opts && opts.partPulls) || {};
     const warnings = [];
     const res = jobData && jobData.lastResult;
     if (!res || !Array.isArray(res.sheets) || !res.sheets.length) throw new Error('This job has no saved layout — optimise it in the optimiser and save first');
@@ -346,31 +451,52 @@
           ops = mp.ops || [];
         }
         // one-piece door: split its machining between the face up in the sheet and the face done after turning it over
-        let door = null;
-        const sel = mp && doorStyleFor(mp, M, doorChoice, warnings, partStyles[mp.cabinetId + '/' + mp.partId]);
+        let door = null, outline = null, reach = 0;
+        const pkey = mp ? mp.cabinetId + '/' + mp.partId : '';
+        const sel = mp && doorStyleFor(mp, M, doorChoice, warnings, partStyles[pkey]);
+        const hp = mp && pullFor(mp, M, warnings, partPulls[pkey]);
+        let d = null;
         if (sel) {
-          const T = Number(mp.thickness) || thick, d = oneDoorOps(sel, L, W, T);
-          if (d.skip) warnings.push(`${mp.cabinetId} ${mp.partId} ${mp.name || ''}: left as a slab — ${d.skip}`);
-          else {
-            const inside = ops.concat(d.back);
-            if (d.back.length && backClash(ops, d.back)) warnings.push(`${mp.cabinetId} ${mp.partId}: hinge / fixing holes break into the back pocket — widen the "${sel.style.name}" back frame`);
-            const frontUp = (M.doors.sheetFace || 'front') !== 'back';
-            ops = frontUp ? d.front : inside;
-            door = { style: sel.style.name, panels: sel.panels, depthFront: d.dF, depthBack: d.dB, rects: d.rects,
-                     flipFace: frontUp ? 'inside' : 'front', flipOps: frontUp ? inside : d.front, edgeReach: frontUp ? edgeReach(sel.style) : 0 };
+          d = oneDoorOps(sel, L, W, Number(mp.thickness) || thick);
+          if (d.skip) { warnings.push(`${mp.cabinetId} ${mp.partId} ${mp.name || ''}: left as a slab — ${d.skip}`); d = null; }
+        }
+        // the pull, drawn on the inside face; the notch is an outline in the inside face's frame
+        const notch = hp && hp.pull.type === 'notch' ? notchOutline(hp.pull, hp.edge, L, W) : null;
+        if (hp && hp.pull.type === 'notch' && !notch) warnings.push(`${mp.cabinetId} ${mp.partId}: pull "${hp.pull.name}" has no width or depth — left off`);
+        if (d) {
+          const frontUp = (M.doors.sheetFace || 'front') !== 'back';
+          const pullBack = hp ? pullBackOps(hp.pull, hp.edge, L, W, frontUp ? 1 : 0) : [];
+          const inside = ops.concat(d.back, pullBack);
+          if (d.back.length && backClash(ops, d.back)) warnings.push(`${mp.cabinetId} ${mp.partId}: hinge / fixing holes break into the back pocket — widen the "${sel.style.name}" back frame`);
+          let front = d.front;
+          if (notch) {
+            // front face = mirror of the inside face; the outside edge profile follows the notched outline
+            const fo = mirrorY(W, notch), S = normStyle(sel.style);
+            front = front.filter(o => o.purpose !== 'Door edge').concat(edgeOpsOutline(S.edge, fo, 'Edge', 'Door edge'));
+            outline = frontUp ? fo : notch;
           }
+          ops = frontUp ? front : inside;
+          reach = Math.max(frontUp ? edgeReach(sel.style) : 0, frontUp ? 0 : pullReach(hp && hp.pull));
+          door = { style: sel.style.name, pull: hp ? hp.pull.name + ' (' + hp.edge + ')' : null, panels: sel.panels, depthFront: d.dF, depthBack: d.dB, rects: d.rects,
+                   flipFace: frontUp ? 'inside' : 'front', flipOps: frontUp ? inside : front, edgeReach: reach };
+        } else if (hp) {
+          // plain slab: the face up in the sheet is the inside (hinge) face, so the pull is cut in the sheet
+          ops = ops.concat(pullBackOps(hp.pull, hp.edge, L, W, 0));
+          outline = notch; reach = pullReach(hp.pull);
+          door = { style: null, pull: hp.pull.name + ' (' + hp.edge + ')', flipFace: null, flipOps: [], edgeReach: reach };
         }
         const ox = ox0 + trimX + Number(pl.x), oy = oy0 + trimY + Number(pl.y);
         const at = placer(ox, oy, L, W, alongY);
         const tops = ops.map(o => {
           if (o.type === 'hole') { const [x, y] = at(o.x, o.y); return Object.assign({}, o, { x, y }); }
-          if (o.type === 'poly') return Object.assign({}, o, { pts: o.pts.map(([x, y]) => at(x, y)) });
+          if (o.type === 'poly' || o.type === 'path') return Object.assign({}, o, { pts: o.pts.map(([x, y]) => at(x, y)) });
           const [x1, y1] = at(o.x1, o.y1), [x2, y2] = at(o.x2, o.y2); return Object.assign({}, o, { x1, y1, x2, y2 });
         });
         const box = alongY ? { x: r1(ox), y: r1(oy), w: W, h: L } : { x: r1(ox), y: r1(oy), w: L, h: W };
+        const outlineM = outline ? outline.map(([x, y]) => at(x, y)) : null;
         const part = {
           label, partId: mp ? mp.partId : null, cabinetId: mp ? mp.cabinetId : null, name: mp ? (mp.name || mp.role) : label,
-          L, W, thick: Number(mp && mp.thickness) || thick, box, alongY, ops: tops,
+          L, W, thick: Number(mp && mp.thickness) || thick, box, alongY, ops: tops, outline: outlineM,
           cutLayer: cutLayerFor(L, W, M), machined: !!mp, door,
         };
         out.parts.push(part);
@@ -464,7 +590,7 @@
     if (m) { const d = +m[1]; return [1, d === 5 ? 0 : d]; }
     if (/^Pocket\.\./.test(lay)) return [2, 0];
     m = /^Door\.(\w+)\.\./.exec(lay);
-    if (m) return [2.5, ['Rough', 'Floor', 'Finish', 'Groove', 'GrooveV', 'GrooveBall', 'Profile', 'ProfileV', 'Corner', 'Edge', 'EdgeV'].indexOf(m[1]) + 1];
+    if (m) return [2.5, ['Rough', 'Floor', 'Finish', 'Groove', 'GrooveV', 'GrooveBall', 'Profile', 'ProfileV', 'Corner', 'Edge', 'EdgeV', 'Pull', 'PullV'].indexOf(m[1]) + 1];
     if (/^Line\.Profile\.\./.test(lay)) return [3, 0];
     if (/^In\.Profile\.\./.test(lay)) return [4, 0];
     if (lay === L.micro) return [5, 0];
@@ -495,7 +621,7 @@
       const T = p.thick, B = p.box;
       const ops = p.ops.filter(o => B_ ? o.side === 'back' : o.side !== 'back');
       if (B_ && !ops.length) continue;
-      poly(B_ ? '0' : p.cutLayer, [[mx(B.x), B.y], [mx(B.x + B.w), B.y], [mx(B.x + B.w), B.y + B.h], [mx(B.x), B.y + B.h], [mx(B.x), B.y]]);
+      poly(B_ ? '0' : p.cutLayer, p.outline ? p.outline.map(([x, y]) => [mx(x), y]) : [[mx(B.x), B.y], [mx(B.x + B.w), B.y], [mx(B.x + B.w), B.y + B.h], [mx(B.x), B.y + B.h], [mx(B.x), B.y]]);
       putOps(put, ops, T, (x, y) => [mx(x), y], M.cut.throughBy);
     }
     if (!B_) for (const l of built.labels.filter(l => l.sheet === sheet.no)) {
@@ -517,8 +643,8 @@
     for (const o of ops) {
       const lay = layerFor(o);
       if (o.type === 'hole') { const [x, y] = at(o.x, o.y); put(lay, '0', 'CIRCLE', '8', lay, '10', x, '20', y, '30', z(o.depth), '40', o.dia / 2); }
-      else if (o.type === 'poly') {
-        put(lay, '0', 'POLYLINE', '8', lay, '66', '1', '70', '1');
+      else if (o.type === 'poly' || o.type === 'path') {
+        put(lay, '0', 'POLYLINE', '8', lay, '66', '1', '70', o.type === 'path' ? '0' : '1');
         for (const p of o.pts) { const [x, y] = at(p[0], p[1]); put(lay, '0', 'VERTEX', '8', lay, '10', x, '20', y, '30', z(o.depth)); }
         put(lay, '0', 'SEQEND', '8', lay);
       } else { const [x1, y1] = at(o.x1, o.y1), [x2, y2] = at(o.x2, o.y2); put(lay, '0', 'LINE', '8', lay, '10', x1, '20', y1, '30', z(o.depth), '11', x2, '21', y2, '31', z(o.depth)); }
@@ -532,7 +658,7 @@
     for (const s of built.sheets) for (const p of s.parts) {
       if (!p.door || !p.door.flipOps.length) continue;
       const key = [p.L, p.W, p.thick, p.door.flipFace, JSON.stringify(p.door.flipOps)].join('|');
-      if (!groups.has(key)) groups.set(key, { L: p.L, W: p.W, thick: p.thick, style: p.door.style, face: p.door.flipFace, ops: p.door.flipOps, parts: [] });
+      if (!groups.has(key)) groups.set(key, { L: p.L, W: p.W, thick: p.thick, style: [p.door.style, p.door.pull].filter(Boolean).join(' + '), face: p.door.flipFace, ops: p.door.flipOps, parts: [] });
       groups.get(key).parts.push({ sheet: s.no, cabinetId: p.cabinetId, partId: p.partId, name: p.name });
     }
     return [...groups.values()].map((g, i) => Object.assign(g, { no: i + 1 }));
@@ -566,7 +692,7 @@
     return [head.join(',')].concat(built.labels.map(l => [l.sheet, q(l.partId), l.x, l.y, l.rotation, l.fits ? 1 : 0, l.clear ? 1 : 0].concat(l.lines.map(q)).join(','))).join('\n') + '\n';
   }
 
-  const api = { buildSheets, normStyle, sheetToDXF, hasBackSide, labelsCSV, doorFlips, doorFlipToDXF, flipHow, defaults: () => clone(MACHINE_DEFAULTS), version: '0.8' };
+  const api = { buildSheets, normStyle, cutLayerFor, placer, merge, offsetPoly, sheetToDXF, hasBackSide, labelsCSV, doorFlips, doorFlipToDXF, flipHow, defaults: () => clone(MACHINE_DEFAULTS), version: '0.9' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TCECNC = api;
 })(typeof window !== 'undefined' ? window : this);
