@@ -1,6 +1,6 @@
 # Door Builder (test page, not live)
 
-`page-door-builder-v0.2-CODE-BLOCK.txt` is the whole page: paste it into one Squarespace **Code** block.
+`page-door-builder-v0.3-CODE-BLOCK.txt` is the whole page: paste it into one Squarespace **Code** block.
 
 ## Putting it up hidden
 1. Squarespace > Pages > **Not linked** > add a blank page, e.g. "Door builder test", slug `/door-builder-test`.
@@ -27,3 +27,8 @@ Remove the red `tdbTest` banner (that also stops orders being tagged as tests), 
 - All non-ASCII characters escaped, so dashes and quotes can't turn into garbage if the page encoding slips.
 - Preview no longer throws console errors while a size is half typed.
 - Note: the `/submit-cutlist` header script replaces the job name with the customer's ref, so the "TEST door order" name doesn't survive. The job keeps `test: true` and `source: "door builder v0.2"`; put TEST in the reference when test ordering.
+
+## v0.3 (handleless pulls)
+- Each order line can have a handleless pull: Finger notch, J-pull or Chamfer pull, on the top, bottom or side (away from the hinges) edge. Drawer fronts can't take the side.
+- Sends `pull` and `pullEdge` on each part of the tce-cabinet-job (names must match the CNC page's Door styles tab > Handleless pulls), and in `doorOrder`. Sizes are placeholders until the bits are bought.
+- A side pull needs a hinge side, so the CNC page knows which edge is "away from the hinges".
