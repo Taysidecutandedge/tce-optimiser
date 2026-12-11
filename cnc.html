@@ -93,6 +93,7 @@ th{color:var(--txt2);font-weight:600}
     <div class="tab on" data-tab="sheets" onclick="showTab('sheets')">Sheets for the CNC</div>
     <div class="tab" data-tab="machine" onclick="showTab('machine')">Machine</div>
     <div class="tab" data-tab="doors" onclick="showTab('doors')">Door styles</div>
+    <div class="tab" data-tab="mouldings" onclick="showTab('mouldings')">Mouldings</div>
   </div>
   <main>
     <div class="panel" id="tab-sheets">
@@ -132,9 +133,39 @@ th{color:var(--txt2);font-weight:600}
           <input id="savenote2" placeholder="What did you change? (optional)" style="flex:1;min-width:200px">
           <button class="btn btn-acc" onclick="saveMachine('savenote2')">Save door styles</button>
           <button class="btn" onclick="addStyle()">+ Add a style</button>
+          <button class="btn" onclick="addPull()">+ Add a pull</button>
         </div>
       </div>
       <div id="doorform"></div>
+    </div>
+
+    <div class="panel hidden" id="tab-mouldings">
+      <div class="card">
+        <h2>Mouldings order</h2>
+        <div class="note" style="margin-bottom:10px">Skirting, architraves, built-up cornice and curved face architraves for radius cased openings, machined from MDF sheet. Add what's wanted, press <b>Make sheets</b>, then save the job folder for VCarve as usual. Profiles and cutters are on the cards further down. <span class="tbc">TBC</span> every cutter is a placeholder until the bits are bought. The order is kept on this computer.</div>
+        <div class="grid" id="msheet"></div>
+        <div id="mlines" style="margin-top:12px"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn btn-sm" onclick="addMLine('run')">+ Skirting / architrave / cornice run</button>
+          <button class="btn btn-sm" onclick="addMLine('arch')">+ Curved architrave set</button>
+          <button class="btn btn-sm" onclick="loadWebMouldings()" title="Website orders carry their mouldings in the job: pick the job on the Sheets tab first">⤵ From the job picked on the Sheets tab</button>
+          <button class="btn btn-sm btn-acc" onclick="makeMouldings()">Make sheets</button>
+          <button class="btn btn-sm btn-acc" onclick="saveJobFolder(MBUILT)" id="msave" disabled>📁 Save job folder for VCarve</button>
+          <button class="btn btn-sm" onclick="downloadZip(MBUILT)" id="mzip" disabled>⬇ Zip</button>
+        </div>
+      </div>
+      <div id="mout"></div>
+      <div class="card">
+        <h2>Moulding profiles <span class="tbc">TBC</span></h2>
+        <div class="note">Each profile is a board width with an edge profile on its top edge and bottom edge, and grooves if wanted. On architraves the <b>top</b> edge is the outer edge (away from the opening) and the <b>bottom</b> edge is the one by the opening; curved architraves use the same profile round the arch. A <b>set</b> makes several profiles together for one run (built-up cornice).</div>
+        <div class="row" style="margin-top:10px">
+          <input id="savenote3" placeholder="What did you change? (optional)" style="flex:1;min-width:200px">
+          <button class="btn btn-acc" onclick="saveMachine('savenote3')">Save profiles</button>
+          <button class="btn" onclick="addMProfile()">+ Add a profile</button>
+          <button class="btn" onclick="addMSet()">+ Add a set</button>
+        </div>
+      </div>
+      <div id="mprofiles"></div>
     </div>
   </main>
 </div>
@@ -142,6 +173,7 @@ th{color:var(--txt2);font-weight:600}
 
 <script src="./tce-fixings.js"></script>
 <script src="./tce-cnc.js"></script>
+<script src="./tce-mouldings.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 const SB_URL='https://mxjduublgtlpqtdgutzi.supabase.co';
@@ -168,7 +200,7 @@ async function doLogin(){
     $('login').classList.add('hidden');showApp();
   }catch(e){$('li-err').textContent=e.message;}
 }
-function showTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));['sheets','machine','doors'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==t));}
+function showTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));['sheets','machine','doors','mouldings'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==t));}
 
 let MACH=TCECNC.defaults(), JOBS=[], JOBDATA=null, BUILT=null, HIST=[];
 async function showApp(){
@@ -203,7 +235,7 @@ async function loadJob(){
 }
 
 const COL={'Cabineo':'#e8913a','Cabineo Flush':'#e8913a','Shelf Pin':'#4ea1f3','Hinge Clip':'#5fd16f','Hinge Cup':'#5fd16f','Hinge Cup fixing':'#5fd16f','Leg':'#c27ff0','Hanger':'#f06b6b','Hanger access':'#f06b6b','Screw':'#9aa3b2','Runner':'#f2d04b','Front fixing':'#f2d04b','Divider screw':'#9aa3b2','Tenso locator':'#ff7fd0'};
-Object.assign(COL,{'Groove':'#ffd27f','Door rough':'#3d7fb8','Door floor':'#3d7fb8','Door finish':'#7fd0ff','Door profile':'#b48cff','Door corner':'#b48cff','Door edge':'#b48cff'});
+Object.assign(COL,{'Groove':'#ffd27f','Door rough':'#3d7fb8','Door floor':'#3d7fb8','Door finish':'#7fd0ff','Door profile':'#b48cff','Door corner':'#b48cff','Door edge':'#b48cff','Pull':'#ff9f43'});
 const LAYCOL={'Fast Cut':'#d4820a','Medium Cut':'#c9a227','Slow Cut':'#e0b03c','Micro Cut':'#f06b6b'};
 function render(){
   if(!JOBDATA) return;
@@ -212,7 +244,7 @@ function render(){
   let machined=null, fixWarn=[];
   if(JOBDATA.cabinetJob){ try{ machined=TCEFixings.addFixings(JOBDATA.cabinetJob); fixWarn=machined.warnings||[]; }catch(e){ fixWarn=['Fixings failed: '+e.message]; } }
   PARTS=machined?machined.parts:[];
-  try{ BUILT=TCECNC.buildSheets(JOBDATA,machined,MACH,{doorStyle:$('doorsel').value||undefined,partStyles:partStyles()}); }catch(e){ $('out').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
+  try{ BUILT=TCECNC.buildSheets(JOBDATA,machined,MACH,{doorStyle:$('doorsel').value||undefined,partStyles:partStyles(),partPulls:partPulls()}); }catch(e){ $('out').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
   BUILT.job=JOBDATA._name||BUILT.job;
   const nParts=BUILT.sheets.reduce((n,s)=>n+s.parts.length,0), nOps=BUILT.sheets.reduce((n,s)=>n+s.parts.reduce((m,p)=>m+p.ops.length,0),0);
   let h=`<div class="card"><h2>${esc(BUILT.job)}</h2><div class="note">${BUILT.sheets.length} sheet(s) · ${nParts} parts · ${nOps} machining operations · ${machined?'cabinet job — fixings added':'no cabinet data — cut out and labelled only'}</div></div>`;
@@ -223,21 +255,25 @@ function render(){
   h+=partStyleCard();
   $('out').innerHTML=h; $('dl').disabled=false; $('savefolder').disabled=false;
 }
-function sheetCard(s){
+function sheetCard(s,b){
+  b=b||BUILT;
   const W=s.fullW, L=s.fullL, ox=MACH.sheetOffset.x, oy=MACH.sheetOffset.y, pad=20;
   // drawn with machine Y up the page
   const Y=y=>(oy+L)-y+pad, X=x=>x-ox+pad;
   let g=`<rect x="${pad}" y="${pad}" width="${W}" height="${L}" fill="#1a1d24" stroke="#3a3f4b" stroke-width="3"/>`;
   for(const p of s.parts){
     const B=p.box;
-    g+=`<rect x="${X(B.x)}" y="${Y(B.y+B.h)}" width="${B.w}" height="${B.h}" fill="${p.machined?'#22303f':'#262a33'}" stroke="${LAYCOL[p.cutLayer]||'#d4820a'}" stroke-width="4"><title>${esc((p.partId?p.partId+' ':'')+p.name+' '+p.L+'×'+p.W+' · '+p.cutLayer)}</title></rect>`;
+    const tip=`<title>${esc((p.partId?p.partId+' ':'')+p.name+' '+p.L+'×'+p.W+' · '+p.cutLayer+(p.door&&p.door.pull?' · pull: '+p.door.pull:''))}</title>`;
+    if(p.outline) g+=`<polygon points="${p.outline.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="${p.machined?'#22303f':'#262a33'}" stroke="${LAYCOL[p.cutLayer]||'#d4820a'}" stroke-width="4">${tip}</polygon>`;
+    else g+=`<rect x="${X(B.x)}" y="${Y(B.y+B.h)}" width="${B.w}" height="${B.h}" fill="${p.machined?'#22303f':'#262a33'}" stroke="${LAYCOL[p.cutLayer]||'#d4820a'}" stroke-width="4">${tip}</rect>`;
     for(const o of p.ops){
       if(o.type==='hole') g+=`<circle cx="${X(o.x)}" cy="${Y(o.y)}" r="${Math.max(o.dia/2,4)}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"${o.side==='back'?' stroke-dasharray="5 4"':''}/>`;
+      else if(o.type==='path') g+=`<polyline points="${o.pts.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
       else if(o.type==='poly') g+=`<polygon points="${o.pts.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" fill="none" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
       else g+=`<line x1="${X(o.x1)}" y1="${Y(o.y1)}" x2="${X(o.x2)}" y2="${Y(o.y2)}" stroke="${COL[o.purpose]||'#fff'}" stroke-width="3"/>`;
     }
   }
-  if(MACH.labeller.enabled) for(const l of BUILT.labels.filter(l=>l.sheet===s.no)){
+  if(MACH.labeller.enabled) for(const l of b.labels.filter(l=>l.sheet===s.no)){
     const lw=l.rotation?MACH.labeller.h:MACH.labeller.w, lh=l.rotation?MACH.labeller.w:MACH.labeller.h;
     g+=`<rect x="${X(l.x-lw/2)}" y="${Y(l.y+lh/2)}" width="${lw}" height="${lh}" fill="#f0eeea" fill-opacity="${l.fits?.85:.35}" stroke="${l.clear?'#7bd16f':'#f06b6b'}" stroke-width="3"><title>${esc(l.lines.join(' / '))}</title></rect>`;
   }
@@ -249,7 +285,9 @@ function sheetCard(s){
 }
 // styles picked for individual parts (media wall / cladding panels, slab doors). Kept on this computer, per job.
 let PARTS=[];
-const psKey=()=>'tce_cnc_partstyles_'+$('jobsel').value;
+const psKey=()=>'tce_cnc_partstyles_'+$('jobsel').value, ppKey=()=>'tce_cnc_partpulls_'+$('jobsel').value;
+function partPulls(){ try{ return JSON.parse(localStorage.getItem(ppKey())||'{}'); }catch(e){ return {}; } }
+function setPartPull(keys,name,edge){ const pp=partPulls(); for(const k of keys.split(',')){ if(name) pp[k]=name+(edge?'|'+edge:''); else delete pp[k]; } localStorage.setItem(ppKey(),JSON.stringify(pp)); render(); }
 function partStyles(){ try{ return JSON.parse(localStorage.getItem(psKey())||'{}'); }catch(e){ return {}; } }
 function setPartStyle(keys,v){ const ps=partStyles(); for(const k of keys.split(',')){ if(v) ps[k]=v; else delete ps[k]; } localStorage.setItem(psKey(),JSON.stringify(ps)); render(); }
 function partStyleCard(){
@@ -257,10 +295,13 @@ function partStyleCard(){
   const ps=partStyles(), groups=new Map();
   for(const p of PARTS){ const g=(p.name||p.role)+'|'+p.length+'|'+p.width; if(!groups.has(g)) groups.set(g,{name:p.name||p.role,L:p.length,W:p.width,role:p.role,keys:[]}); groups.get(g).keys.push(p.cabinetId+'/'+p.partId); }
   const opts=v=>`<option value="">${'Auto'}</option>`+(MACH.doors.styles||[]).map(s=>`<option ${v===s.name?'selected':''}>${esc(s.name)}</option>`).join('')+`<option value="none" ${v==='none'?'selected':''}>Plain (no style)</option>`;
-  const set=[...groups.values()].filter(g=>g.keys.some(k=>ps[k])).length;
-  return `<details class="card"${set?' open':''}><summary style="cursor:pointer;font-weight:700">Styles for individual parts${set?` <span class="pill">${set} set</span>`:''}</summary>
-    <div class="note" style="margin:8px 0">Give any part a style from the Door styles tab: grooved or fluted media wall and cladding panels, slab doors with a round-over, and so on. <b>Auto</b> = shaker fronts from the builder get their style, everything else stays plain. Parts that are the same are listed once. Kept on this computer for this job.</div>
-    <table class="tbl"><tr><th>Part</th><th>Size</th><th>Qty</th><th>Style</th></tr>${[...groups.values()].map(g=>{const v=ps[g.keys[0]]||'';return `<tr><td>${esc(g.name)}</td><td>${g.L} × ${g.W}</td><td>${g.keys.length}</td><td><select onchange="setPartStyle('${g.keys.join(',')}',this.value)">${opts(v)}</select></td></tr>`;}).join('')}</table></details>`;
+  const pp=partPulls(), byKey={}; for(const p of PARTS) byKey[p.cabinetId+'/'+p.partId]=p;
+  const set=[...groups.values()].filter(g=>g.keys.some(k=>ps[k]||pp[k])).length;
+  const popts=(v,g)=>{ const from=(byKey[g.keys[0]]||{}).pull; return `<option value="">${from?'From the order ('+esc(from)+')':'No pull'}</option>`+(MACH.doors.pulls||[]).map(p=>`<option ${v===p.name?'selected':''}>${esc(p.name)}</option>`).join('')+(from?`<option value="none" ${v==='none'?'selected':''}>No pull</option>`:''); };
+  const eopts=(v,g)=>[['','Pull\'s own edge'],['top','Top edge'],['bottom','Bottom edge'],['side','Edge away from the hinges']].filter(([k])=>k!=='side'||g.role==='door').map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${l}</option>`).join('');
+  return `<details class="card"${set?' open':''}><summary style="cursor:pointer;font-weight:700">Styles and pulls for individual parts${set?` <span class="pill">${set} set</span>`:''}</summary>
+    <div class="note" style="margin:8px 0">Give any part a style from the Door styles tab: grooved or fluted media wall and cladding panels, slab doors with a round-over, and so on. <b>Auto</b> = shaker fronts from the builder get their style, everything else stays plain. <b>Pull</b> = a handleless finger notch, J-pull or chamfer pull from the Door styles tab, on the edge you pick (top / bottom as the door hangs). Parts that are the same are listed once. Kept on this computer for this job.</div>
+    <table class="tbl"><tr><th>Part</th><th>Size</th><th>Qty</th><th>Style</th><th>Pull</th><th>Pull on</th></tr>${[...groups.values()].map(g=>{const v=ps[g.keys[0]]||'', pv=String(pp[g.keys[0]]||'').split('|'), keys=g.keys.join(',');return `<tr><td>${esc(g.name)}</td><td>${g.L} × ${g.W}</td><td>${g.keys.length}</td><td><select onchange="setPartStyle('${keys}',this.value)">${opts(v)}</select></td><td><select onchange="setPartPull('${keys}',this.value,this.closest('tr').querySelector('.pe').value)">${popts(pv[0],g)}</select></td><td><select class="pe" onchange="setPartPull('${keys}',this.closest('tr').querySelectorAll('select')[1].value,this.value)">${eopts(pv[1]||'',g)}</select></td></tr>`;}).join('')}</table></details>`;
 }
 function flipCard(){
   const fl=TCECNC.doorFlips(BUILT); if(!fl.length) return '';
@@ -270,27 +311,28 @@ function flipCard(){
     <table class="tbl"><tr><th>File</th><th>Parts</th><th>Size</th><th>Style</th><th>How to lay it</th></tr>${fl.map(g=>`<tr><td>flip ${String(g.no).padStart(2,'0')}</td><td>${g.parts.map(p=>esc((p.cabinetId||'')+' '+(p.partId||'')+' (sheet '+p.sheet+')')).join('<br>')}</td><td>${g.L} × ${g.W} × ${g.thick}</td><td>${esc(g.style)}</td><td>${esc(TCECNC.flipHow(g,D))}</td></tr>`).join('')}</table></div>`;
 }
 // every file for the job: [[name, text], ...]
-function jobFiles(){
-  const files=[], zip={file:(n,d)=>files.push([n,d])}, base=jobBase();
+function jobFiles(b){
+  b=b||b;
+  const files=[], zip={file:(n,d)=>files.push([n,d])}, base=jobBase(b);
   let twoSided=0;
-  for(const s of BUILT.sheets){
+  for(const s of b.sheets){
     const nm=`${base}_sheet${String(s.no).padStart(2,'0')}_${(s.material||'').replace(/[^\w\-]+/g,'_')}`;
-    if(TCECNC.hasBackSide(s)){ twoSided++; zip.file(nm+'_sideB_FIRST.dxf',TCECNC.sheetToDXF(s,BUILT,'B')); zip.file(nm+'_sideA.dxf',TCECNC.sheetToDXF(s,BUILT,'A')); }
-    else zip.file(nm+'.dxf',TCECNC.sheetToDXF(s,BUILT));
+    if(TCECNC.hasBackSide(s)){ twoSided++; zip.file(nm+'_sideB_FIRST.dxf',TCECNC.sheetToDXF(s,b,'B')); zip.file(nm+'_sideA.dxf',TCECNC.sheetToDXF(s,b,'A')); }
+    else zip.file(nm+'.dxf',TCECNC.sheetToDXF(s,b));
   }
-  const flips=TCECNC.doorFlips(BUILT);
-  for(const g of flips){ const who=g.parts.map(p=>(p.cabinetId||'')+(p.partId||'')).join('-').slice(0,40); zip.file(`${base}_zdoor_flip${String(g.no).padStart(2,'0')}_${who}${g.parts.length>1?'_x'+g.parts.length:''}.dxf`,TCECNC.doorFlipToDXF(g,BUILT)); }
-  zip.file(base+'_labels.csv',TCECNC.labelsCSV(BUILT));
-  zip.file('README.txt',`${BUILT.job}\n${BUILT.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nTwo-sided sheets (Tenso locator holes etc.) come as _sideB_FIRST and _sideA: run side B first (drilling only, board whole), turn the board over left-to-right against the same stops, then run side A (drilling and cut-out).\nOne-piece doors: the ${(MACH.doors.sheetFace||'front')==='back'?'back':'front'} face is pocketed in the sheet run (Door.* layers). The _zdoor_flip files come last: cut and clear ALL the sheets first (nothing left on the bed), then turn each door over, lay it against the stops as its file says, and run it (other face pocket${(MACH.doors.sheetFace||'front')==='back'?'':', hinge cups'}). Run the flip file once per door listed in its name (_x2 = two doors).
+  const flips=TCECNC.doorFlips(b);
+  for(const g of flips){ const who=g.parts.map(p=>(p.cabinetId||'')+(p.partId||'')).join('-').slice(0,40); zip.file(`${base}_zdoor_flip${String(g.no).padStart(2,'0')}_${who}${g.parts.length>1?'_x'+g.parts.length:''}.dxf`,TCECNC.doorFlipToDXF(g,b)); }
+  zip.file(base+'_labels.csv',TCECNC.labelsCSV(b));
+  zip.file('README.txt',`${b.job}\n${b.sheets.length} sheets for the ${MACH.name} (${MACH.control}).\n\nEach DXF: layer 0 = board outline (the gadget ignores it); Fast/Slow/Micro Cut = part outlines; Drilling/Pocket/Profile layers = fixings (CabinetSense names, depth in the layer name, Z on the circle = board thickness minus depth); Label = label text.\nOpen in VCarve with the machine's Z zero on the bed, then run the toolpath generator gadget.\nTwo-sided sheets (Tenso locator holes etc.) come as _sideB_FIRST and _sideA: run side B first (drilling only, board whole), turn the board over left-to-right against the same stops, then run side A (drilling and cut-out).\nOne-piece doors: the ${(MACH.doors.sheetFace||'front')==='back'?'back':'front'} face is pocketed in the sheet run (Door.* layers). The _zdoor_flip files come last: cut and clear ALL the sheets first (nothing left on the bed), then turn each door over, lay it against the stops as its file says, and run it (other face pocket${(MACH.doors.sheetFace||'front')==='back'?'':', hinge cups'}). Run the flip file once per door listed in its name (_x2 = two doors).
 ${flips.map(g=>'  flip '+g.no+': '+g.parts.map(p=>(p.cabinetId||'')+' '+(p.partId||'')).join(', ')+' - '+g.L+' x '+g.W+' - '+TCECNC.flipHow(g,MACH.doors)).join('\n')}
 labels.csv: one row per part — label centre X/Y in machine coordinates, rotation, and the text lines.\n`);
   return files;
 }
-const jobBase=()=>(BUILT.job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'job';
-async function downloadZip(){
-  if(!BUILT) return;
-  const zip=new JSZip(), base=jobBase();
-  for(const [n,d] of jobFiles()) zip.file(n,d);
+const jobBase=(b)=>((b||BUILT).job||'job').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'job';
+async function downloadZip(b){
+  b=b||BUILT; if(!b) return;
+  const zip=new JSZip(), base=jobBase(b);
+  for(const [n,d] of jobFiles(b)) zip.file(n,d);
   const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=base+'_CNC.zip'; a.click();
 }
 
@@ -328,19 +370,19 @@ async function pickJobsRoot(change){
   const h=await window.showDirectoryPicker({id:'tce-cnc-jobs',mode:'readwrite',startIn:'documents'});
   await putRoot(h); showRoot(); if(change) toast('Jobs folder: '+h.name); return h;
 }
-async function saveJobFolder(){
-  if(!BUILT) return;
-  if(!window.showDirectoryPicker){ toast('This browser can’t save into folders — downloading a zip instead (use Chrome or Edge for folders)',1); return downloadZip(); }
+async function saveJobFolder(b){
+  b=b||BUILT; if(!b) return;
+  if(!window.showDirectoryPicker){ toast('This browser can’t save into folders — downloading a zip instead (use Chrome or Edge for folders)',1); return downloadZip(b); }
   try{
     let root=await getRoot();
     if(root && root.requestPermission && (await root.requestPermission({mode:'readwrite'}))!=='granted') root=null;
     if(!root){ toast('First time only: pick (or make) the folder for all your CNC jobs, e.g. Documents\\CNC Jobs. Each job gets its own folder inside it.'); root=await pickJobsRoot(); }
-    const name=jobBase();
+    const name=jobBase(b);
     const dir=await root.getDirectoryHandle(name,{create:true});
     // clear out files from an earlier save of this job, so nothing old gets machined
     let cleared=0;
     for await (const [n,h] of dir.entries()) if(h.kind==='file' && /\.(dxf|csv)$|^README\.txt$/i.test(n)){ await dir.removeEntry(n); cleared++; }
-    const files=jobFiles();
+    const files=jobFiles(b);
     for(const [n,d] of files){ const w=await (await dir.getFileHandle(n,{create:true})).createWritable(); await w.write(d); await w.close(); }
     // one drill head file for every job, kept in the jobs folder (the gadget looks one level up)
     let drillNew=false;
@@ -349,7 +391,7 @@ async function saveJobFolder(){
     const dxfs=files.filter(f=>/\.dxf$/i.test(f[0])).length;
     toast(`Saved ${dxfs} DXFs to ${root.name}\\${name}`);
     const prev=$('savedmsg'); if(prev) prev.remove();
-    $('out').insertAdjacentHTML('afterbegin',`<div class="card" id="savedmsg" style="border-color:#5fd16f"><b>✓ Saved to ${esc(root.name)}\\${esc(name)}</b> — ${dxfs} DXF file(s)${cleared?`, old files from the last save cleared out`:''}.${drillNew?` A starter <b>${DRILL_FILE}</b> was put in ${esc(root.name)} — every job uses that one file.`:''}<div class="note" style="margin-top:6px">Next: in VCarve, run <b>TCE Make Machine Files - Whole Folder</b>, click any DXF in the <b>${esc(name)}</b> folder and press Open. It makes one VCarve job with every sheet, and the machine files go in the same folder.</div></div>`);
+    $(b===BUILT?'out':'mout').insertAdjacentHTML('afterbegin',`<div class="card" id="savedmsg" style="border-color:#5fd16f"><b>✓ Saved to ${esc(root.name)}\\${esc(name)}</b> — ${dxfs} DXF file(s)${cleared?`, old files from the last save cleared out`:''}.${drillNew?` A starter <b>${DRILL_FILE}</b> was put in ${esc(root.name)} — every job uses that one file.`:''}<div class="note" style="margin-top:6px">Next: in VCarve, run <b>TCE Make Machine Files - Whole Folder</b>, click any DXF in the <b>${esc(name)}</b> folder and press Open. It makes one VCarve job with every sheet, and the machine files go in the same folder.</div></div>`);
     showRoot();
   }catch(e){
     if(e&&e.name==='AbortError') return;
@@ -398,7 +440,7 @@ function buildForm(){
     <table class="tbl"><tr><th>Drill</th><th>Ø mm</th><th>X from drill 1</th><th>Y from drill 1</th></tr>${MACH.drillBank.map((d,i)=>`<tr><td>${d.n}</td><td><input data-a="drillBank.${i}.dia" value="${d.dia}"></td><td><input data-a="drillBank.${i}.dx" value="${d.dx}"></td><td><input data-a="drillBank.${i}.dy" value="${d.dy}"></td></tr>`).join('')}</table></div>`;
   h+=`<div class="card"><h2>Tool rack (16 × ISO30) <span class="tbc">TBC</span></h2>
     <table class="tbl"><tr><th>Slot</th><th>Tool</th><th>Ø mm</th><th>Used for</th></tr>${Array.from({length:16},(_,i)=>{const t=MACH.tools.find(t=>t.slot===i+1)||{slot:i+1,name:'',dia:'',use:''};return `<tr><td>${i+1}</td><td><input data-tool="${i+1}" data-k="name" value="${esc(t.name)}"></td><td><input data-tool="${i+1}" data-k="dia" value="${esc(t.dia)}" inputmode="decimal"></td><td><input data-tool="${i+1}" data-k="use" value="${esc(t.use)}"></td></tr>`}).join('')}</table></div>`;
-  $('machform').innerHTML=h; buildDoorForm();
+  $('machform').innerHTML=h; buildDoorForm(); buildMouldForm();
   $('machform').querySelectorAll('[data-p]').forEach(el=>el.addEventListener('change',()=>{
     const t=el.dataset.t, raw=el.value; let v;
     if(t==='bool') v=raw==='1'; else if(t==='text') v=raw; else if(t==='lines') v=raw.split('\n').map(s=>s.trim()).filter(Boolean); else { v=parseFloat(raw); if(isNaN(v)) return toast('Not a number',1); }
@@ -415,6 +457,7 @@ async function saveMachine(noteId){
   try{ const r=await fetch(SB_URL+'/rest/v1/tce_machine_profile',{method:'POST',headers:Object.assign(H(),{'Prefer':'return=minimal'}),body:JSON.stringify({profile:MACH,note:$(noteId).value.trim()||null})});
     if(!r.ok) throw new Error(await r.text()); $(noteId).value=''; toast('Machine saved'); await loadMachine(); }catch(e){toast('Save failed: '+e.message,1);}
 }
+function ensureMould(){ if(!MACH.mouldings||!Array.isArray(MACH.mouldings.profiles)){ const d=TCEMouldings.defaults(); MACH.mouldings={profiles:d.profiles,sets:d.sets}; } if(!Array.isArray(MACH.mouldings.sets)) MACH.mouldings.sets=[]; }
 function resetMachine(){ if(!confirm('Put every machine setting back to the defaults? (Not saved until you press Save.)')) return; MACH=TCECNC.defaults(); buildForm(); render(); }
 function restoreVersion(){ const h=HIST.find(x=>String(x.id)===$('histsel').value); if(!h) return; MACH=deepMerge(TCECNC.defaults(),h.profile); buildForm(); render(); toast('Loaded — press Save to make it current'); }
 // ---------------- door styles ----------------
@@ -464,7 +507,16 @@ function buildDoorForm(){
       return `<div class="fld"><label>${esc(label)}</label>${inp}${hint?`<div class="hint">${esc(hint)}</div>`:''}${type==='mm'?'<div class="unit">mm</div>':''}</div>`;}).join('')}</div>
       <div class="note" style="margin-top:6px">${styleSummary(st)}</div></div>`;
   });
+  h+=pullForm();
   $('doorform').innerHTML=h;
+  $('doorform').querySelectorAll('[data-pu]').forEach(el=>el.addEventListener('change',()=>{
+    const P=MACH.doors.pulls[+el.dataset.pu], k=el.dataset.k, t=el.dataset.t, raw=el.value.trim(); let v;
+    if(t==='text') v=raw; else { v=parseFloat(raw); if(isNaN(v)) return toast('Not a number',1); }
+    if(k==='name'&&!v) return toast('A pull needs a name',1);
+    P[k]=v;
+    if(k==='type'){ const d=TCECNC.defaults().doors.pulls.find(x=>x.type===v)||{}; for(const [dk,dv] of Object.entries(d)) if(P[dk]==null&&dk!=='name'&&dk!=='note') P[dk]=dv; }
+    render(); buildDoorForm();
+  }));
   $('doorform').querySelectorAll('[data-d]').forEach(el=>el.addEventListener('change',()=>{
     const k=el.dataset.d; let v=el.value;
     if(k==='flipAlongY') v=v==='1'; else if(k.startsWith('flipStop')){ v=parseFloat(v); if(isNaN(v)) return toast('Not a number',1); }
@@ -480,6 +532,37 @@ function buildDoorForm(){
   }));
   fillDoorSel();
 }
+// ---------------- handleless pulls ----------------
+const PTYPES=[['notch','Finger notch (cut right through)'],['jpull','J-pull (rebate on the back)'],['chamfer','Chamfer pull (45° on the back)']];
+const PEDGES=[['top','Top edge'],['bottom','Bottom edge'],['side','Edge away from the hinges']];
+const PULLF={
+  notch:[['width','Notch width (along the edge)','mm'],['depth','Notch depth (into the door)','mm'],['radius','Inside corner radius','mm','At least half the cut-out cutter'],['offset','Position','mm','0 = centred on the edge. More = this far from the top corner (side edge) or the corner away from the hinges (top / bottom edge)']],
+  jpull:[['width','Rebate width (in from the edge)','mm'],['depth','Rebate depth (from the back)','mm','Leaves door thickness minus this as the front lip'],['length','Length','mm','0 = the whole edge'],['offset','Position','mm','0 = centred (when not the whole edge)'],['dia','Cutter Ø','mm'],['slot','Cutter tool no.','T']],
+  chamfer:[['size','Chamfer size (45°)','mm','How far in from the edge and how deep, on the back'],['length','Length','mm','0 = the whole edge'],['offset','Position','mm','0 = centred (when not the whole edge)'],['dia','V-bit Ø (90°)','mm','Must be at least twice the chamfer size'],['slot','V-bit tool no.','T']],
+};
+function pullForm(){
+  const D=MACH.doors; D.pulls=D.pulls||[];
+  let h=`<div class="card"><h2>Handleless pulls <span class="tbc">TBC</span> <button class="btn btn-sm" style="float:right" onclick="addPull()">+ Add a pull</button></h2><div class="note">Picked per part on the Sheets tab (Styles and pulls for individual parts), or sent by a website order. A notch changes the part's cut-out shape. A J-pull or chamfer is cut on the back face: on a slab door that's done in the sheet; on a pocketed (shaker) door it goes in the turn-over file with the hinge cups. Sizes are placeholders until the bits are bought.</div></div>`;
+  D.pulls.forEach((P,i)=>{
+    const f=[['name','Name','text'],['type','Type','sel:T'],['edge','Usual edge','sel:E','Can be changed per part']].concat(PULLF[P.type]||[]).concat([['note','Notes','text']]);
+    h+=`<div class="card"><h2>${esc(P.name||'Pull '+(i+1))} <span class="tbc">TBC</span> <button class="btn btn-sm btn-ghost" style="float:right" onclick="delPull(${i})">Delete</button></h2><div class="grid">${f.map(([k,label,type,hint])=>{
+      const v=P[k], opts=type==='sel:T'?PTYPES:type==='sel:E'?PEDGES:null;
+      const inp=opts?`<select data-pu="${i}" data-k="${k}" data-t="text">${opts.map(([v2,l])=>`<option value="${v2}" ${v===v2?'selected':''}>${esc(l)}</option>`).join('')}</select>`
+        :`<input data-pu="${i}" data-k="${k}" data-t="${type}" value="${esc(v??'')}" ${type==='text'?'':'inputmode="decimal"'}>`;
+      return `<div class="fld"><label>${esc(label)}</label>${inp}${hint?`<div class="hint">${esc(hint)}</div>`:''}${type==='mm'?'<div class="unit">mm</div>':''}</div>`;}).join('')}</div>
+      <div class="note" style="margin-top:6px">${pullSummary(P)}</div></div>`;
+  });
+  return h;
+}
+function pullSummary(P){
+  const e=(PEDGES.find(x=>x[0]===P.edge)||PEDGES[0])[1].toLowerCase(), pos=+P.offset>0?`${P.offset} mm from the corner`:'centred', len=+P.length>0?`${P.length} mm long, ${pos}`:'the whole edge';
+  if(P.type==='notch') return `${P.width} × ${P.depth} mm finger notch in the ${e}, ${pos}, inside corners R${P.radius}. Cut through with the cut-out cutter (it can't make corners tighter than its own radius).`;
+  if(P.type==='jpull') return `Rebate on the back of the ${e}, ${P.width} mm in and ${P.depth} mm deep (a ${Math.round((22-(+P.depth||0))*10)/10} mm lip on a 22 mm door), ${len}. T${P.slot} Ø${P.dia}.`;
+  if(P.type==='chamfer') return `${P.size} mm 45° chamfer on the back of the ${e}, ${len}. T${P.slot} Ø${P.dia} V-bit${(+P.dia||0)<2*(+P.size||0)?' <b style="color:#f0a020">(too small for this chamfer)</b>':''}. The V-bit reaches ${P.size} mm past the edge, so slab doors need that much gap in the sheet.`;
+  return '';
+}
+function addPull(){ const D=MACH.doors; D.pulls=(D.pulls||[]).concat([Object.assign(JSON.parse(JSON.stringify(TCECNC.defaults().doors.pulls[0])),{name:'New pull '+((D.pulls||[]).length+1),note:''})]); buildDoorForm(); toast('Added: change its name and sizes, then Save'); }
+function delPull(i){ if(!confirm('Delete the pull "'+MACH.doors.pulls[i].name+'"? (Not saved until you press Save.)')) return; MACH.doors.pulls.splice(i,1); buildDoorForm(); render(); }
 function styleSummary(st){
   const G=st.grooves||{}, gt=G.type&&G.type!=='none'?` ${(GTYPES.find(g=>g[0]===G.type)||[])[1]} about every ${G.spacing} mm, ${G.depth} mm deep, T${G.slot}.`:'';
   const ed=(e,w)=>e&&e.type&&e.type!=='none'?` ${w}: ${e.type==='bevel'?e.size+' mm bevel':'R'+e.size+' round-over'} (T${e.slot}).`:'';
@@ -496,6 +579,104 @@ function addStyle(){
   MACH.doors.styles=(MACH.doors.styles||[]).concat([base]); buildDoorForm(); toast('Added: change its name and sizes, then Save');
 }
 function delStyle(i){ if(!confirm('Delete the style "'+MACH.doors.styles[i].name+'"? (Not saved until you press Save.)')) return; MACH.doors.styles.splice(i,1); buildDoorForm(); render(); }
+// ---------------- mouldings ----------------
+let MBUILT=null;
+const MKEY='tce_cnc_mouldings_order';
+function mOrder(){ try{ const o=JSON.parse(localStorage.getItem(MKEY)||'null'); if(o) return o; }catch(e){} return {name:'Mouldings',sheet:TCEMouldings.defaults().sheet,lines:[]}; }
+function mSave(o){ localStorage.setItem(MKEY,JSON.stringify(o)); }
+const MSHEETF=[['name','Job name','text','Names the job folder'],['sheet.material','Board','text'],['sheet.l','Sheet length','mm'],['sheet.w','Sheet width','mm'],['sheet.thick','Thickness','mm'],['sheet.trim','Edge trim each side','mm']];
+function mInput(path,type,v,attr){ return `<input ${attr}="${path}" data-t="${type}" value="${esc(v??'')}" ${type==='text'?'':'inputmode="decimal"'}>`; }
+function buildMouldOrder(){
+  ensureMould();
+  const o=mOrder(), profs=MACH.mouldings.profiles.map(p=>p.name), sets=MACH.mouldings.sets.map(x=>x.name);
+  $('msheet').innerHTML=MSHEETF.map(([k,l,t,h])=>`<div class="fld"><label>${esc(l)}</label>${mInput(k,t,get(o,k),'data-mo')}${h?`<div class="hint">${esc(h)}</div>`:''}${t==='mm'?'<div class="unit">mm</div>':''}</div>`).join('');
+  const sel=(i,k,v,list)=>`<select data-ml="${i}" data-k="${k}" data-t="text">${list.map(n=>`<option ${n===v?'selected':''}>${esc(n)}</option>`).join('')}${list.includes(v)||!v?'':`<option selected>${esc(v)}</option>`}</select>`;
+  const num=(i,k,v,l,h)=>`<div class="fld"><label>${l}</label>${mInput(k,'mm',v,'data-ml="'+i+'" data-k')}${h?`<div class="hint">${h}</div>`:''}</div>`;
+  $('mlines').innerHTML=o.lines.map((ln,i)=>ln.kind==='arch'
+    ?`<div class="card"><h3>M${i+1} · Curved architrave set <button class="btn btn-sm btn-ghost" style="float:right" onclick="delMLine(${i})">Remove</button></h3><div class="grid">
+       <div class="fld"><label>Profile</label>${sel(i,'profile',ln.profile,profs)}</div>
+       ${num(i,'width',ln.width,'Opening width','Between the linings; the arch is a half circle across it')}
+       ${num(i,'spring',ln.spring,'Floor to springing line','Where the curve starts; the legs are this long')}
+       ${num(i,'reveal',ln.reveal,'Reveal','How far the architrave stands back from the lining edge')}
+       ${num(i,'extra',ln.extra,'Extra on each leg','Left on for trimming to the floor')}
+       ${num(i,'sets',ln.sets,'Sets','One set = one face of the opening (arch + 2 legs). Both faces = 2')}
+       <div class="fld"><label>Arch in two pieces</label><select data-ml="${i}" data-k="split" data-t="text"><option value="auto" ${ln.split!=='yes'?'selected':''}>Only if it won't fit the sheet</option><option value="yes" ${ln.split==='yes'?'selected':''}>Always (joint at the crown)</option></select></div>
+     </div></div>`
+    :`<div class="card"><h3>M${i+1} · Run <button class="btn btn-sm btn-ghost" style="float:right" onclick="delMLine(${i})">Remove</button></h3><div class="grid">
+       <div class="fld"><label>Profile or set</label>${sel(i,'what',ln.what,profs.concat(sets))}</div>
+       ${num(i,'metres',ln.metres,'Total run (metres)','Made in full sheet lengths; the last piece is the length left')}
+     </div></div>`).join('')||'<div class="note">Nothing added yet.</div>';
+  const upd=(el,fn)=>el.addEventListener('change',()=>{ const o=mOrder(), t=el.dataset.t, raw=el.value.trim(); let v=raw; if(t!=='text'){ v=parseFloat(raw); if(isNaN(v)) return toast('Not a number',1); } fn(o,v); mSave(o); if(MBUILT) makeMouldings(); });
+  $('msheet').querySelectorAll('[data-mo]').forEach(el=>upd(el,(o,v)=>set(o,el.dataset.mo,v)));
+  $('mlines').querySelectorAll('[data-ml]').forEach(el=>upd(el,(o,v)=>{ o.lines[+el.dataset.ml][el.dataset.k]=v; }));
+}
+function addMLine(kind){ ensureMould(); const o=mOrder(), P=MACH.mouldings.profiles;
+  const arch=P.find(p=>/architrave/i.test(p.name))||P[0]||{}, skirt=P.find(p=>/skirting/i.test(p.name))||P[0]||{};
+  o.lines.push(kind==='arch'?{kind,profile:arch.name,width:900,spring:2040,reveal:6,extra:10,sets:2,split:'auto'}:{kind:'run',what:skirt.name,metres:10});
+  mSave(o); buildMouldOrder(); }
+// a website order carries { name?, sheet?, lines: [...] } as mouldingsOrder in its tce-cabinet-job (or in job_data)
+function loadWebMouldings(){
+  const w=JOBDATA&&((JOBDATA.cabinetJob&&JOBDATA.cabinetJob.mouldingsOrder)||JOBDATA.mouldingsOrder);
+  if(!w||!Array.isArray(w.lines)||!w.lines.length) return toast(JOBDATA?'That job has no mouldings in it':'Pick the job on the Sheets tab first',1);
+  if(mOrder().lines.length&&!confirm('Replace the mouldings order on this page with the one from "'+(JOBDATA._name||'the job')+'"?')) return;
+  const o={name:w.name||JOBDATA._name||'Mouldings',sheet:Object.assign({},TCEMouldings.defaults().sheet,w.sheet||{}),lines:w.lines.map(l=>Object.assign({},l))};
+  mSave(o); buildMouldOrder(); makeMouldings(); toast('Loaded '+o.lines.length+' line(s) from the job');
+}
+function delMLine(i){ const o=mOrder(); o.lines.splice(i,1); mSave(o); buildMouldOrder(); if(MBUILT) makeMouldings(); }
+function makeMouldings(){
+  ensureMould(); const o=mOrder();
+  if(!o.lines.length){ $('mout').innerHTML='<div class="warn">Add something to make first.</div>'; return; }
+  try{ MBUILT=TCEMouldings.build(o,MACH); }catch(e){ $('mout').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; return; }
+  const n=MBUILT.sheets.reduce((a,s)=>a+s.parts.length,0);
+  let h=`<div class="card"><h2>${esc(MBUILT.job)}</h2><div class="note">${MBUILT.sheets.length} sheet(s) of ${esc(o.sheet.material)} · ${n} pieces · ${MBUILT.gap} mm between pieces (cutter and edge-bit reach)</div>
+    <table class="tbl" style="margin-top:8px"><tr><th>Profile</th><th>Straight lengths made</th></tr>${Object.entries(MBUILT.metres).map(([k,m])=>`<tr><td>${esc(k)}</td><td>${Math.round(m*100)/100} m</td></tr>`).join('')}</table></div>`;
+  if(MBUILT.warnings.length) h+='<div class="card">'+MBUILT.warnings.map(w=>`<div class="warn">${esc(w)}</div>`).join('')+'</div>';
+  for(const s of MBUILT.sheets) h+=sheetCard(s,MBUILT);
+  $('mout').innerHTML=h; $('msave').disabled=!MBUILT.sheets.length; $('mzip').disabled=!MBUILT.sheets.length;
+}
+const METYPES=[['none','None'],['roundover','Round-over / profile bit (bearing)'],['bevel','Bevel (90° V-bit)']];
+const MGTYPES=[['none','None'],['vgroove','V-groove (V-bit)'],['square','Square groove (straight bit)'],['fluted','Flute (ball nose)']];
+const MPF=[['name','Name','text'],['width','Board width','mm'],
+ ['top.type','Top edge (outer edge on architraves)','sel:E'],['top.size','Top edge size','mm','Round-over radius / profile depth, or bevel width'],['top.dia','Top-edge bit Ø','mm'],['top.tip','Bearing Ø','mm','Round-over / profile bits: the bearing that runs on the edge'],['top.slot','Top-edge bit tool no.','T'],
+ ['bottom.type','Bottom edge (by the opening on architraves)','sel:E'],['bottom.size','Bottom edge size','mm'],['bottom.dia','Bottom-edge bit Ø','mm'],['bottom.tip','Bearing Ø','mm'],['bottom.slot','Bottom-edge bit tool no.','T'],
+ ['grooves.type','Grooves','sel:G','Lines along the board'],['grooves.at','Grooves at (mm down from the top edge)','text','e.g. 20, 35, 50'],['grooves.depth','Groove depth','mm'],['grooves.dia','Groove bit Ø','mm'],['grooves.slot','Groove bit tool no.','T'],
+ ['note','Notes','text']];
+function buildMouldForm(){
+  ensureMould();
+  const M=MACH.mouldings, S={E:METYPES,G:MGTYPES};
+  let h='';
+  M.profiles=M.profiles.map(TCEMouldings.normProfile);
+  M.profiles.forEach((pr,i)=>{
+    h+=`<div class="card"><h2>${esc(pr.name||'Profile '+(i+1))} <span class="tbc">TBC</span> <button class="btn btn-sm btn-ghost" style="float:right" onclick="delMProfile(${i})">Delete</button></h2><div class="grid">${MPF.map(([k,label,type,hint])=>{
+      const v=get(pr,k);
+      const inp=type.startsWith('sel:')?`<select data-mp="${i}" data-k="${k}" data-t="text">${S[type.slice(4)].map(([v2,l])=>`<option value="${v2}" ${v===v2?'selected':''}>${esc(l)}</option>`).join('')}</select>`:mInput(k,type,v,`data-mp="${i}" data-k`);
+      return `<div class="fld"><label>${esc(label)}</label>${inp}${hint?`<div class="hint">${esc(hint)}</div>`:''}${type==='mm'?'<div class="unit">mm</div>':''}</div>`;}).join('')}</div>
+      <div class="note" style="margin-top:6px">${mProfileSummary(pr)}</div></div>`;
+  });
+  M.sets.forEach((st,i)=>{
+    h+=`<div class="card"><h2>Set: ${esc(st.name)} <button class="btn btn-sm btn-ghost" style="float:right" onclick="delMSet(${i})">Delete</button></h2><div class="grid">
+      <div class="fld"><label>Name</label>${mInput('name','text',st.name,'data-ms="'+i+'" data-k')}</div>
+      <div class="fld"><label>Profiles in the set (comma separated)</label>${mInput('pieces','text',st.pieces,'data-ms="'+i+'" data-k')}<div class="hint">Names exactly as on the profile cards</div></div>
+      <div class="fld"><label>Notes</label>${mInput('note','text',st.note,'data-ms="'+i+'" data-k')}</div></div></div>`;
+  });
+  $('mprofiles').innerHTML=h;
+  $('mprofiles').querySelectorAll('[data-mp],[data-ms]').forEach(el=>el.addEventListener('change',()=>{
+    const isSet=el.dataset.ms!=null, o=isSet?M.sets[+el.dataset.ms]:M.profiles[+el.dataset.mp], k=el.dataset.k, t=el.dataset.t, raw=el.value.trim(); let v=raw;
+    if(t!=='text'){ v=parseFloat(raw); if(isNaN(v)) return toast('Not a number',1); }
+    if(k==='name'&&!v) return toast('It needs a name',1);
+    set(o,k,v); buildMouldForm(); buildMouldOrder(); if(MBUILT) makeMouldings();
+  }));
+  buildMouldOrder();
+}
+function mProfileSummary(pr){
+  const e=(x,w)=>x.type==='none'||!(+x.size>0)?'':` ${w}: ${x.type==='bevel'?x.size+' mm bevel':'R'+x.size+' round-over / profile'} (T${x.slot}).`;
+  const g=pr.grooves, at=String(g.at||'').trim();
+  return `${pr.width} mm board.${e(pr.top,'Top edge')}${e(pr.bottom,'Bottom edge')}${g.type!=='none'&&at?` ${(MGTYPES.find(x=>x[0]===g.type)||[])[1]} at ${esc(at)} mm, ${g.depth} mm deep (T${g.slot}).`:''} Edge bits reach ${TCEMouldings.reachOf(pr)} mm past the edge, so pieces are spaced at least that far apart.`;
+}
+function addMProfile(){ ensureMould(); const b=JSON.parse(JSON.stringify(MACH.mouldings.profiles[0]||TCEMouldings.defaults().profiles[0])); b.name='New profile '+(MACH.mouldings.profiles.length+1); b.note=''; MACH.mouldings.profiles.push(b); buildMouldForm(); toast('Added: change its name and sizes, then Save'); }
+function delMProfile(i){ if(!confirm('Delete the profile "'+MACH.mouldings.profiles[i].name+'"? (Not saved until you press Save.)')) return; MACH.mouldings.profiles.splice(i,1); buildMouldForm(); }
+function addMSet(){ ensureMould(); MACH.mouldings.sets.push({name:'New set '+(MACH.mouldings.sets.length+1),pieces:MACH.mouldings.profiles.slice(0,2).map(p=>p.name).join(', '),note:''}); buildMouldForm(); }
+function delMSet(i){ if(!confirm('Delete the set "'+MACH.mouldings.sets[i].name+'"?')) return; MACH.mouldings.sets.splice(i,1); buildMouldForm(); }
 boot();
 </script>
 </body>
