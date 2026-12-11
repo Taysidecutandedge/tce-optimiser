@@ -3364,10 +3364,10 @@ function renderCustomers() {
     <div class="cust-card" style="flex-direction:column;align-items:stretch;gap:12px">
       <div style="display:flex;align-items:center;gap:12px">
         <div style="flex:1">
-          <div class="cust-name">${c.name}${_qbBadge(c.name)}</div>
-          <div class="cust-meta">${c.contact_name&&c.contact_name!==c.name?c.contact_name+' · ':''} ${c.email||''} ${c.notes?'· '+c.notes:''}</div>
+          <div class="cust-name">${_attr(c.name)}${_qbBadge(c.name)}</div>
+          <div class="cust-meta">${c.contact_name&&c.contact_name!==c.name?_attr(c.contact_name)+' · ':''} ${_attr(c.email||'')} ${c.notes?'· '+_attr(c.notes):''}</div>
         </div>
-        <span class="badge badge-${c.tier||'retail'}">${(c.tier||'retail').toUpperCase()}</span>
+        <span class="badge badge-${_attr(c.tier||'retail')}">${_attr((c.tier||'retail').toUpperCase())}</span>
         <button class="btn btn-secondary btn-sm" onclick="toggleCustEdit('${c.id}')">✏ Edit</button>
         <button class="btn btn-danger btn-sm" onclick="deleteCustomer('${c.id}')">Delete</button>
       </div>
@@ -3375,15 +3375,15 @@ function renderCustomers() {
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
           <div>
             <label style="font-size:11px;color:#8ab;display:block;margin-bottom:3px">Company Name</label>
-            <input type="text" value="${c.name}" id="ce-name-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
+            <input type="text" value="${_attr(c.name)}" id="ce-name-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
           </div>
           <div>
             <label style="font-size:11px;color:#8ab;display:block;margin-bottom:3px">Contact Name</label>
-            <input type="text" value="${c.contact_name||''}" id="ce-contact-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
+            <input type="text" value="${_attr(c.contact_name||'')}" id="ce-contact-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
           </div>
           <div>
             <label style="font-size:11px;color:#8ab;display:block;margin-bottom:3px">Email</label>
-            <input type="text" value="${c.email||''}" id="ce-email-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
+            <input type="text" value="${_attr(c.email||'')}" id="ce-email-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
           </div>
         </div>
         <!-- "Cut Rate Override" was removed. It wrote to a column that does not exist, so every
@@ -3400,11 +3400,11 @@ function renderCustomers() {
           </div>
           <div>
             <label style="font-size:11px;color:#8ab;display:block;margin-bottom:3px">Phone</label>
-            <input type="text" value="${c.phone||''}" id="ce-phone-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
+            <input type="text" value="${_attr(c.phone||'')}" id="ce-phone-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
           </div>
           <div>
             <label style="font-size:11px;color:#8ab;display:block;margin-bottom:3px">Notes</label>
-            <input type="text" value="${c.notes||''}" id="ce-notes-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
+            <input type="text" value="${_attr(c.notes||'')}" id="ce-notes-${c.id}" style="width:100%;background:#0d1f1a;border:1px solid #2b4a40;border-radius:5px;color:#e8f0ec;padding:6px 8px;font-size:12px">
           </div>
         </div>
         <button class="btn btn-primary btn-sm" onclick="saveCustomerEdit('${c.id}')">💾 Save Changes</button>
@@ -3448,7 +3448,7 @@ function populateCustomerDropdown() {
   const sel = document.getElementById('qCustomer');
   if (!sel) return;
   sel.innerHTML = '<option value="">— No customer selected —</option>' +
-    _customers.map(c=>`<option value="${c.name}" data-tier="${c.tier||'retail'}">${c.name} (${c.tier||'retail'})</option>`).join('');
+    _customers.map(c=>`<option value="${_attr(c.name)}" data-tier="${_attr(c.tier||'retail')}">${_attr(c.name)} (${_attr(c.tier||'retail')})</option>`).join('');
   sel.onchange = function() {
     const opt = sel.selectedOptions[0];
     if (opt?.dataset?.tier) {
@@ -3544,7 +3544,7 @@ function renderSuppliers() {
       <td style="font-weight:bold;color:#e8f0ec">${s.name}</td>
       <td><input type="number" step="0.1" value="${parseFloat(s.surcharge_pct||0).toFixed(1)}"
         style="width:70px" onchange="_suppliers[${i}].surcharge_pct=parseFloat(this.value)||0"> %</td>
-      <td><input type="text" value="${s.notes||''}" placeholder="—"
+      <td><input type="text" value="${_attr(s.notes||'')}" placeholder="—"
         style="width:150px" onchange="_suppliers[${i}].notes=this.value"></td>
       <td><button class="btn btn-danger btn-sm" onclick="deleteSupplier(${s.id||i})">×</button></td>
     </tr>`).join('')}
