@@ -457,20 +457,10 @@ select option{background:var(--surf2)}
         <div style="font-size:9px;color:var(--txt3);letter-spacing:2px;text-transform:uppercase;font-family:var(--mono)">Cutlist Optimiser</div>
       </div>
     </div>
-    <div class="login-tab">
-      <button class="login-tab-btn active" id="tabLogin" onclick="switchLoginTab('login')">Sign In</button>
-      <button class="login-tab-btn" id="tabRegister" onclick="switchLoginTab('register')">Register</button>
-    </div>
     <div id="loginForm">
       <div class="login-field"><label>Email</label><input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email" value="cutlist@taysidecutandedge.co.uk"></div>
       <div class="login-field"><label>Password</label><input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password"></div>
       <button class="login-btn" id="loginBtn" onclick="doLogin()">Sign In</button>
-    </div>
-    <div id="registerForm" style="display:none">
-      <div class="login-field"><label>Email</label><input type="email" id="regEmail" placeholder="you@example.com" autocomplete="email"></div>
-      <div class="login-field"><label>Password</label><input type="password" id="regPassword" placeholder="Min 6 characters" autocomplete="new-password"></div>
-      <div class="login-field"><label>Invite Code</label><input type="text" id="regCode" placeholder="Enter invite code" autocomplete="off"></div>
-      <button class="login-btn" id="registerBtn" onclick="doRegister()">Create Account</button>
     </div>
     <div class="login-err" id="loginErr"></div>
   </div>
@@ -1014,7 +1004,6 @@ const nc=()=>PAL[(ci++)%PAL.length];
 // ═══════════════════════════════════════════════
 const SB_URL='https://mxjduublgtlpqtdgutzi.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14amR1dWJsZ3RscHF0ZGd1dHppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwOTg2MjMsImV4cCI6MjA5MTY3NDYyM30.wfG9a91Udp7KQ7ywda6aNS9k-n79qtrGSe-epuCuk34';
-const INVITE_CODE='TCE2026'; // Change this in Supabase dashboard or here when needed
 
 let _sbToken=null; // JWT access token for authenticated requests
 let _sbUser=null;  // {id, email}
@@ -1071,27 +1060,8 @@ async function sbSignIn(email,password){
   return d;
 }
 
-async function sbSignUp(email,password){
-  const r=await fetch(SB_URL+'/auth/v1/signup',{
-    method:'POST',headers:{...sbAnonH,'Content-Type':'application/json'},
-    body:JSON.stringify({email,password})
-  });
-  const d=await r.json();
-  if(!r.ok)throw new Error(d.error_description||d.msg||'Registration failed');
-  // Supabase may require email confirmation before returning a session
-  if(!d.access_token){
-    // Account created but email confirmation required
-    throw new Error('CONFIRM_EMAIL');
-  }
-  _sbToken=d.access_token;
-  _sbUser={id:d.user.id,email:d.user.email};
-  _sbRefresh=d.refresh_token||null;
-  localStorage.setItem('tce_token',_sbToken);
-  localStorage.setItem('tce_user',JSON.stringify(_sbUser));
-  if(_sbRefresh) localStorage.setItem('tce_refresh',_sbRefresh);
-  sbStartRefreshTimer();
-  return d;
-}
+// Self sign-up was removed (Dec 2026 security check): the invite code was only checked in the
+// browser, so anyone could create an account. Accounts are now added in the Supabase dashboard.
 
 async function sbRefreshToken(){
   // Try to restore session from localStorage
@@ -1125,11 +1095,8 @@ function sbSignOut(){
 }
 
 // ── UI helpers ────────────────────────────────
-function switchLoginTab(tab){
-  document.getElementById('loginForm').style.display=tab==='login'?'block':'none';
-  document.getElementById('registerForm').style.display=tab==='register'?'block':'none';
-  document.getElementById('tabLogin').classList.toggle('active',tab==='login');
-  document.getElementById('tabRegister').classList.toggle('active',tab==='register');
+function switchLoginTab(){
+  document.getElementById('loginForm').style.display='block';
   document.getElementById('loginErr').textContent='';
 }
 
@@ -1145,34 +1112,6 @@ async function doLogin(){
   }catch(e){
     setLoginErr(e.message);
     btn.disabled=false;btn.textContent='Sign In';
-  }
-}
-
-async function doRegister(){
-  const email=document.getElementById('regEmail').value.trim();
-  const pass=document.getElementById('regPassword').value;
-  const code=document.getElementById('regCode').value.trim();
-  if(!email||!pass)return setLoginErr('Please enter email and password.');
-  if(code!==INVITE_CODE)return setLoginErr('Invalid invite code.');
-  if(pass.length<6)return setLoginErr('Password must be at least 6 characters.');
-  const btn=document.getElementById('registerBtn');
-  btn.disabled=true;btn.textContent='Creating account…';
-  try{
-    await sbSignUp(email,pass);
-    await onLoginSuccess();
-  }catch(e){
-    if(e.message==='CONFIRM_EMAIL'){
-      setLoginErr('');
-      document.getElementById('registerForm').innerHTML=`
-        <div style="text-align:center;padding:12px 0">
-          <div style="font-size:28px;margin-bottom:10px">📧</div>
-          <div style="font-family:var(--mono);font-size:12px;color:var(--ok);margin-bottom:8px">Account created!</div>
-          <div style="font-size:13px;color:var(--txt2);line-height:1.5">Check your email at <strong>${email}</strong> and click the confirmation link, then come back and sign in.</div>
-        </div>`;
-    }else{
-      setLoginErr(e.message);
-      btn.disabled=false;btn.textContent='Create Account';
-    }
   }
 }
 
@@ -5233,7 +5172,7 @@ function renderResults(sheets,unplaced){
         }
       }
       return `<div style="display:flex;align-items:center;gap:8px;margin:5px 0">
-        <button onclick="jumpToPart('${String(p.label||'').replace(/'/g,"\\'")}',${L},${W})"
+        <button onclick="jumpToPart(${esc(JSON.stringify(String(p.label||'')))},${L},${W})"
           style="background:var(--err);color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11.5px;cursor:pointer;flex-shrink:0">find it</button>
         <span style="font-size:12.5px;color:var(--txt)"><b>${esc(p.label)}</b> ${L}×${W}${mat?' · '+esc(mat):''}</span>
         <span style="font-size:11.5px;color:var(--txt3)">— ${why}${need?'. <b style="color:var(--acc)">'+need+'</b>':''}</span>
@@ -9359,7 +9298,7 @@ function printShakerDoorLabel(d){
   const cust=d.company||projectName||'';
   const xml='<?xml version="1.0" encoding="utf-8"?><DieCutLabel Version="8.0" Units="twips"><PaperOrientation>Landscape</PaperOrientation><Id>LW</Id><PaperName>57 mm x 32 mm</PaperName><DrawCommands><RoundRectangle X="0" Y="0" Width="3240" Height="1800" Rx="270" Ry="270"/></DrawCommands>'
     +'<ObjectInfo><TextObject><n>T1</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Top</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>SHAKER DOOR '+(d.ref||'')+'</String><Attributes><Font Family="Arial" Size="11" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="60" Width="3040" Height="260"/></ObjectInfo>'
-    +'<ObjectInfo><TextObject><n>T2</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Top</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+cust+'</String><Attributes><Font Family="Arial" Size="8" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="360" Width="3040" Height="200"/></ObjectInfo>'
+    +'<ObjectInfo><TextObject><n>T2</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Top</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+_oxesc(cust)+'</String><Attributes><Font Family="Arial" Size="8" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="360" Width="3040" Height="200"/></ObjectInfo>'
     +'<ObjectInfo><TextObject><n>T3</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Middle</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+d.h+' x '+d.w+'</String><Attributes><Font Family="Arial" Size="16" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="620" Width="3040" Height="420"/></ObjectInfo>'
     +'<ObjectInfo><TextObject><n>T4</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Bottom</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+(d.panels||1)+' panel  '+(d.frameMat||'')+'</String><Attributes><Font Family="Arial" Size="8" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="1480" Width="3040" Height="240"/></ObjectInfo>'
     +'</DieCutLabel>';
@@ -9382,7 +9321,7 @@ function printLabelForPanel(p,sheetIdx){
     +'<ObjectInfo><TextObject><n>T1</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Top</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>['+grain+']</String><Attributes><Font Family="Arial" Size="8" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="50" Width="3040" Height="200"/></ObjectInfo>'
     +'<ObjectInfo><TextObject><n>T2</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Left</HorizontalAlignment><VerticalAlignment>Top</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+company+'    '+customer+'</String><Attributes><Font Family="Arial" Size="7" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="260" Width="3040" Height="180"/></ObjectInfo>'
     +'<ObjectInfo><TextObject><n>T3</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Top</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>['+grain+']  '+p.origL+' x '+p.origW+'  ['+grain+']</String><Attributes><Font Family="Arial" Size="9" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="460" Width="3040" Height="220"/></ObjectInfo>'
-    +'<ObjectInfo><TextObject><n>T4</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Middle</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+p.label+'</String><Attributes><Font Family="Arial" Size="14" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="700" Width="3040" Height="340"/></ObjectInfo>'
+    +'<ObjectInfo><TextObject><n>T4</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Center</HorizontalAlignment><VerticalAlignment>Middle</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>'+_oxesc(p.label)+'</String><Attributes><Font Family="Arial" Size="14" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="700" Width="3040" Height="340"/></ObjectInfo>'
     +'<ObjectInfo><TextObject><n>T5</n><ForeColor Alpha="255" Red="0" Green="0" Blue="0"/><BackColor Alpha="0"/><HorizontalAlignment>Right</HorizontalAlignment><VerticalAlignment>Bottom</VerticalAlignment><TextFitMode>ShrinkToFit</TextFitMode><StyledText><Element><String>['+grain+']  '+ebSides+'  '+panelNum+'</String><Attributes><Font Family="Arial" Size="8" Bold="True"/></Attributes></Element></StyledText></TextObject><Bounds X="100" Y="1520" Width="3040" Height="220"/></ObjectInfo>'
     +'</DieCutLabel>';
   fetch('https://localhost:41951/DYMO/DLS/Printing/PrintLabel',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'printerName=&labelXml='+encodeURIComponent(xml)+'&printParamsXml=&labelSetXml='}).catch(()=>{});
