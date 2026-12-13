@@ -250,7 +250,11 @@
     const backStrips = parts.some(p => p.role === 'back') ? [] : parts.filter(p => p.role === 'back strip');
     // fixed shelves the builder gave a height to (top face, measured up from the top of the bottom panel)
     const fixedShelves = parts.filter(p => p.role === 'shelf' && p.shelfType === 'fixed' && Number(p.position) > 0);
-    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, innerDepth, fronts, backStrips, fixedShelves,
+    // robot vacuum garage (cabinet builder v4.6): no bottom panel, the fixed shelf over the bay is the cupboard bottom.
+    //   robotBay.shelfUnderside = that shelf's underside, measured up from the bottom edge of the ends.
+    const rb = cab.robotBay && Number(cab.robotBay.shelfUnderside) > 0 ? cab.robotBay : null;
+    const rbShelf = rb ? Number(rb.shelfUnderside) : 0;
+    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -260,8 +264,8 @@
   // ---------------------------------------------------------------
   function endOps(part, cab, g, doors) {
     const C = RULES.cabineo, ops = [], f = C.pilotFromFace;
-    // bottom joint (bottom flush with the bottom edge of the end)
-    for (const y of bottomJointYs(cab, g, g.innerDepth)) ops.push(pilot(f, y));
+    // bottom joint (bottom flush with the bottom edge of the end) — none on a robot garage (open bay, no bottom panel)
+    if (!g.rb) for (const y of bottomJointYs(cab, g, g.innerDepth)) ops.push(pilot(f, y));
     // top joint: rails or full top, flush with the top edge
     if (g.hasRails) {
       if (g.hasFrontRail) for (const y of C.railAt) ops.push(pilot(g.H - f, y));                    // front rail
@@ -357,15 +361,16 @@
   function shelfHeights(cab, g) {
     if (cab.drawers && Number(cab.drawers.count) > 0) return [];   // would clash with runners (warned in addFixings)
     const SD = RULES.shelfDefaults, S = RULES.shelfPins;
-    const lo = g.t, hi = g.H - g.t, inner = hi - lo;
+    const lo = g.t, hi = g.H - g.t;
     const given = Array.isArray(cab.shelfPositions) && cab.shelfPositions.length ? cab.shelfPositions.map(Number) : null;
     if (given) return given.map(h => lo + h - g.t - S.pinBelowShelf);
+    const lo2 = g.rb ? g.rbShelf + g.t : lo, inner = hi - lo2;   // robot garage: even spacing starts above the bay shelf
     const n = cab.adjustableShelves == null
       ? (g.k === 'wall' ? (g.H >= SD.tallWallFrom ? SD.tallWall : SD.wall) : (SD[g.k] || 0))
       : Number(cab.adjustableShelves) || 0;
     return Array.from({ length: n }, (_, i) => {
-      let c = lo + inner * (i + 1) / (n + 1);
-      if (RULES.snapShelfTo32) c = lo + Math.round((c - lo) / S.step) * S.step;
+      let c = lo2 + inner * (i + 1) / (n + 1);
+      if (RULES.snapShelfTo32) c = lo2 + Math.round((c - lo2) / S.step) * S.step;
       return c;
     });
   }
@@ -541,9 +546,11 @@
     for (const x of spread(C.edgeBack, L - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) {
       ops.push(...cabineoPocket(part, 'y0', x), ...cabineoPocket(part, 'yW', x));
     }
-    // screws through the back into the bottom's edge (centre of the bottom's thickness)
-    const S = RULES.backScrews;
-    for (const y of spread(S.fromEdge, W - S.fromEdge, S.maxGap)) ops.push(through(g.t / 2, y, S.dia, 'Screw'));
+    // screws through the back into the bottom's edge (centre of the bottom's thickness);
+    // robot garage: into the edge of the fixed shelf over the bay instead, plus the cable cut-out for the dock
+    const S = RULES.backScrews, sx = g.rb ? g.rbShelf + g.t / 2 : g.t / 2;
+    for (const y of spread(S.fromEdge, W - S.fromEdge, S.maxGap)) ops.push(through(sx, y, S.dia, 'Screw'));
+    if (part.cutout) ops.push(...cutoutOps(part));
     if (g.k === 'wall') {
       const B = RULES.hanger.backCutout;
       for (const c of B.belowTop) ops.push(through(L - g.t - c, B.fromSide, B.dia, 'Hanger access'), through(L - g.t - c, W - B.fromSide, B.dia, 'Hanger access'));
@@ -633,6 +640,7 @@
         if (p.role === 'shelf' && p.shelfType === 'adjustable') add('Shelf pin', 4);
         if (p.role === 'left end' && runnerSystem(cab)) add(runnerSystem(cab).name + ' drawer set', (g.fronts || []).length);
       }
+      if (g.rb && Number(g.rb.levellers) > 0) add('Levelling foot (edge-mount, robot bay)', Number(g.rb.levellers));
       if (g.k === 'wall') { add(RULES.hanger.make + ' hanger', 2); add('Cover cap (' + RULES.hanger.backCutout.type.toUpperCase() + ')', 2); }
       for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
     }
@@ -683,7 +691,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.12',
+    addFixings, partToDXF, version:'0.13',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
