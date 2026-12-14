@@ -967,6 +967,7 @@ let _jobContact=null;   // {name,email,phone,notes} from a website submission �
 let _jobSource=null;    // 'website' etc. — kept across saves so a job never loses its origin
 let _webJobRef=null;   // the customer's own job name/ref typed on the website ("Your Job / Ref No.")
 let _jobRef=null;       // the TCE-XXXXXX reference the customer was given
+let _cabinetJob=null;  // the website builder's cabinet job (CNC data) — carried onto revisions so the CNC page still finds it
 let _webDoors=null;     // shaker doors from a website submission, waiting to be reviewed
 // Turn the website's compact door records into the shape the shaker review modal expects,
 // then open it so they're checked and exploded into parts like any other door.
@@ -1578,6 +1579,9 @@ async function cloudSaveJob(quiet){
         job_name:name,
         client_name: savedCustomer || (isUpdate ? undefined : null),   // store the chosen account; leave existing assignment alone on re-save
         job_data:jobData,
+        // A new row (Save as revision) is a copy of the open job: bring its CNC data along,
+        // or the CNC and fixings pages find nothing for it. Updates leave the column alone.
+        cabinet_job: (!isUpdate && _cabinetJob) ? _cabinetJob : undefined,
         saved_at:new Date().toISOString()
       })
     });
@@ -1647,7 +1651,7 @@ function _resetJobState(opts){
   // Quoting basis — belongs to the nest, so it goes with it
   _quoteBasis=null; _sheetEquiv=null; _ebMapFull=null;
   // Where the job came from. cloudLoadJob repopulates these straight after.
-  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; }
+  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; _cabinetJob=null; }
   if(!o.keepCloudId){ _loadedCloudJobId=null; }
   if(!o.keepPws){ _pwsOrder=[]; }
   try{ clearTimeout(_autoNestTimer); }catch(e){}
@@ -1661,7 +1665,7 @@ function _resetJobState(opts){
 
 async function cloudLoadJob(id){
   try{
-    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?id=eq.'+id+'&select=job_data,job_name,client_name',{headers:sbAuthH()});
+    const r=await fetch(SB_URL+'/rest/v1/tce_jobs?id=eq.'+id+'&select=job_data,job_name,client_name,cabinet_job',{headers:sbAuthH()});
     const rows=await r.json();
     if(!rows||!rows[0]||!rows[0].job_data)throw new Error('Job not found');
     const d=rows[0].job_data;
@@ -1711,6 +1715,7 @@ async function cloudLoadJob(id){
       // order doors and only the flat panels arrived — the doors vanished without a trace.
       _webDoors=(Array.isArray(d.doors)&&d.doors.length)?d.doors:null;
       _webJobRef=_jobRefTxt||null;
+      _cabinetJob=rows[0].cabinet_job||d.cabinetJob||null;
       if(d.source==='website'){
         pn=_jobRefTxt||_fromRow||note||_pnOwn||company||pn;
         if(company) window._pendingImportCustomer=company;   // pre-select the customer on Save
