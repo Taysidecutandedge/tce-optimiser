@@ -155,6 +155,21 @@
       fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
       frontsListedTopFirst: true,
     },
+    // Häfele Free Space 1.11 lift-up flap fitting (372.27.xxx), from Häfele's fitting sheet 733.23.205 (pages 4, 5, 11).
+    //   Carcass ends (both): 3 × Ø5 × 12 for the fitting's pre-mounted screws, 37 in from the front edge,
+    //     the first 102 below the underside of the top, then 2 more 32 apart (102 / 134 / 166).
+    //   Flap (inside face): mounting plate C, one each side: 2 × Ø5 × 12, 64 apart up/down. Häfele dimensions them from the
+    //     carcass inside lines drawn on the flap: the top hole 12 below the underside of the top (A1 + 12 from the flap's
+    //     top edge, A1 = flap top edge to the top's underside) and 25 in from the end's inside face (A2 + 25 from the
+    //     flap's side edge, A2 = flap side edge to the end's inside face). Overlay flaps only.
+    //   reach: the fitting hangs about this far below the underside of the top (Häfele: 173 body) — adjustable shelves
+    //     are kept below it, else a shelf at the front would hit the mechanism. Frame flaps need a rail of at least 26 + A1.
+    freeSpace: {
+      match: 'free\\s*space',
+      side: { dia: 5, depth: 12, fromFront: 37, firstBelowTop: 102, step: 32, count: 3 },
+      flap: { dia: 5, depth: 12, belowTop: 12, pair: 64, fromSide: 25 },
+      reach: 175,
+    },
     // One Ø5 screw hole for every drawer runner system (LEGRABOX, Matrix Box Slim, Matrix Runner UM A)
     runnerScrew: { dia: 5, depth: 15 },
     railWidth: 100,
@@ -264,7 +279,8 @@
     const rb = cab.robotBay && Number(cab.robotBay.shelfUnderside) > 0 ? cab.robotBay : null;
     const rbShelf = rb ? Number(rb.shelfUnderside) : 0;
     const hasTop = parts.some(p => p.role === 'top');
-    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, hasTop, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf,
+    const flap = flapOf(cab, parts) || null;
+    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, hasTop, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf, flap,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -311,6 +327,9 @@
       if (!(h === side || h === 'pair')) continue;
       ops.push(...plateHoles(d, cab, g));
     }
+
+    // Free Space 1.11 lift-up flap fitting: both ends
+    if (g.flap) ops.push(...freeSpaceSideHoles(g));
 
     // Drawer runner holes (LEGRABOX or Matrix Box Slim)
     const rs = runnerSystem(cab);
@@ -474,25 +493,50 @@
     }
     return ops;
   }
+  // Free Space 1.11: does this cabinet have a lift-up flap on it?
+  const flapOf = (cab, parts) => parts.find(p => p.role === 'flap' &&
+      new RegExp(RULES.freeSpace.match, 'i').test(String(p.fitting || (cab.flap && cab.flap.fitting) || 'Free Space')));
+  // the fitting's screw holes in a carcass end (end coordinates: X up from the bottom edge, Y from the front)
+  function freeSpaceSideHoles(g) {
+    const S = RULES.freeSpace.side, ops = [];
+    for (let i = 0; i < S.count; i++) ops.push(hole(g.H - g.t - S.firstBelowTop - i * S.step, S.fromFront, S.dia, S.depth, 'Free Space'));
+    return ops;
+  }
+  // mounting plate holes on the flap (door frame: X up from the flap's bottom edge, Y across, inside face up)
+  function freeSpaceFlapOps(part, cab, g, warn) {
+    const F = RULES.freeSpace.flap, L = Number(part.length), W = Number(part.width);
+    const cabW = Number(cab.width) || W + 3;
+    const a1 = doorOffset(part, g) + L - (g.H - g.t);          // flap top edge to the underside of the top
+    const a2 = (cabW - W) / 2 + g.t;                            // flap side edge to the end's inside face
+    if (!(a1 >= 0 && a2 > 0)) { warn(`${cab.cabinetId} ${part.partId}: lift-up flap doesn't overlay the carcass — Free Space holes not drilled (use the Häfele template)`); return []; }
+    const x1 = L - a1 - F.belowTop, ops = [];
+    for (const x of [x1, x1 - F.pair]) for (const y of [a2 + F.fromSide, W - a2 - F.fromSide]) ops.push(hole(x, y, F.dia, F.depth, 'Free Space'));
+    return ops;
+  }
   // shelf-pin groups (hole, +32, -32) moved clear of the hinge plates (Rob, Dec 2026: plate holes landed on the front pins).
   // The plates of every hinged door count, so both ends keep their shelves level. A group moves up or down in 32 steps;
   // if no position within 4 steps is clear, the front pins that clash are left out and a warning is given.
   function clearShelfCentres(cs, cab, g, doors, part) {
     const S = RULES.shelfPins, need = (RULES.shelfPins.plateClear != null ? RULES.shelfPins.plateClear : 6);
-    const plates = doors.flatMap(d => plateHoles(d, cab, g));
+    // Free Space 1.11 flap: its screw holes count like plate holes, and a shelf must sit below the fitting
+    // (top face of a shelf on the highest pin no higher than the underside of the top less the fitting's reach)
+    const flap = g.flap, plates = doors.flatMap(d => plateHoles(d, cab, g)).concat(flap ? freeSpaceSideHoles(g) : []);
     if (!plates.length) return cs.map(c => ({ c, skip: [] }));
     const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
     const pins = c => [-S.step, 0, S.step].flatMap(dx => [[c + dx, S.fromFront], [c + dx, yBack]]);
-    const hits = ([x, y]) => plates.some(o => Math.hypot(o.x - x, o.y - y) < (o.dia + S.dia) / 2 + need);
+    const roof = flap ? g.H - g.t - RULES.freeSpace.reach : Infinity;          // highest a shelf's top face may go
+    const above = ([x]) => x + S.pinBelowShelf + g.t > roof + 1e-9;
+    const hits = p => above(p) || plates.some(o => Math.hypot(o.x - p[0], o.y - p[1]) < (o.dia + S.dia) / 2 + need);
     const lo = (g.rb ? g.rbShelf + g.t : g.t) + S.step + S.dia, hi = g.H - g.t - S.step - S.dia;
+    const order = flap ? [0, -1, -2, -3, -4, -5, -6, 1, 2] : [0, 1, -1, 2, -2, 3, -3, 4, -4];   // under a flap fitting: look down first
     return cs.map(c0 => {
-      for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+      for (const k of order) {
         const c = c0 + k * S.step;
         if (c < lo || c > hi) continue;
         if (!pins(c).some(hits)) return { c, skip: [] };
       }
       const skip = pins(c0).filter(hits).map(([x, y]) => x + ',' + y);
-      WARN.push(`${cab.cabinetId} ${part.partId}: shelf pins at ${Math.round(c0)} clash with a hinge plate — ${skip.length} pin hole(s) left out`);
+      WARN.push(`${cab.cabinetId} ${part.partId}: shelf pins at ${Math.round(c0)} clash with a ${flap ? 'hinge plate or the Free Space fitting' : 'hinge plate'} — ${skip.length} pin hole(s) left out`);
       return { c: c0, skip };
     });
   }
@@ -658,10 +702,14 @@
             break;
           case 'flap': {
             // lift-up flap hinged at the top (cabinet builder v4.7): Häfele Free Space 1.11, one set per flap.
-            // No drilling rules yet: the fitting and the flap brackets are marked out from Häfele's template.
+            // Ends get the fitting's 3 screw holes (endOps), the flap gets the two mounting plates (sheet 733.23.205).
             const F = cab.flap || {};
             add('Häfele Free Space 1.11 set' + (F.model ? ' model ' + F.model + (F.article ? ' (' + F.article + ')' : '') : ' (model to pick)'), 1);
-            warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap — Free Space 1.11 holes not drilled yet (use the Häfele template)` + (F.model ? '' : ' and pick the fitting by hand'));
+            if (g.flap === p) {
+              ops = freeSpaceFlapOps(p, cab, g, w => warnings.push(w));
+              if (p.cutout) ops = ops.concat(cutoutOps(p));
+            } else warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap on a fitting with no drilling rules (${p.fitting}) — use the maker's template`);
+            if (!F.model) warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap — pick the Free Space model (B–F) by hand`);
             face = 'inside';
             break; }
           case 'shelf':
@@ -740,7 +788,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.14',
+    addFixings, partToDXF, version:'0.15',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
