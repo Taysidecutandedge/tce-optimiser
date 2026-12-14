@@ -189,7 +189,7 @@
       if (!warnings.includes(k)) warnings.push(k);
       return null;
     }
-    if (mp.role !== 'door' && mp.role !== 'drawer front') return null;
+    if (mp.role !== 'door' && mp.role !== 'drawer front' && mp.role !== 'flap') return null;   // flap = lift-up flap (hinged at top), machined like a door
     // Door Builder orders name their CNC style on each part (doorStyle; 'none' = plain slab). That wins over
     // Auto and over a style picked on the Sheets tab; only "Leave as slabs" switches it off.
     if (mp.doorStyle) {
@@ -330,7 +330,7 @@
     if (!mp || mp.cutout) return null;
     let name = mp.pull, edge = mp.pullEdge;
     if (assigned) { const a = String(assigned).split('|'); name = a[0]; if (a[1]) edge = a[1]; }
-    else if (mp.role !== 'door' && mp.role !== 'drawer front') return null;
+    else if (mp.role !== 'door' && mp.role !== 'drawer front' && mp.role !== 'flap') return null;
     if (!name || name === 'none') return null;
     const P = ((M.doors || {}).pulls || []).find(p => p.name === name);
     if (!P) {
@@ -340,6 +340,7 @@
     }
     edge = edge || P.edge || 'top';
     if (edge === 'side' && mp.role === 'drawer front') edge = 'top';
+    if (mp.role === 'flap') edge = 'bottom';   // a top-hinged flap is always pulled from its bottom edge
     if (!['top', 'bottom', 'side'].includes(edge)) edge = 'top';
     return { pull: P, edge };
   }

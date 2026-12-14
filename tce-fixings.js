@@ -615,6 +615,14 @@
               warnings.push(`${cab.cabinetId}: Matrix Box Slim front bracket pilots not added — need the front fixing template`);
             }
             break;
+          case 'flap': {
+            // lift-up flap hinged at the top (cabinet builder v4.7): Häfele Free Space 1.11, one set per flap.
+            // No drilling rules yet: the fitting and the flap brackets are marked out from Häfele's template.
+            const F = cab.flap || {};
+            add('Häfele Free Space 1.11 set' + (F.model ? ' model ' + F.model + (F.article ? ' (' + F.article + ')' : '') : ' (model to pick)'), 1);
+            warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap — Free Space 1.11 holes not drilled yet (use the Häfele template)` + (F.model ? '' : ' and pick the fitting by hand'));
+            face = 'inside';
+            break; }
           case 'shelf':
             if (g.fixedShelves.includes(p)) { ops = fixedShelfOps(p, g); face = 'underside'; }
             break;
@@ -691,7 +699,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.13',
+    addFixings, partToDXF, version:'0.14',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
