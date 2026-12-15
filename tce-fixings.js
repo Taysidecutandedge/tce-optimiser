@@ -47,6 +47,7 @@
       edgeBottom: 50,      // bottom / full top: first connector in from front and back
       edgeBack: 45,        // back: first connector in from top and bottom
       wallBackTop: 115,    // wall units: top back connector kept below the hanger cover caps (CC2 reaches 18+73.5+15 = 106.5)
+      hangerClear: 20,     // wall units: top back connector at least this far below the lowest hanger dowel hole (centre to centre)
       railAt: [30, 62],    // across a 100 mm top rail
       maxGap: { base: 220, wall: 220, tall: 300, 'drawer base': 220, media: 220, open: 220 },
     },
@@ -64,7 +65,7 @@
                   countSteps: [ { upTo: 750, count: 2 }, { upTo: 1500, count: 3 }, { upTo: 2100, count: 4 }, { upTo: 99999, count: 5 } ] },
     legs: { dia: 10.4, depth: 11, square: 64, fromEnd: 56.5, frontCentre: 108.5, backCentre: 76, clearance: 3,   // Cabineo kept this clear of leg holes
             middleIfOver: 600 },               // TBC: add a middle pair when the bottom is longer than this
-    backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150 },
+    backScrews: { dia: 3.2, fromEdge: 31.8, maxGap: 150, top: true },   // top: also screw the back into the top / back rail
     // Italiana Ferramenta LIBRA H2 cabinet hanger (63420020ZN), fixed under the top, behind the back (16–21 void).
     //   End: 4 × Ø10 dowel holes, first 37 below the underside of the top, then every 32,
     //        5 behind the back panel's rear face (15 from the rear edge with the back set in 20).
@@ -154,6 +155,21 @@
       fixing: 'system', dia: 5, depth: 13, pilotDia: 2.5, pilotDepth: 3,
       frontsListedTopFirst: true,
     },
+    // Häfele Free Space 1.11 lift-up flap fitting (372.27.xxx), from Häfele's fitting sheet 733.23.205 (pages 4, 5, 11).
+    //   Carcass ends (both): 3 × Ø5 × 12 for the fitting's pre-mounted screws, 37 in from the front edge,
+    //     the first 102 below the underside of the top, then 2 more 32 apart (102 / 134 / 166).
+    //   Flap (inside face): mounting plate C, one each side: 2 × Ø5 × 12, 64 apart up/down. Häfele dimensions them from the
+    //     carcass inside lines drawn on the flap: the top hole 12 below the underside of the top (A1 + 12 from the flap's
+    //     top edge, A1 = flap top edge to the top's underside) and 25 in from the end's inside face (A2 + 25 from the
+    //     flap's side edge, A2 = flap side edge to the end's inside face). Overlay flaps only.
+    //   reach: the fitting hangs about this far below the underside of the top (Häfele: 173 body) — adjustable shelves
+    //     are kept below it, else a shelf at the front would hit the mechanism. Frame flaps need a rail of at least 26 + A1.
+    freeSpace: {
+      match: 'free\\s*space',
+      side: { dia: 5, depth: 12, fromFront: 37, firstBelowTop: 102, step: 32, count: 3 },
+      flap: { dia: 5, depth: 12, belowTop: 12, pair: 64, fromSide: 25 },
+      reach: 175,
+    },
     // One Ø5 screw hole for every drawer runner system (LEGRABOX, Matrix Box Slim, Matrix Runner UM A)
     runnerScrew: { dia: 5, depth: 15 },
     railWidth: 100,
@@ -228,6 +244,14 @@
     return ops;
   }
   const pilot = (x, y) => hole(x, y, RULES.cabineo.pilotDia, RULES.cabineo.pilotDepth, 'Cabineo');
+  // distance from the top of the end down to the highest back connector. Wall units: below the cover caps AND below the
+  // hanger's dowel holes in the ends (they sit 5 behind the back, only ~11 from the connector pilots — Rob, Dec 2026)
+  function backTopGap(g) {
+    const C = RULES.cabineo;
+    if (g.k !== 'wall') return C.edgeBack;
+    const Hh = RULES.hanger.endHoles;
+    return Math.max(C.wallBackTop, g.t + Hh.firstBelowTop + (Hh.count - 1) * Hh.step + (C.hangerClear || 0));
+  }
 
   // ---------------------------------------------------------------
   // per-cabinet geometry the rules need
@@ -254,7 +278,9 @@
     //   robotBay.shelfUnderside = that shelf's underside, measured up from the bottom edge of the ends.
     const rb = cab.robotBay && Number(cab.robotBay.shelfUnderside) > 0 ? cab.robotBay : null;
     const rbShelf = rb ? Number(rb.shelfUnderside) : 0;
-    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf,
+    const hasTop = parts.some(p => p.role === 'top');
+    const flap = flapOf(cab, parts) || null;
+    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, hasTop, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf, flap,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -277,7 +303,7 @@
     if (g.backStrips.length) {
       for (const sp of g.backStrips) for (const x of stripXs(sp, g)) ops.push(pilot(x, g.backFace - f));
     } else {
-      for (const x of spread(C.edgeBack, g.H - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) ops.push(pilot(x, g.backFace - f));
+      for (const x of spread(C.edgeBack, g.H - backTopGap(g), g.maxGap)) ops.push(pilot(x, g.backFace - f));
     }
     // fixed shelves: pilot 5.8 above the shelf's underside, across the shelf's depth
     for (const sh of g.fixedShelves) for (const y of fixedShelfYs(sh, g)) ops.push(pilot(Number(sh.position) + f, y));
@@ -286,11 +312,10 @@
     const S = RULES.shelfPins;
     const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
     {
-      const cs = shelfHeights(cab, g);
-      for (const c of cs) {
+      const cs = clearShelfCentres(shelfHeights(cab, g), cab, g, doors, part);
+      for (const { c, skip } of cs) {
         for (const dx of [-S.step, 0, S.step]) {
-          ops.push(hole(c + dx, S.fromFront, S.dia, S.depth, 'Shelf Pin'));
-          ops.push(hole(c + dx, yBack, S.dia, S.depth, 'Shelf Pin'));
+          for (const y of [S.fromFront, yBack]) if (!skip.includes(r1(c + dx) + ',' + r1(y)) && !skip.includes((c + dx) + ',' + y)) ops.push(hole(c + dx, y, S.dia, S.depth, 'Shelf Pin'));
         }
       }
     }
@@ -300,31 +325,11 @@
     for (const d of doors) {
       const h = (d.hinge || '').toLowerCase();
       if (!(h === side || h === 'pair')) continue;
-      const make = makeOf(cab), P = RULES.hingePlate, count = hingeCount(Number(d.length), make);
-      for (const c of hingeCentres(d, g, count)) {
-        if (make === 'hafele') {
-          const Q = RULES.hafelePlate, t = String((cab.doors && cab.doors.plate) || Q.type).toLowerCase();
-          const qd = Q.fixing === 'hospa' ? Q.pilotDia : Q.dia, qdep = Q.fixing === 'hospa' ? Q.pilotDepth : Q.depth;
-          if (t.startsWith('lin')) {
-            ops.push(hole(c, Q.linearFirst, qd, qdep, 'Hinge Clip'), hole(c, Q.linearFirst + Q.pair, qd, qdep, 'Hinge Clip'));
-          } else {
-            const y = Q.centreFromFront, h2 = Q.pair / 2;
-            ops.push(hole(c - h2, y, qd, qdep, 'Hinge Clip'), hole(c + h2, y, qd, qdep, 'Hinge Clip'),
-                     hole(c, y - h2, qd, qdep, 'Hinge Clip'), hole(c, y + h2, qd, qdep, 'Hinge Clip'));
-          }
-          continue;
-        }
-        const pd = P.fixing === 'pilot' ? P.pilotDia : P.dia, pdep = P.fixing === 'pilot' ? P.pilotDepth : P.depth;
-        const type = String((cab.doors && cab.doors.plate) || P.type).toLowerCase();
-        if (type.startsWith('horiz')) {
-          ops.push(hole(c, P.horizFirst, pd, pdep, 'Hinge Clip'));
-          ops.push(hole(c, P.horizFirst + P.pair, pd, pdep, 'Hinge Clip'));
-        } else {
-          ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
-          ops.push(hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
-        }
-      }
+      ops.push(...plateHoles(d, cab, g));
     }
+
+    // Free Space 1.11 lift-up flap fitting: both ends
+    if (g.flap) ops.push(...freeSpaceSideHoles(g));
 
     // Drawer runner holes (LEGRABOX or Matrix Box Slim)
     const rs = runnerSystem(cab);
@@ -462,6 +467,79 @@
     const lo = off - 2.5 + P.fromEnd, hi = off + L + 2.5 - P.fromEnd;
     return spread(lo, hi, (hi - lo) / Math.max(1, count - 1));
   }
+  // the hinge mounting-plate holes on the carcass end for one door (end coordinates: X up from the bottom edge, Y from the front)
+  function plateHoles(d, cab, g) {
+    const ops = [], make = makeOf(cab), P = RULES.hingePlate, count = hingeCount(Number(d.length), make);
+    for (const c of hingeCentres(d, g, count)) {
+      if (make === 'hafele') {
+        const Q = RULES.hafelePlate, t = String((cab.doors && cab.doors.plate) || Q.type).toLowerCase();
+        const qd = Q.fixing === 'hospa' ? Q.pilotDia : Q.dia, qdep = Q.fixing === 'hospa' ? Q.pilotDepth : Q.depth;
+        if (t.startsWith('lin')) {
+          ops.push(hole(c, Q.linearFirst, qd, qdep, 'Hinge Clip'), hole(c, Q.linearFirst + Q.pair, qd, qdep, 'Hinge Clip'));
+        } else {
+          const y = Q.centreFromFront, h2 = Q.pair / 2;
+          ops.push(hole(c - h2, y, qd, qdep, 'Hinge Clip'), hole(c + h2, y, qd, qdep, 'Hinge Clip'),
+                   hole(c, y - h2, qd, qdep, 'Hinge Clip'), hole(c, y + h2, qd, qdep, 'Hinge Clip'));
+        }
+        continue;
+      }
+      const pd = P.fixing === 'pilot' ? P.pilotDia : P.dia, pdep = P.fixing === 'pilot' ? P.pilotDepth : P.depth;
+      const type = String((cab.doors && cab.doors.plate) || P.type).toLowerCase();
+      if (type.startsWith('horiz')) {
+        ops.push(hole(c, P.horizFirst, pd, pdep, 'Hinge Clip'), hole(c, P.horizFirst + P.pair, pd, pdep, 'Hinge Clip'));
+      } else {
+        ops.push(hole(c - P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'), hole(c + P.pair / 2, P.fromFront, pd, pdep, 'Hinge Clip'));
+      }
+    }
+    return ops;
+  }
+  // Free Space 1.11: does this cabinet have a lift-up flap on it?
+  const flapOf = (cab, parts) => parts.find(p => p.role === 'flap' &&
+      new RegExp(RULES.freeSpace.match, 'i').test(String(p.fitting || (cab.flap && cab.flap.fitting) || 'Free Space')));
+  // the fitting's screw holes in a carcass end (end coordinates: X up from the bottom edge, Y from the front)
+  function freeSpaceSideHoles(g) {
+    const S = RULES.freeSpace.side, ops = [];
+    for (let i = 0; i < S.count; i++) ops.push(hole(g.H - g.t - S.firstBelowTop - i * S.step, S.fromFront, S.dia, S.depth, 'Free Space'));
+    return ops;
+  }
+  // mounting plate holes on the flap (door frame: X up from the flap's bottom edge, Y across, inside face up)
+  function freeSpaceFlapOps(part, cab, g, warn) {
+    const F = RULES.freeSpace.flap, L = Number(part.length), W = Number(part.width);
+    const cabW = Number(cab.width) || W + 3;
+    const a1 = doorOffset(part, g) + L - (g.H - g.t);          // flap top edge to the underside of the top
+    const a2 = (cabW - W) / 2 + g.t;                            // flap side edge to the end's inside face
+    if (!(a1 >= 0 && a2 > 0)) { warn(`${cab.cabinetId} ${part.partId}: lift-up flap doesn't overlay the carcass — Free Space holes not drilled (use the Häfele template)`); return []; }
+    const x1 = L - a1 - F.belowTop, ops = [];
+    for (const x of [x1, x1 - F.pair]) for (const y of [a2 + F.fromSide, W - a2 - F.fromSide]) ops.push(hole(x, y, F.dia, F.depth, 'Free Space'));
+    return ops;
+  }
+  // shelf-pin groups (hole, +32, -32) moved clear of the hinge plates (Rob, Dec 2026: plate holes landed on the front pins).
+  // The plates of every hinged door count, so both ends keep their shelves level. A group moves up or down in 32 steps;
+  // if no position within 4 steps is clear, the front pins that clash are left out and a warning is given.
+  function clearShelfCentres(cs, cab, g, doors, part) {
+    const S = RULES.shelfPins, need = (RULES.shelfPins.plateClear != null ? RULES.shelfPins.plateClear : 6);
+    // Free Space 1.11 flap: its screw holes count like plate holes, and a shelf must sit below the fitting
+    // (top face of a shelf on the highest pin no higher than the underside of the top less the fitting's reach)
+    const flap = g.flap, plates = doors.flatMap(d => plateHoles(d, cab, g)).concat(flap ? freeSpaceSideHoles(g) : []);
+    if (!plates.length) return cs.map(c => ({ c, skip: [] }));
+    const yBack = S.backRowFrom === 'rearEdge' ? g.D - S.fromBack : g.innerDepth - S.fromBack;
+    const pins = c => [-S.step, 0, S.step].flatMap(dx => [[c + dx, S.fromFront], [c + dx, yBack]]);
+    const roof = flap ? g.H - g.t - RULES.freeSpace.reach : Infinity;          // highest a shelf's top face may go
+    const above = ([x]) => x + S.pinBelowShelf + g.t > roof + 1e-9;
+    const hits = p => above(p) || plates.some(o => Math.hypot(o.x - p[0], o.y - p[1]) < (o.dia + S.dia) / 2 + need);
+    const lo = (g.rb ? g.rbShelf + g.t : g.t) + S.step + S.dia, hi = g.H - g.t - S.step - S.dia;
+    const order = flap ? [0, -1, -2, -3, -4, -5, -6, 1, 2] : [0, 1, -1, 2, -2, 3, -3, 4, -4];   // under a flap fitting: look down first
+    return cs.map(c0 => {
+      for (const k of order) {
+        const c = c0 + k * S.step;
+        if (c < lo || c > hi) continue;
+        if (!pins(c).some(hits)) return { c, skip: [] };
+      }
+      const skip = pins(c0).filter(hits).map(([x, y]) => x + ',' + y);
+      WARN.push(`${cab.cabinetId} ${part.partId}: shelf pins at ${Math.round(c0)} clash with a ${flap ? 'hinge plate or the Free Space fitting' : 'hinge plate'} — ${skip.length} pin hole(s) left out`);
+      return { c: c0, skip };
+    });
+  }
   function doorOps(part, cab, g) {
     const Hs = RULES.hinges, P = RULES.hingePlate;
     const makeKey = makeOf(cab);
@@ -497,9 +575,11 @@
     // Cabineo pockets in both short edges into the ends; the bottom strip is also screwed into the bottom's edge.
     const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
     for (const y of spread(C.edgeBack, W - C.edgeBack, g.maxGap)) ops.push(...cabineoPocket(part, 'x0', y), ...cabineoPocket(part, 'xL', y));
+    const S = RULES.backScrews;
     if (String(part.position).toLowerCase() !== 'top') {
-      const S = RULES.backScrews;
       for (const x of spread(S.fromEdge, L - S.fromEdge, S.maxGap)) ops.push(through(x, g.t / 2, S.dia, 'Screw'));
+    } else if (S.top !== false && (g.hasTop || g.hasRails)) {
+      for (const x of spread(S.fromEdge, L - S.fromEdge, S.maxGap)) ops.push(through(x, W - g.t / 2, S.dia, 'Screw'));
     }
     return ops;
   }
@@ -543,13 +623,18 @@
 
   function backOps(part, cab, g) {
     const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
-    for (const x of spread(C.edgeBack, L - (g.k === 'wall' ? C.wallBackTop : C.edgeBack), g.maxGap)) {
+    for (const x of spread(C.edgeBack, L - backTopGap(g), g.maxGap)) {
       ops.push(...cabineoPocket(part, 'y0', x), ...cabineoPocket(part, 'yW', x));
     }
     // screws through the back into the bottom's edge (centre of the bottom's thickness);
     // robot garage: into the edge of the fixed shelf over the bay instead, plus the cable cut-out for the dock
     const S = RULES.backScrews, sx = g.rb ? g.rbShelf + g.t / 2 : g.t / 2;
     for (const y of spread(S.fromEdge, W - S.fromEdge, S.maxGap)) ops.push(through(sx, y, S.dia, 'Screw'));
+    // and into the top's (or back rail's) edge along the top (Rob, Dec 2026). Wall units: start clear of the hanger cover caps.
+    if (S.top !== false && (g.hasTop || g.hasRails)) {
+      const e = g.k === 'wall' ? Math.max(S.fromEdge, RULES.hanger.backCutout.fromSide + RULES.hanger.backCutout.dia / 2 + 15) : S.fromEdge;
+      for (const y of spread(e, W - e, S.maxGap)) ops.push(through(L - g.t / 2, y, S.dia, 'Screw'));
+    }
     if (part.cutout) ops.push(...cutoutOps(part));
     if (g.k === 'wall') {
       const B = RULES.hanger.backCutout;
@@ -617,10 +702,14 @@
             break;
           case 'flap': {
             // lift-up flap hinged at the top (cabinet builder v4.7): Häfele Free Space 1.11, one set per flap.
-            // No drilling rules yet: the fitting and the flap brackets are marked out from Häfele's template.
+            // Ends get the fitting's 3 screw holes (endOps), the flap gets the two mounting plates (sheet 733.23.205).
             const F = cab.flap || {};
             add('Häfele Free Space 1.11 set' + (F.model ? ' model ' + F.model + (F.article ? ' (' + F.article + ')' : '') : ' (model to pick)'), 1);
-            warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap — Free Space 1.11 holes not drilled yet (use the Häfele template)` + (F.model ? '' : ' and pick the fitting by hand'));
+            if (g.flap === p) {
+              ops = freeSpaceFlapOps(p, cab, g, w => warnings.push(w));
+              if (p.cutout) ops = ops.concat(cutoutOps(p));
+            } else warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap on a fitting with no drilling rules (${p.fitting}) — use the maker's template`);
+            if (!F.model) warnings.push(`${cab.cabinetId} ${p.partId}: lift-up flap — pick the Free Space model (B–F) by hand`);
             face = 'inside';
             break; }
           case 'shelf':
@@ -641,7 +730,7 @@
         if (ops.some(o => o.side === 'back')) flip = true;   // two-sided: the board is flipped for its back-side holes
         outParts.push(Object.assign({}, p, { face, flip, ops }));
         for (const o of ops) if (o.purpose === 'Cabineo' && o.dia === RULES.cabineo.pilotDia) add('Cabineo connector', 1);
-        for (const o of ops) if (o.purpose === 'Screw') add('Screw (back to bottom)', 1);
+        for (const o of ops) if (o.purpose === 'Screw') add('Screw (back to top / bottom)', 1);
         for (const o of ops) if (o.purpose === 'Divider screw') add('Screw (divider)', 1);
         for (const o of ops) if (o.purpose === 'Hinge Clip') add('Hinge plate holes', 1);
         if (p.role === 'bottom' && (cab.mounting || '').startsWith('legs')) add('Adjustable leg', ops.filter(o => o.purpose === 'Leg').length / 4);
@@ -699,7 +788,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.14',
+    addFixings, partToDXF, version:'0.15',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
