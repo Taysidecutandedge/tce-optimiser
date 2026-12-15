@@ -1,4 +1,4 @@
-<div id="tceTradeWrap" style="margin:0 auto;max-width:100%"><iframe id="tceTrade" title="TCE trade orders" style="display:block;width:100%;min-height:80vh;border:0;background:#eef0ed"></iframe></div>
+<div id="tceTradeWrap" style="margin:0 auto;max-width:100%"><iframe id="tceTrade" title="TCE trade orders" style="display:block;width:100%;min-height:80vh;border:0;background:#eef0ed"></iframe><p style="text-align:center;font-size:13px;opacity:.6;margin:8px 0">Tayside Cut &amp; Edge trade orders</p></div>
 <script type="text/plain" id="tceTradeSrc"><!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -406,7 +406,10 @@ if(S.signed)api('me').then(r=>{ME=r.me;route();}).catch(()=>{});
 </body>
 </html>
 </script>
-<script>(function(){var f=document.getElementById('tceTrade'),s=document.getElementById('tceTradeSrc').textContent.replace(/<\\\/script/g,'</'+'script');
+<script>(function(){var w=document.getElementById('tceTradeWrap'),sec=w.closest('section.page-section,section');
+/* Squarespace's block grid is too narrow for the portal: move it out under the section, full width, and hide the empty section */
+if(sec&&sec.parentNode){sec.parentNode.insertBefore(w,sec.nextSibling);sec.style.display='none';w.style.padding='0';}
+var f=document.getElementById('tceTrade'),s=document.getElementById('tceTradeSrc').textContent.replace(/<\\\/script/g,'</'+'script');
 f.srcdoc=s;f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;var fit=function(){f.style.height=Math.max(d.documentElement.scrollHeight,600)+'px';};fit();new ResizeObserver(fit).observe(d.documentElement);
 d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)setTimeout(function(){window.scrollTo(0,f.getBoundingClientRect().top+window.scrollY-80);},0);});});})();</script>
-<p style="text-align:center;font-size:13px;opacity:.6;margin:8px 0">Tayside Cut &amp; Edge trade orders</p>
+<div style="display:none"></div>
