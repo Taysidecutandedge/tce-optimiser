@@ -367,7 +367,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();showErr('l
   try{signedIn(await api('login',{email:$('em').value,password:$('pw').value}));$('pw').value='';}catch(x){showErr('loginErr',x.message);}finally{$('loginBtn').disabled=false;}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();showErr('setupErr','');
   if($('pw1').value.length<10)return showErr('setupErr','Use at least 10 characters.');if($('pw1').value!==$('pw2').value)return showErr('setupErr','The two passwords are different.');
-  $('setupBtn').disabled=true;try{const tok=location.hash.slice(7);history.replaceState(null,'',location.pathname+location.search);signedIn(await api('setup',{setup:tok,password:$('pw1').value}));$('pw1').value=$('pw2').value='';}catch(x){showErr('setupErr',x.message);}finally{$('setupBtn').disabled=false;}});
+  $('setupBtn').disabled=true;try{const tok=location.hash.slice(7);try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}signedIn(await api('setup',{setup:tok,password:$('pw1').value}));$('pw1').value=$('pw2').value='';}catch(x){showErr('setupErr',x.message);}finally{$('setupBtn').disabled=false;}});
 $('out').onclick=async e=>{e.preventDefault();try{await api('logout');}catch(x){}localStorage.removeItem(TOKEN_KEY);S.signed=false;ME=null;location.hash='login';route();};
 $('addWall').onclick=()=>{const w=newWall(),c=cur();w.outside=c.outside;w.inside=c.inside;S.walls.push(w);S.sel=S.walls.length-1;upd();$('ref').focus();};
 $('dupWall').onclick=()=>{const w={...cur(),id:Date.now(),ref:''};S.walls.splice(S.sel+1,0,w);S.sel++;upd();$('ref').focus();};
@@ -412,6 +412,8 @@ if(sec&&sec.parentNode){sec.parentNode.insertBefore(w,sec.nextSibling);sec.style
 /* the site menu is fixed over the top of the page: start the portal below it */
 var clear=function(){var n=[].slice.call(document.querySelectorAll('nav,header')).filter(function(e){return getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().height>0;})[0];w.style.paddingTop='0';if(!n)return;var g=n.getBoundingClientRect().bottom-(w.getBoundingClientRect().top+window.scrollY);if(g>0)w.style.paddingTop=(g+4)+'px';};clear();addEventListener('resize',clear);
 var f=document.getElementById('tceTrade'),s=document.getElementById('tceTradeSrc').textContent.replace(/<\\\/script/g,'</'+'script');
-f.srcdoc=s;f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;var fit=function(){f.style.height=Math.max(d.documentElement.scrollHeight,600)+'px';};fit();new ResizeObserver(fit).observe(d.documentElement);
+f.srcdoc=s;f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;
+/* set-password links (#setup=...) arrive on this page's address: hand them to the portal */
+if(location.hash.indexOf('#setup=')===0){var h=location.hash;history.replaceState(null,'',location.pathname+location.search);f.contentWindow.location.hash=h;}var fit=function(){f.style.height=Math.max(d.documentElement.scrollHeight,600)+'px';};fit();new ResizeObserver(fit).observe(d.documentElement);
 d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)setTimeout(function(){window.scrollTo(0,f.getBoundingClientRect().top+window.scrollY-80);},0);});});})();</script>
 <div style="display:none"></div>

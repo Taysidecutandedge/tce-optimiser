@@ -366,7 +366,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();showErr('l
   try{signedIn(await api('login',{email:$('em').value,password:$('pw').value}));$('pw').value='';}catch(x){showErr('loginErr',x.message);}finally{$('loginBtn').disabled=false;}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();showErr('setupErr','');
   if($('pw1').value.length<10)return showErr('setupErr','Use at least 10 characters.');if($('pw1').value!==$('pw2').value)return showErr('setupErr','The two passwords are different.');
-  $('setupBtn').disabled=true;try{const tok=location.hash.slice(7);history.replaceState(null,'',location.pathname+location.search);signedIn(await api('setup',{setup:tok,password:$('pw1').value}));$('pw1').value=$('pw2').value='';}catch(x){showErr('setupErr',x.message);}finally{$('setupBtn').disabled=false;}});
+  $('setupBtn').disabled=true;try{const tok=location.hash.slice(7);try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}signedIn(await api('setup',{setup:tok,password:$('pw1').value}));$('pw1').value=$('pw2').value='';}catch(x){showErr('setupErr',x.message);}finally{$('setupBtn').disabled=false;}});
 $('out').onclick=async e=>{e.preventDefault();try{await api('logout');}catch(x){}localStorage.removeItem(TOKEN_KEY);S.signed=false;ME=null;location.hash='login';route();};
 $('addWall').onclick=()=>{const w=newWall(),c=cur();w.outside=c.outside;w.inside=c.inside;S.walls.push(w);S.sel=S.walls.length-1;upd();$('ref').focus();};
 $('dupWall').onclick=()=>{const w={...cur(),id:Date.now(),ref:''};S.walls.splice(S.sel+1,0,w);S.sel++;upd();$('ref').focus();};
