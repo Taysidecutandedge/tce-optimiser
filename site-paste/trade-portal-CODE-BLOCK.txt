@@ -409,6 +409,8 @@ if(S.signed)api('me').then(r=>{ME=r.me;route();}).catch(()=>{});
 <script>(function(){var w=document.getElementById('tceTradeWrap'),sec=w.closest('section.page-section,section');
 /* Squarespace's block grid is too narrow for the portal: move it out under the section, full width, and hide the empty section */
 if(sec&&sec.parentNode){sec.parentNode.insertBefore(w,sec.nextSibling);sec.style.display='none';w.style.padding='0';}
+/* the site menu is fixed over the top of the page: start the portal below it */
+var clear=function(){var n=[].slice.call(document.querySelectorAll('nav,header')).filter(function(e){return getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().height>0;})[0];w.style.paddingTop='0';if(!n)return;var g=n.getBoundingClientRect().bottom-(w.getBoundingClientRect().top+window.scrollY);if(g>0)w.style.paddingTop=(g+4)+'px';};clear();addEventListener('resize',clear);
 var f=document.getElementById('tceTrade'),s=document.getElementById('tceTradeSrc').textContent.replace(/<\\\/script/g,'</'+'script');
 f.srcdoc=s;f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;var fit=function(){f.style.height=Math.max(d.documentElement.scrollHeight,600)+'px';};fit();new ResizeObserver(fit).observe(d.documentElement);
 d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)setTimeout(function(){window.scrollTo(0,f.getBoundingClientRect().top+window.scrollY-80);},0);});});})();</script>
