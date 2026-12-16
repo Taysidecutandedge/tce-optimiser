@@ -30,7 +30,7 @@ async function session(token: unknown) {
   if (typeof token !== "string" || token.length < 32) return null;
   const { data } = await db.from("tce_trade_sessions").select("user_id, expires_at").eq("token_hash", await sha(token)).maybeSingle();
   if (!data || new Date(data.expires_at) < new Date()) return null;
-  const { data: u } = await db.from("tce_trade_users").select("id, email, name, active, account_id, tce_trade_accounts(id, company, ref_prefix, range_key, active)").eq("id", data.user_id).maybeSingle();
+  const { data: u } = await db.from("tce_trade_users").select("id, email, name, active, is_admin, account_id, tce_trade_accounts(id, company, ref_prefix, range_key, active)").eq("id", data.user_id).maybeSingle();
   const a: any = (u as any)?.tce_trade_accounts;
   if (!u || !u.active || !a?.active) return null;
   return { user: u, account: a };
@@ -42,7 +42,11 @@ async function startSession(userId: string) {
   await db.from("tce_trade_sessions").delete().lt("expires_at", new Date().toISOString());
   return token;
 }
-const pub = (s: any) => ({ email: s.user.email, name: s.user.name, company: s.account.company, range: s.account.range_key });
+const pub = (s: any) => ({ email: s.user.email, name: s.user.name, company: s.account.company, range: s.account.range_key, admin: !!s.user.is_admin });
+// activity log for TCE: sign-ins, draft edits (one row per editing spell, with the draft before and after) and orders
+async function logEvent(s: any, kind: string, extra: Record<string, unknown> = {}) {
+  try { await db.from("tce_trade_events").insert({ account_id: s.account.id, user_id: s.user.id, kind, ...extra }); } catch (e) { console.error("log", e); }
+}
 
 // email through Resend (same account as tce-send-quote). A failed email never fails the order: it's already in Cloud Jobs.
 async function mail(to: string, subject: string, text: string, replyTo?: string) {
@@ -84,6 +88,7 @@ Deno.serve(async (req) => {
       }
       const token = await startSession(id as string), s = await session(token);
       if (!s) return j({ error: "This account is switched off. Call TCE." }, 403);
+      await logEvent(s, "login");
       return j({ token, me: pub(s) });
     }
 
@@ -95,6 +100,7 @@ Deno.serve(async (req) => {
       await db.rpc("tce_trade_set_pw", { p_user: u.id, p_pw: pw });
       await db.from("tce_trade_sessions").delete().eq("user_id", u.id);
       const token = await startSession(u.id), s = await session(token);
+      if (s) await logEvent(s, "login", { note: "set password" });
       return j({ token, me: s ? pub(s) : null });
     }
 
@@ -114,8 +120,35 @@ Deno.serve(async (req) => {
       const walls = Array.isArray(b.walls) ? b.walls.slice(0, MAX_WALLS) : [];
       if (JSON.stringify(walls).length > 400000) return j({ error: "Order too big to save." }, 413);
       const at = new Date().toISOString();
+      const { data: old } = await db.from("tce_trade_accounts").select("draft").eq("id", s.account.id).maybeSingle();
+      const before = Array.isArray((old as any)?.draft?.walls) ? (old as any).draft.walls : [];
       await db.from("tce_trade_accounts").update({ draft: { walls }, draft_at: at }).eq("id", s.account.id);
+      if (JSON.stringify(before) !== JSON.stringify(walls)) {
+        // same person still editing (last save under 20 minutes ago): extend that row, keeping the draft as it was before they started
+        const { data: last } = await db.from("tce_trade_events").select("id, at").eq("user_id", s.user.id).eq("kind", "draft").order("at", { ascending: false }).limit(1).maybeSingle();
+        if (last && Date.now() - new Date(last.at).getTime() < 20 * 6e4) await db.from("tce_trade_events").update({ after: walls, at }).eq("id", last.id);
+        else await logEvent(s, "draft", { before, after: walls, at, started_at: at });
+      }
       return j({ ok: true, at });
+    }
+
+    // TCE only: who has logins, when they last signed in, and what they changed
+    if (act === "admin") {
+      if (!s.user.is_admin) return j({ error: "Not allowed." }, 403);
+      const [{ data: us }, { data: ac }, { data: ev }] = await Promise.all([
+        db.from("tce_trade_users").select("id, email, name, active, is_admin, last_login, pw_hash, setup_expires, account_id").order("email"),
+        db.from("tce_trade_accounts").select("id, company, ref_prefix, active, draft_at, draft"),
+        db.from("tce_trade_events").select("id, account_id, user_id, kind, at, started_at, before, after, note").order("at", { ascending: false }).limit(200),
+      ]);
+      const acc = new Map<string, any>((ac ?? []).map((a: any) => [a.id, a]));
+      const usr = new Map<string, any>((us ?? []).map((u: any) => [u.id, u]));
+      return j({
+        accounts: (ac ?? []).map((a: any) => ({ company: a.company, prefix: a.ref_prefix, active: a.active, draftAt: a.draft_at, draftWalls: Array.isArray(a.draft?.walls) ? a.draft.walls.length : 0 })),
+        users: (us ?? []).map((u: any) => ({ email: u.email, name: u.name, active: u.active, admin: u.is_admin, lastLogin: u.last_login, passwordSet: !!u.pw_hash,
+          linkExpires: u.pw_hash ? null : u.setup_expires, company: acc.get(u.account_id)?.company ?? "" })),
+        events: (ev ?? []).map((e: any) => ({ kind: e.kind, at: e.at, from: e.started_at, note: e.note, before: e.before, after: e.after,
+          who: usr.get(e.user_id)?.name || usr.get(e.user_id)?.email || "", email: usr.get(e.user_id)?.email || "", company: acc.get(e.account_id)?.company ?? "" })),
+      });
     }
 
     if (act === "orders") {
@@ -170,6 +203,7 @@ Deno.serve(async (req) => {
         mail(s.user.email, `Order received: ${ref}`,
           `Thanks, we've got your order.\n\nOrder number: ${ref}\nWalls: ${wallCount}\n\n${list}\n\nKeep the order number for any questions. You can see its status under Orders in the trade portal.\n\nTayside Cut & Edge`, TCE_INBOX),
       ]);
+      await logEvent(s, "order", { note: `${ref}: ${wallCount} wall${wallCount === 1 ? "" : "s"}, ${parts.length} parts` });
       return j({ ok: true, ref, walls: wallCount, parts: parts.length, mail: { tce: tceMail, you: custMail } });
     }
     return j({ error: "unknown action" }, 400);

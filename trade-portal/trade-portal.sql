@@ -91,3 +91,15 @@ grant execute on function public.tce_trade_check_pw(text, text), public.tce_trad
 
 -- 16 Dec 2026: the order being built is kept per account (draft), so it follows the user and TCE can load walls in.
 alter table public.tce_trade_accounts add column if not exists draft jsonb, add column if not exists draft_at timestamptz;
+
+-- 16 Dec 2026: activity log for TCE (sign-ins, draft edits with before/after, orders) and TCE logins that can see it.
+alter table public.tce_trade_users add column if not exists is_admin boolean not null default false;
+create table if not exists public.tce_trade_events (
+  id bigserial primary key,
+  account_id uuid references public.tce_trade_accounts(id) on delete cascade,
+  user_id uuid references public.tce_trade_users(id) on delete set null,
+  kind text not null, at timestamptz not null default now(), started_at timestamptz not null default now(),
+  before jsonb, after jsonb, note text);
+create index if not exists tce_trade_events_at on public.tce_trade_events(at desc);
+alter table public.tce_trade_events enable row level security;
+revoke all on public.tce_trade_events from anon, authenticated;

@@ -80,7 +80,7 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
 <body>
 <header class="top">
   <div class="logo">TAYSIDE<small>CUT &amp; EDGE · TRADE</small></div>
-  <nav class="nav hide" id="nav"><a href="#order">New order</a><a href="#review">Review</a><a href="#history">Orders</a></nav>
+  <nav class="nav hide" id="nav"><a href="#order">New order</a><a href="#review">Review</a><a href="#history">Orders</a><a href="#activity" id="navAct" class="hide">Activity</a></nav>
   <span class="who hide" id="who"><span id="whoName"></span> · <a href="#login" id="out" style="color:#f0a020">Sign out</a></span>
 </header>
 
@@ -176,6 +176,14 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
   <p class="mut">Open and past orders with their status. Reorder copies the walls into a new order.</p>
   <div class="card scroll"><table class="stack" id="histT"></table></div>
   <p class="small mut" id="histNote"></p>
+</section>
+<section id="v-activity" class="band hide">
+  <h1>Activity</h1>
+  <p class="mut">Only TCE logins see this page: who has a login, when they last signed in, and what they changed in the order they're building.</p>
+  <h3 style="margin:18px 0 8px">Logins</h3><div class="card scroll"><table class="stack" id="actUsers"></table></div>
+  <h3 style="margin:22px 0 8px">Orders being built</h3><div class="card scroll"><table class="stack" id="actAcc"></table></div>
+  <h3 style="margin:22px 0 8px">What happened</h3><div class="card scroll"><table class="stack" id="actEv"></table></div>
+  <p class="small mut" id="actNote"></p>
 </section>
 
 </main>
@@ -393,16 +401,28 @@ async function renderHistory(){
   $('histT').innerHTML=`<thead><tr><th>Order</th><th>Placed</th><th class="r">Walls</th><th>Status</th><th></th></tr></thead><tbody>${ORDERS.map((o,i)=>`<tr><td class="num"><b>${esc(o.ref||'')}</b></td><td>${esc(fmt(o.date))}</td><td class="r num">${o.walls}</td><td><span class="pill ${ST_CLS[o.st]||''}">${esc(o.st)}</span></td><td>${Array.isArray(o.w)&&o.w.length?`<button class="btn ghost" data-r="${i}" style="padding:6px 12px">Reorder</button>`:''}</td></tr>`).join('')}</tbody>`;
   $('histT').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const o=ORDERS[+b.dataset.r];S.walls=o.w.map(w=>{const c={...w,id:Date.now()+Math.random(),ref:''};delete c.desc;return c;});S.sel=0;save();location.hash='order';});
 }
+const FLD={ref:'job ref',L:'length',fz:'fire',cps:'cupboards each side',nc:'cupboards',w2w:'wall to wall',outside:'colour',inside:'inside colour',tv:'TV size',tvNone:'no TV board',tvb:'TV border',tvUp:'TV height above worktop',tvW:'TV width',tvH:'TV height',tbW:'TV board width',tbH:'TV board height',tvDown:'TV panel down to worktop',mount:'fitting',su:'shelf unit',suW:'shelf unit width',suH:'shelf unit height',suN:'shelves',suL:'shelf lights',ceil:'ceiling height',uH:'unit height',tD:'worktop depth',hinge:'hinge sides',qty:'quantity'};
+const showV=(k,v)=>v===''||v==null?'blank':k==='fz'?(+v?v+'"':'none'):k==='mount'?(v==='feet'?'on feet':'floating'):typeof v==='boolean'?(v?'yes':'no'):Array.isArray(v)?v.filter(Boolean).join('/')||'default':String(v);
+function wallDiff(a,b){a=Array.isArray(a)?a:[];b=Array.isArray(b)?b:[];const A=new Map(a.map(w=>[w.id,w])),B=new Map(b.map(w=>[w.id,w])),out=[],nm=w=>w.ref||'(no ref)';
+  b.forEach(w=>{if(!A.has(w.id))out.push('Added '+nm(w));});a.forEach(w=>{if(!B.has(w.id))out.push('Removed '+nm(w));});
+  b.forEach(w=>{const o=A.get(w.id);if(!o)return;const ch=Object.keys(FLD).filter(k=>JSON.stringify(o[k]??'')!==JSON.stringify(w[k]??'')).map(k=>`${FLD[k]} ${showV(k,o[k])} → ${showV(k,w[k])}`);if(ch.length)out.push(nm(o)+': '+ch.join(', '));});
+  return out.length?out:['Saved, nothing changed on the walls'];}
+async function renderActivity(){$('actNote').textContent='Loading…';let d;try{d=await api('admin');}catch(e){$('actNote').textContent='Could not load: '+e.message;return;}$('actNote').textContent='';
+  const f=t=>t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  $('actUsers').innerHTML=`<thead><tr><th>Company</th><th>Who</th><th>Last signed in</th><th>Status</th></tr></thead><tbody>${d.users.map(u=>`<tr><td>${esc(u.company)}</td><td>${esc(u.name||'')}<br><span class="small mut">${esc(u.email)}</span></td><td>${u.lastLogin?esc(f(u.lastLogin)):'<span class="mut">never</span>'}</td><td>${!u.active?'switched off':u.passwordSet?(u.admin?'TCE login':'active'):'link sent, not used yet'+(u.linkExpires?' (runs out '+esc(f(u.linkExpires))+')':'')}</td></tr>`).join('')}</tbody>`;
+  $('actAcc').innerHTML=`<thead><tr><th>Company</th><th class="r">Walls in the order</th><th>Last saved</th></tr></thead><tbody>${d.accounts.map(a=>`<tr><td>${esc(a.company)}</td><td class="r num">${a.draftWalls}</td><td>${esc(f(a.draftAt))}</td></tr>`).join('')}</tbody>`;
+  const what=e=>e.kind==='login'?(e.note==='set password'?'Set their password and signed in':'Signed in'):e.kind==='order'?'Placed order '+esc(e.note||''):'Changed the order:<ul style="margin:6px 0 0 18px">'+wallDiff(e.before,e.after).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+  $('actEv').innerHTML=d.events.length?`<thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${d.events.map(e=>`<tr><td style="white-space:nowrap">${esc(e.kind==='draft'&&e.from&&f(e.from)!==f(e.at)?f(e.from)+' to '+f(e.at).split(', ').pop():f(e.at))}</td><td>${esc(e.who)}<br><span class="small mut">${esc(e.company)}</span></td><td>${what(e)}</td></tr>`).join('')}</tbody>`:'<tbody><tr><td class="mut">Nothing yet. Sign-ins and changes are logged from 16 Dec 2026.</td></tr></tbody>';}
 function upd(){save();renderList();renderEditor();}
 
 /* ---- routing ---- */
-const VIEWS=['login','order','review','done','history'];
+const VIEWS=['login','order','review','done','history','activity'];
 function route(){
   let v=(location.hash||'').slice(1);const setup=v.startsWith('setup=');$('loginForm').classList.toggle('hide',setup);$('setupForm').classList.toggle('hide',!setup);if(setup)v='login';else if(!S.signed)v='login';else if(!VIEWS.includes(v)||v==='login')v='order';
   VIEWS.forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
   $('nav').classList.toggle('hide',!S.signed||v==='login');$('who').classList.toggle('hide',!S.signed||v==='login');$('whoName').textContent=ME?ME.company:'';
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
-  if(v==='order')upd();if(v==='review')renderReview();if(v==='history')renderHistory();
+  if(v==='order')upd();if(v==='review')renderReview();if(v==='history')renderHistory();if(v==='activity')renderActivity();$('navAct').classList.toggle('hide',!(ME&&ME.admin));
   window.scrollTo(0,0);
 }
 const showErr=(id,m)=>{$(id).textContent=m||'';$(id).classList.toggle('hide',!m);};
