@@ -6,6 +6,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const SB_URL      = Deno.env.get("SB_URL") ?? Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SB_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ROB_USER_ID = Deno.env.get("TCE_USER_ID")!;
+const RESEND = Deno.env.get("RESEND_API_KEY") ?? "";
+const MAIL_FROM = Deno.env.get("QUOTE_FROM") || "Tayside Cut & Edge <cutlist@taysidecutandedge.co.uk>";
+const TCE_INBOX = Deno.env.get("QUOTE_BCC") || "cutlist@taysidecutandedge.co.uk";
 const db = createClient(SB_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
 const SESSION_DAYS = 30, MAX_FAILS = 5, LOCK_MIN = 15;
@@ -40,6 +43,17 @@ async function startSession(userId: string) {
   return token;
 }
 const pub = (s: any) => ({ email: s.user.email, name: s.user.name, company: s.account.company, range: s.account.range_key });
+
+// email through Resend (same account as tce-send-quote). A failed email never fails the order: it's already in Cloud Jobs.
+async function mail(to: string, subject: string, text: string, replyTo?: string) {
+  if (!RESEND || !to || /\.(test|example|invalid)$/i.test(to)) return "skipped";
+  try {
+    const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text, reply_to: replyTo || undefined }) });
+    if (!r.ok) { console.error("mail", r.status, await r.text()); return "failed"; }
+    return "sent";
+  } catch (e) { console.error("mail", e); return "failed"; }
+}
 
 // what the customer sees: never TCE's internal statuses or prices
 function custStatus(job: any) {
@@ -135,7 +149,15 @@ Deno.serve(async (req) => {
       const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company} (${wallCount} wall${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data }).select("id").single();
       if (je || !job) { console.error(je); await db.from("tce_trade_orders").delete().eq("id", ord.id); return j({ error: "Could not send the order to TCE." }, 500); }
       await db.from("tce_trade_orders").update({ ref, tce_job_id: job.id }).eq("id", ord.id);
-      return j({ ok: true, ref, walls: wallCount, parts: parts.length });
+      const list = job_data.trade.walls.map((w: any) => `W${w.n}  ${w.ref || "(no ref)"}  ${w.desc}${w.qty > 1 ? "  x " + w.qty : ""}`).join("\n");
+      const who = s.user.name ? `${s.user.name} (${s.user.email})` : s.user.email;
+      const [tceMail, custMail] = await Promise.all([
+        mail(TCE_INBOX, `New trade order ${ref} — ${company} (${wallCount} wall${wallCount === 1 ? "" : "s"})`,
+          `New order from ${company} (trade portal).\n\nOrder: ${ref}\nPlaced by: ${who}\nWalls: ${wallCount}, parts: ${parts.length}\n\n${list}\n\n${notes ? "Notes:\n" + notes + "\n\n" : ""}It's in Cloud Jobs in the optimiser as "${ref} — ${company}".`, s.user.email),
+        mail(s.user.email, `Order received: ${ref}`,
+          `Thanks, we've got your order.\n\nOrder number: ${ref}\nWalls: ${wallCount}\n\n${list}\n\nKeep the order number for any questions. You can see its status under Orders in the trade portal.\n\nTayside Cut & Edge`, TCE_INBOX),
+      ]);
+      return j({ ok: true, ref, walls: wallCount, parts: parts.length, mail: { tce: tceMail, you: custMail } });
     }
     return j({ error: "unknown action" }, 400);
   } catch (e) { console.error(e); return j({ error: "Something went wrong." }, 500); }
