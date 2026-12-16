@@ -1,4 +1,4 @@
-// tce-trade-portal: logins + orders for trade customers (media wall range and the cabinet range). v8
+// tce-trade-portal: logins + orders for trade customers (media wall range and the cabinet range). v9
 // Trade users are kept OUT of Supabase Auth on purpose: most TCE tables let any signed-in Supabase user
 // read everything. Here a trade user only ever gets what this function hands back for their own account.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
           color: COLORS[jsid % COLORS.length], grainLen: true, qty: 1, trimT: 15, trimB: 15, trimL: 15, trimR: 15 }); }
       const wallCount = walls.reduce((a: number, w: any) => a + qtyOf(w?.qty), 0);
       const notes = clipML(b.notes, 4000);
-      // CNC data for the optimiser's CNC page (tce-fixings): the portal's units as a tce-cabinet-job. Optional; the cutlist goes either way.
+      // CNC data for the optimiser's CNC page (tce-fixings). Stored in the tce_jobs.cabinet_job COLUMN (the optimiser's save rewrites job_data and drops job_data.cabinetJob; the column is what it and cnc.html read): the portal's units as a tce-cabinet-job. Optional; the cutlist goes either way.
       const cj = b.cabinetJob;
       const cabinetJob = cj && typeof cj === "object" && cj.format === "tce-cabinet-job" && Array.isArray(cj.cabinets) && Array.isArray(cj.parts)
         && cj.parts.length <= MAX_PARTS * 4 && JSON.stringify(cj).length < 900000 ? { ...cj, customer: company } : null;
@@ -202,7 +202,7 @@ Deno.serve(async (req) => {
         trade: { company, orderRef: ref, jobRef, range: s.account.range_key, build: b.build && typeof b.build === "object" && JSON.stringify(b.build).length < 20000 ? b.build : undefined, walls: walls.map((w: any, i: number) => ({ n: i + 1, ref: clip(w?.ref, 30), desc: clip(w?.desc, 200), qty: qtyOf(w?.qty) })) },
         contact: { name: clip(s.user.name, 120), email: s.user.email, phone: "", notes },
       };
-      const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company}${jobRef ? " " + jobRef : ""} (${wallCount} ${word}${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data }).select("id").single();
+      const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company}${jobRef ? " " + jobRef : ""} (${wallCount} ${word}${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data, cabinet_job: job_data.cabinetJob }).select("id").single();
       if (je || !job) { console.error(je); await db.from("tce_trade_orders").delete().eq("id", ord.id); return j({ error: "Could not send the order to TCE." }, 500); }
       await db.from("tce_trade_orders").update({ ref, tce_job_id: job.id }).eq("id", ord.id);
       const list = job_data.trade.walls.map((w: any) => `${W1}${w.n}  ${w.ref || "(no ref)"}  ${w.desc}${w.qty > 1 ? "  x " + w.qty : ""}`).join("\n");
