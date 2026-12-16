@@ -807,7 +807,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.15',
+    addFixings, partToDXF, version:'0.16',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
