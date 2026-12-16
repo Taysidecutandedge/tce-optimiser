@@ -261,7 +261,9 @@
     const t = Number(cab.carcass && cab.carcass.thickness) || 18;
     const back = cab.back || {};
     const bt = Number(back.thickness) || 18;
-    const setIn = back.setIn != null ? Number(back.setIn) : RULES.setIn[k];
+    // overlay back (Swaans, Dec 2026): full-size back screwed on behind the ends, so it sits -bt "in" and the inside runs to the ends' rear edge
+    const overlay = back.fit === 'overlay';
+    const setIn = overlay ? -bt : (back.setIn != null ? Number(back.setIn) : RULES.setIn[k]);
     const end = parts.find(p => p.role === 'left end') || parts.find(p => p.role === 'right end');
     const H = end ? Number(end.length) : Number(cab.height);
     const D = end ? Number(end.width) : Number(cab.depth);
@@ -280,7 +282,7 @@
     const rbShelf = rb ? Number(rb.shelfUnderside) : 0;
     const hasTop = parts.some(p => p.role === 'top');
     const flap = flapOf(cab, parts) || null;
-    return { k, t, bt, setIn, H, D, hasRails, hasFrontRail, hasTop, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf, flap,
+    return { k, t, bt, setIn, overlay, H, D, hasRails, hasFrontRail, hasTop, innerDepth, fronts, backStrips, fixedShelves, rb, rbShelf, flap,
              backFace: D - setIn,                  // Y of the back panel's rear face, in the ends
              maxGap: RULES.cabineo.maxGap[k] || 220 };
   }
@@ -300,7 +302,9 @@
       for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(g.H - f, y));
     }
     // back joint: pilot 5.8 in from the back panel's rear face, along the height
-    if (g.backStrips.length) {
+    if (g.overlay) {
+      // overlay back: screwed through into the ends' rear edges, nothing drilled in the ends' face
+    } else if (g.backStrips.length) {
       for (const sp of g.backStrips) for (const x of stripXs(sp, g)) ops.push(pilot(x, g.backFace - f));
     } else {
       for (const x of spread(C.edgeBack, g.H - backTopGap(g), g.maxGap)) ops.push(pilot(x, g.backFace - f));
@@ -352,7 +356,9 @@
     }
 
     // wall hangers (TBC geometry)
-    if (g.k === 'wall') {
+    if (g.k === 'wall' && g.overlay) {
+      if (!cab._ovHangWarned) { cab._ovHangWarned = true; WARN.push(`${cab.cabinetId}: back screwed on the back — no room behind for the wall hangers, hanger holes not drilled (hang on a rail or batten)`); }
+    } else if (g.k === 'wall') {
       const Hh = RULES.hanger.endHoles;
       for (let i = 0; i < Hh.count; i++) {
         ops.push(hole(g.H - g.t - Hh.firstBelowTop - i * Hh.step, g.backFace + Hh.behindBack, Hh.dia, Hh.depth, 'Hanger'));
@@ -623,6 +629,7 @@
 
   function backOps(part, cab, g) {
     const C = RULES.cabineo, ops = [], L = Number(part.length), W = Number(part.width);
+    if (g.overlay) return overlayBackOps(part, cab, g, L, W);
     for (const x of spread(C.edgeBack, L - backTopGap(g), g.maxGap)) {
       ops.push(...cabineoPocket(part, 'y0', x), ...cabineoPocket(part, 'yW', x));
     }
@@ -640,6 +647,18 @@
       const B = RULES.hanger.backCutout;
       for (const c of B.belowTop) ops.push(through(L - g.t - c, B.fromSide, B.dia, 'Hanger access'), through(L - g.t - c, W - B.fromSide, B.dia, 'Hanger access'));
     }
+    return ops;
+  }
+
+  // overlay back (screwed on behind the ends): screws through into the ends' rear edges, the bottom's edge and the top / back rail.
+  // L runs up the height (x = 0 at the bottom), W across the width (y = 0 at the left end).
+  function overlayBackOps(part, cab, g, L, W) {
+    const S = RULES.backScrews, ops = [], t = g.t;
+    for (const x of spread(S.fromEdge, L - S.fromEdge, S.maxGap)) ops.push(through(x, t / 2, S.dia, 'Screw'), through(x, W - t / 2, S.dia, 'Screw'));
+    const inner = (a, b) => b - a > 2 * S.fromEdge ? spread(a + S.fromEdge, b - S.fromEdge, S.maxGap) : [];
+    if (!g.rb) for (const y of inner(t, W - t)) ops.push(through(t / 2, y, S.dia, 'Screw'));
+    if (S.top !== false && (g.hasTop || g.hasRails)) for (const y of inner(t, W - t)) ops.push(through(L - t / 2, y, S.dia, 'Screw'));
+    if (part.cutout) ops.push(...cutoutOps(part));
     return ops;
   }
 
