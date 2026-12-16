@@ -223,15 +223,15 @@ function wsz(w){norm(w);const L=Math.max(600,Math.min(6000,Math.round(+w.L)||240
 /* unit height and worktop depth: standard 400 high, 330 deep worktop (carcass 302 + 18 doors + 10 overhang); special sizes per wall */
 function G(w){const H=Math.max(200,Math.min(1200,Math.round(+w.uH||CFG.H))),TOP=Math.max(250,Math.min(800,Math.round(+w.tD||CFG.TOP)));return {H,TOP,D:TOP-CFG.OH-18,doorH:H-5};}
 /* the run of carcasses: wall to wall has no 10mm overhang at the ends */
-/* Rob 16 Dec: under a tall shelf unit the end unit is one wide two-door unit and the shelf unit sits over it (3 each side = a big unit + a small one) */
+/* Rob 16 Dec: under a tall shelf unit the end unit is one wide two-door unit and the shelf unit sits over it (3 or more doors that side = a big two-door unit + the rest; with 2 doors they stay single units and the shelf matches one door's unit) */
 const pairUp=(a,b)=>({k:'cup',W:a.W+b.W+36,pair:true});
 function sections(w){const s=wsz(w),inner=s.L-(w.w2w?0:2*CFG.OH)-40,suL=w.su==='left'||w.su==='both',suR=w.su==='right'||w.su==='both';
   if(s.fire){const fu=FIRE_UNIT[s.fire],n=Math.max(1,Math.min(4,Math.round(+w.cps||1))),cw=(inner-fu)/2/n-36;
     let L=Array.from({length:n},()=>({k:'cup',W:cw})),R=Array.from({length:n},()=>({k:'cup',W:cw}));
-    if(suL&&L.length>=2)L=[pairUp(L[0],L[1]),...L.slice(2)];if(suR&&R.length>=2)R=[...R.slice(0,-2),pairUp(R[R.length-2],R[R.length-1])];
+    if(suL&&L.length>=3)L=[pairUp(L[0],L[1]),...L.slice(2)];if(suR&&R.length>=3)R=[...R.slice(0,-2),pairUp(R[R.length-2],R[R.length-1])];
     return {inner,secs:[...L,{k:'fire',W:fu-36},...R],fireAt:L.length};}
   const n=Math.max(1,Math.min(6,Math.round(+w.nc||nfUnits(s.L))));let a=Array.from({length:n},()=>({k:'cup',W:inner/n-36}));
-  if(suL&&a.length>=2)a=[pairUp(a[0],a[1]),...a.slice(2)];if(suR&&a.length>=2&&!a[a.length-1].pair&&!a[a.length-2].pair)a=[...a.slice(0,-2),pairUp(a[a.length-2],a[a.length-1])];
+  if(suL&&n>=3)a=[pairUp(a[0],a[1]),...a.slice(2)];if(suR&&n>=3&&a.length>=2&&!a[a.length-1].pair&&!a[a.length-2].pair)a=[...a.slice(0,-2),pairUp(a[a.length-2],a[a.length-1])];
   return {inner,secs:a,fireAt:-1};}
 /* TV panel: border all round the TV; the TV's own size is worked out from the diagonal unless the surveyor types the real one.
    up = bottom of the TV above the worktop. Down to the worktop: the panel runs from the worktop to the border above the TV.
