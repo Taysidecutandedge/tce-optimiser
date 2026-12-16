@@ -1104,7 +1104,8 @@ let S=null,mine=[],view='front',addRun='wall';
 
 const fresh=()=>({ref:'',set:{...DEF},units:[],sel:-1,nid:1});
 const save=()=>queueSave();
-function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3400)}
+function inView(e,dlg){let f=null;try{f=window.frameElement}catch(x){}if(!f)return;const r=f.getBoundingClientRect(),vh=parent.innerHeight,top=Math.max(0,-r.top);e.style.position='absolute';if(dlg){e.style.inset='auto 0 auto 0';e.style.top=top+'px';e.style.height=vh+'px'}else{e.style.bottom='auto';e.style.top=(top+vh-80)+'px'}}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';inView(e);clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3400)}
 function mk(type,W,name,extra){const t=TYPES[type];return {id:S.nid++,type,name:name||t.n,W:W||t.W,H:'',D:'',adj:t.adj??0,fix:t.fix??0,adjPos:'',fixPos:'',dr:t.dr??0,doors:'',dm:'job',ends:'none',fl:'none',fw:50,upr:0,run:addRun,cfg:'single',ob:850,under:'door',...(extra||{})}}
 const num=v=>+v||0;
 /* ---------- server: logins, the job being built, orders ---------- */
@@ -1129,7 +1130,7 @@ async function enter(me){ME=me;$('whoName').textContent=me.company||'Trade';$('l
  hist=[];$('undo').disabled=true;init3d();render();loaded=true;$('saved').textContent=d&&d.at?'Saved':'';$('gate').classList.add('hide');loadOrders()}
 async function loadOrders(){try{ORDERS=(await api('orders')).orders||[]}catch(e){ORDERS=[]}renderLib()}
 const fdate=s=>{try{return new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(e){return ''}};
-function showOrders(){$('olist').innerHTML=ORDERS.length?ORDERS.map((o,i)=>`<div><span><b>${esc(o.ref)}</b> · ${fdate(o.date)} · ${o.walls} unit${o.walls===1?'':'s'}</span><span class="row"><span class="tag">${esc(o.st)}</span>${Array.isArray(o.w)&&o.w.length?`<button data-copyorder="${i}">Copy into a new job</button>`:''}</span></div>`).join(''):'<p class="mut">No orders yet.</p>';$('ordersDlg').classList.remove('hide')}
+function showOrders(){$('olist').innerHTML=ORDERS.length?ORDERS.map((o,i)=>`<div><span><b>${esc(o.ref)}</b> · ${fdate(o.date)} · ${o.walls} unit${o.walls===1?'':'s'}</span><span class="row"><span class="tag">${esc(o.st)}</span>${Array.isArray(o.w)&&o.w.length?`<button data-copyorder="${i}">Copy into a new job</button>`:''}</span></div>`).join(''):'<p class="mut">No orders yet.</p>';$('ordersDlg').classList.remove('hide');inView($('ordersDlg'),1)}
 function copyOrder(i){const o=ORDERS[i];if(!o||!Array.isArray(o.w))return;push();S.units=o.w.map(w=>({...mk(w.type||'base'),...unitIn(w),id:S.nid++}));S.sel=S.units[0]?S.units[0].id:-1;S.ref='';addRun='wall';render();toast(`Copied ${o.ref}. Change what's different and send. Undo puts your job back.`)}
 /* ---------- the order: cutlist for the saw + CNC data (tce-cabinet-job) ---------- */
 const ebOf=e=>{e=e||'';const l=(e.match(/L/g)||[]).length,w=(e.match(/W/g)||[]).length;return {L1:l>0,L2:l>1,W1:w>0,W2:w>1}};
@@ -1164,7 +1165,7 @@ function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Mat
  return {parts:parts.filter(p=>p.l>0&&p.w>0),cabinetJob}}
 function openSend(){if(!S.units.length){toast('Add some units first');return}const o=buildOrder();$('sendRef').value=S.ref||'';$('sendErr').classList.add('hide');
  const pc=o.parts.reduce((a,p)=>a+p.qty,0);$('sendSum').innerHTML=`${S.units.length} units, ${pc} parts to cut${o.cabinetJob?', Cabineo and shelf pin holes drilled on the CNC':''}. It goes straight to TCE and you get an email with the order number.`;
- $('sendDlg').classList.remove('hide');$('sendRef').focus()}
+ $('sendDlg').classList.remove('hide');inView($('sendDlg'),1);$('sendRef').focus({preventScroll:true})}
 async function doSend(){if(sending)return;const ref=$('sendRef').value.trim();if(!ref){$('sendErr').textContent='Give it your job ref first.';$('sendErr').classList.remove('hide');return}
  S.ref=ref;$('ref').value=ref;const o=buildOrder();sending=true;$('sendGo').disabled=true;$('sendGo').textContent='Sending…';
  try{const r=await api('order',{walls:unitsOut(),parts:o.parts,cabinetJob:o.cabinetJob,jobRef:ref,notes:$('sendNotes').value,build:S.set});
@@ -1465,7 +1466,7 @@ function draw2d(){const box=$('d2');const u=selU();
  const W2=sx0+sd+(sh.length?420:60);
  box.innerHTML=`<svg viewBox="${-pad} 0 ${W2+pad*1.4} ${top+170}" role="img" aria-label="Front and side of the selected unit" style="color:var(--ink);background:var(--soft);max-height:100%"><text x="0" y="70" font-size="70" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">Front${inside?', doors off':''}</text><text x="${sx0}" y="70" font-size="70" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">Side section</text>${g}</svg>`;
  $('cap').textContent=`${u.W} wide × ${d.H} high × ${d.D} deep${L?` on ${L}mm legs`:''}. Shelf heights are measured up from the top of the bottom panel to the top of the shelf.`}
-function close3(){const two=V3.dim==='2d';{const u=selU();$('c3t').textContent=u?`${S.units.indexOf(u)+1}. ${u.name}`:'pick a unit'}$('d2').style.display=two?'':'none';$('cv').style.display=two?'none':'';$('r3').style.display=two?'none':'';
+function close3(){const two=V3.dim==='2d';{const u=selU();$('c3t').textContent=u?`${S.units.indexOf(u)+1}. ${u.name}`:'pick a unit';if(!u)$('cap').textContent=''}$('d2').style.display=two?'':'none';$('cv').style.display=two?'none':'';$('r3').style.display=two?'none':'';
  document.querySelectorAll('[data-dim]').forEach(b=>b.classList.toggle('on',b.dataset.dim===V3.dim));
  const ex=document.querySelector('[data-m3=explode]');if(ex)ex.style.display=two?'none':'';if(two&&V3.mode==='explode')V3.mode='open';
  document.querySelectorAll('[data-m3]').forEach(b=>b.classList.toggle('on',b.dataset.m3===V3.mode));
@@ -1600,9 +1601,10 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginEr
  catch(x){$('loginErr').textContent=x.message;$('loginErr').classList.remove('hide')}finally{$('loginBtn').disabled=false}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('setupErr').classList.add('hide');
  if(a!==b){$('setupErr').textContent="The two passwords don't match.";$('setupErr').classList.remove('hide');return}
- $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);history.replaceState(null,'',location.pathname+location.search);await enter(r.me)}
+ $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
  catch(x){$('setupErr').textContent=x.message;$('setupErr').classList.remove('hide')}finally{$('setupBtn').disabled=false}});
 window.addEventListener('beforeunload',()=>{if(saveT&&loaded)saveNow()});
+addEventListener('hashchange',()=>{if(/setup=/.test(location.hash)){loaded=false;showGate(true)}});
 (async()=>{if(/setup=/.test(location.hash)){showGate(true);return}
  if(localStorage.getItem(TK)){$('loginForm').classList.add('hide');$('loading').classList.remove('hide');try{const r=await api('me');await enter(r.me);return}catch(e){}}
  showGate()})();

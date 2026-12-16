@@ -162,12 +162,20 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginEr
  catch(x){$('loginErr').textContent=x.message;$('loginErr').classList.remove('hide')}finally{$('loginBtn').disabled=false}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('setupErr').classList.add('hide');
  if(a!==b){$('setupErr').textContent="The two passwords don't match.";$('setupErr').classList.remove('hide');return}
- $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);history.replaceState(null,'',location.pathname+location.search);await enter(r.me)}
+ $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
  catch(x){$('setupErr').textContent=x.message;$('setupErr').classList.remove('hide')}finally{$('setupBtn').disabled=false}});
 window.addEventListener('beforeunload',()=>{if(saveT&&loaded)saveNow()});
 (async()=>{if(/setup=/.test(location.hash)){showGate(true);return}
  if(localStorage.getItem(TK)){$('loginForm').classList.add('hide');$('loading').classList.remove('hide');try{const r=await api('me');await enter(r.me);return}catch(e){}}
  showGate()})();''')
+
+# inside the Squarespace iframe the frame is as tall as the page, so "fixed" things would sit off screen:
+# put the toast and the dialogs in the part of the frame the person can see
+rep("function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';",
+    "function inView(e,dlg){let f=null;try{f=window.frameElement}catch(x){}if(!f)return;const r=f.getBoundingClientRect(),vh=parent.innerHeight,top=Math.max(0,-r.top);e.style.position='absolute';if(dlg){e.style.inset='auto 0 auto 0';e.style.top=top+'px';e.style.height=vh+'px'}else{e.style.bottom='auto';e.style.top=(top+vh-80)+'px'}}\nfunction toast(t){const e=$('toast');e.textContent=t;e.style.display='block';inView(e);")
+rep("$('sendDlg').classList.remove('hide');$('sendRef').focus()}", "$('sendDlg').classList.remove('hide');inView($('sendDlg'),1);$('sendRef').focus({preventScroll:true})}")
+rep("join(''):'<p class=\"mut\">No orders yet.</p>';$('ordersDlg').classList.remove('hide')}", "join(''):'<p class=\"mut\">No orders yet.</p>';$('ordersDlg').classList.remove('hide');inView($('ordersDlg'),1)}")
+rep("(async()=>{if(/setup=/.test(location.hash)){showGate(true);return}", "addEventListener('hashchange',()=>{if(/setup=/.test(location.hash)){loaded=false;showGate(true)}});\n(async()=>{if(/setup=/.test(location.hash)){showGate(true);return}")
 
 open(OUT, 'w').write(src)
 print('ok', len(src))
