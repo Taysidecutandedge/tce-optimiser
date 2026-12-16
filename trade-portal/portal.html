@@ -125,7 +125,7 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
           <label id="cpsLbl">Cupboards</label><div class="chips" id="cpsOpt"></div>
         </div>
       </div>
-      <label>Outside colour (show faces)</label><div class="chips" id="outs"></div><label for="otherCol">Or any other Egger colour from the book</label><input id="otherCol" type="text" maxlength="40" placeholder="e.g. H1145 ST10"><label>Door colour (two tone: doors and fire frontal only)</label><div class="chips" id="doorOpt"></div><input id="doorCol" type="text" maxlength="40" placeholder="or any other Egger code for the doors">
+      <label>Outside colour (show faces)</label><div class="chips" id="outs"></div><label for="otherCol">Or any other Egger colour from the book</label><input id="otherCol" type="text" maxlength="40" placeholder="e.g. H1145 ST10"><label>Doors</label><div class="chips" id="doorOpt"></div><div id="doorBox" hidden><select id="doorSel"></select><input id="doorCol" type="text" maxlength="40" placeholder="or type any Egger code for the doors" style="margin-top:8px"></div>
       <div class="row2">
         <div><label>Inside colour (carcass)</label><div class="chips" id="ins"></div></div>
         <div><label>TV size</label><div class="chips" id="tvs"></div></div>
@@ -363,7 +363,11 @@ function renderEditor(){
   $('tvBox').classList.toggle('hide',!!w.tvNone);
   keep('tvUp',w.tvUp==null?CFG.tvGap:w.tvUp);keep('tvW',w.tvW||'');keep('tvH',w.tvH||'');keep('tbW',w.tbW||'');keep('tbH',w.tbH||'');
   $('otherCol').value=BOARDS.some(b=>b.c===w.outside)?'':w.outside;
-  chips($('doorOpt'),[{v:'',h:'Same as outside'},...BOARDS.map(b=>({v:b.c,cls:'sw',h:`<i style="background:${b.hex}"></i><span>${b.c}<br><small class="mut">${b.n}</small></span>`}))],w.doorCol||'',v=>{w.doorCol=v;upd();});
+  const tt=!!(w.tt||w.doorCol);
+  chips($('doorOpt'),[{v:0,h:'Same colour as outside'},{v:1,h:'Two tone (different door colour)'}],tt?1:0,v=>{w.tt=!!v;if(!v)w.doorCol='';upd();});
+  $('doorBox').hidden=!tt;
+  $('doorSel').innerHTML='<option value="">Pick the door colour</option>'+BOARDS.map(b=>`<option value="${b.c}"${b.c===w.doorCol?' selected':''}>${b.c} ${b.n}</option>`).join('');
+  $('doorSel').onchange=e=>{w.doorCol=e.target.value;w.tt=true;upd();};
   keep('doorCol',!w.doorCol||BOARDS.some(b=>b.c===w.doorCol)?'':w.doorCol);
   const bb=w.tvb===''||w.tvb==null?150:+w.tvb;
   chips($('tvbOpt'),[{v:150,h:'150mm'},{v:100,h:'100mm'}],bb,v=>{w.tvb=v;$('tvbC').value='';upd();});keep('tvbC',bb===150||bb===100?'':bb);
@@ -465,7 +469,7 @@ const NUM={wl:'L',tvUp:'tvUp',tvW:'tvW',tvH:'tvH',tbW:'tbW',tbH:'tbH',tvbC:'tvb'
 Object.entries(NUM).forEach(([id,k])=>{$(id).addEventListener('input',e=>{const t=e.target.value.trim(),w=cur();
   w[k]=t===''?({tvUp:CFG.tvGap,suH:1000,tvb:150,L:w.L}[k]??''):Math.max(0,Math.round(+t));if(k==='L')w.size='';save();renderList();renderEditor();});
   $(id).addEventListener('change',()=>{if(k==='L'){const w=cur();w.L=wsz(w).L;}upd();});});
-$('doorCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');cur().doorCol=v;upd();});
+$('doorCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');cur().doorCol=v;cur().tt=true;upd();});
 $('otherCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');if(v){cur().outside=v;upd();}});
 $('qty').addEventListener('input',e=>{const n=Math.max(1,Math.floor(+e.target.value||1));cur().qty=n;save();renderList();renderEditor();});
 /* every part of every wall, as the optimiser takes it: label "W1 REF part", length along the grain */
