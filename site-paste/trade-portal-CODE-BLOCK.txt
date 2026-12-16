@@ -139,7 +139,7 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
       <label>Fitting</label><div class="chips" id="mountOpt"></div>
       <label>Shelf unit on the worktop (fixed shelves, lights under each)</label><div class="chips" id="suOpt"></div>
       <div id="suSize">
-      <div class="row2"><div><label for="suW">Shelf unit width, mm (leave blank to fit)</label><input id="suW" type="number" min="250" step="10" inputmode="numeric"></div><div><label for="suH">Shelf unit height, mm</label><input id="suH" type="number" min="400" step="10" inputmode="numeric"></div></div>
+      <div class="row2"><div><label for="suW">Shelf unit width, mm (blank = same as the cupboards below)</label><input id="suW" type="number" min="250" step="10" inputmode="numeric"></div><div><label for="suH">Shelf unit height, mm</label><input id="suH" type="number" min="400" step="10" inputmode="numeric"></div></div>
       <div id="ceilBox"><label for="ceil">Floor to ceiling, mm (on feet: shelf unit goes up to the ceiling)</label><input id="ceil" type="number" min="1500" max="3500" step="5" inputmode="numeric" placeholder="e.g. 2390" style="max-width:260px"></div>
       <div class="row2"><div><label>Shelves (inserts) per unit</label><div class="chips" id="suNOpt"></div></div><div><label>Lights under the shelves</label><div class="chips" id="suLOpt"></div></div></div>
       </div>
@@ -259,8 +259,9 @@ function build(w){
   return {s,g,P,secs,fireAt,tv,tops,SU};
 }
 /* shelf unit on the worktop at one or both ends: fixed shelves (inserts) with an LED or RGB groove under each, decor ends and top 20mm past the front so a door can go on later.
-   Width fills the gap beside the TV panel unless typed. Height typed, or on feet worked out from floor-to-ceiling (10mm clearance to stand it up). */
-function shelfUnit(w){const at=w.su||'none';if(at==='none')return null;const s=wsz(w),g=G(w),tv=tvBoard(w),fit=Math.floor(s.L/2-(w.w2w?0:CFG.OH)-tv.w/2);
+   Width matches the cupboards below unless typed. Height typed, or on feet worked out from floor-to-ceiling (10mm clearance to stand it up). */
+/* Sean 16 Dec: a shelf unit is the same width as the unit below it, decor ends included: on a fire wall the cupboards on that side of the fire, with no fire the end cupboard */
+function shelfUnit(w){const at=w.su||'none';if(at==='none')return null;const s=wsz(w),g=G(w),{secs,fireAt}=sections(w),side=fireAt>=0?secs.slice(0,fireAt):secs.slice(0,1),fit=Math.round(side.reduce((a,x)=>a+x.W+36,0)+20);
   const top=CFG.plinth+g.H+18,toCeil=w.mount==='feet'&&+w.ceil>0,H=toCeil?Math.max(400,Math.round(+w.ceil-top-10)):Math.max(400,+w.suH||1000);
   return {at,n:at==='both'?2:1,W:+w.suW>0?Math.max(150,+w.suW):Math.max(150,fit),auto:!(+w.suW>0),fit,H,D:CFG.suD,toCeil,nS:Math.max(1,Math.min(8,Math.round(+w.suN||3))),light:['none','led','rgb'].includes(w.suL)?w.suL:'led'};}
 /* does the TV panel come out of one Egger sheet (2800 × 2070, 10 trimmed off each edge)? Width runs along the sheet length (grain across the panel). */
@@ -356,7 +357,7 @@ function renderEditor(){
   chips($('mountOpt'),[{v:'wall',h:'Floating (wall hung)'},{v:'feet',h:'Floor standing, on feet with a '+CFG.plinth+'mm plinth'}],w.mount||'wall',v=>{w.mount=v;upd();});
   chips($('suOpt'),[{v:'none',h:'None'},{v:'left',h:'Left end'},{v:'right',h:'Right end'},{v:'both',h:'Both ends'}],w.su||'none',v=>{w.su=v;upd();});
   $('suSize').classList.toggle('hide',!SU);$('ceilBox').classList.toggle('hide',w.mount!=='feet');
-  keep('suW',w.suW||'');$('suW').placeholder='auto: '+((shelfUnit(Object.assign({},w,{su:'left',suW:''}))||{}).W||'')+' (fills beside the TV)';
+  keep('suW',w.suW||'');$('suW').placeholder='auto: '+((shelfUnit(Object.assign({},w,{su:'left',suW:''}))||{}).W||'')+' (same as the cupboards below)';
   keep('ceil',w.ceil||'');$('suH').disabled=!!(SU&&SU.toCeil);keep('suH',SU&&SU.toCeil?SU.H:(w.suH||1000));
   chips($('suNOpt'),[2,3,4,5,6].map(n=>({v:n,h:String(n)})),SU?SU.nS:3,v=>{w.suN=v;upd();});
   chips($('suLOpt'),[{v:'led',h:'LED'},{v:'rgb',h:'RGB'},{v:'none',h:'No lights'}],SU?SU.light:'led',v=>{w.suL=v;upd();});
@@ -369,7 +370,7 @@ function renderEditor(){
   const notes=[];if(w.qty>1)notes.push(`× ${w.qty} walls`);if(w.inside==='coloured')notes.push('coloured inside');
   const TF=tvFits(tv);if(!TF.ok)notes.push(`The TV panel (${tv.w} × ${tv.l}) is bigger than one sheet allows (${TF.mL} × ${TF.mW}). Drop the border, lower the TV, or TCE will need to joint the panel.`);
   const cups=B.secs.filter(x=>x.k==='cup');if(cups.length&&cups[0].W<150)notes.push(s.fire?`${s.L}mm is too short for a ${s.fire}" fire with ${cups.length/2} cupboard${cups.length>2?'s':''} each side (each would be ${Math.round(cups[0].W)} inside). Make the wall longer or use fewer cupboards.`:`Each cupboard would only be ${Math.round(cups[0].W)} inside. Use fewer cupboards.`);
-  if(SU){const room=s.L/2-(w.w2w?0:CFG.OH)-SU.W;if(SU.auto&&SU.fit<250)notes.push(`Only ${Math.max(0,SU.fit)}mm left beside the TV panel for the shelf unit. Pick a smaller TV or border, or a longer wall.`);else if(tv.w/2>room)notes.push(`The TV panel (${tv.w} wide) runs into the shelf unit${SU.n>1?'s':''}. Make ${SU.n>1?'them':'it'} narrower or pick a smaller TV or border.`);
+  if(SU){const room=s.L/2-(w.w2w?0:CFG.OH)-SU.W;if(tv.w/2>room)notes.push(`The TV panel (${tv.w} wide) runs into the shelf unit${SU.n>1?'s':''} by ${Math.round(tv.w/2-room)}mm. Pick a smaller border or TV board, or make the shelf unit${SU.n>1?'s':''} narrower.`);
     if(SU.W>900)notes.push(`Shelf unit is ${SU.W} wide: shelves over 900 can sag. TCE will check.`);
     if(w.mount==='feet'&&!(+w.ceil>0)&&SU)notes.push('Type the floor-to-ceiling height to take the shelf unit up to the ceiling.');}
   if(!tv.none&&tv.w>s.L)notes.push(`The TV board (${tv.w} wide) is wider than this wall (${s.L}). Fine if it hangs over the ends, or put it on another wall.`);
