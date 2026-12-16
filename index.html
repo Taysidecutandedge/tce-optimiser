@@ -420,6 +420,7 @@ select option{background:var(--surf2)}
     <button class="btn btn-sm" id="cutModeBtn" style="background:var(--ok);color:#000;font-weight:700;display:none" onclick="openCuttingMode()">✂ Cutting Mode</button>
     <button class="btn btn-sm" id="labelBtn" style="background:#9c27b0;color:#fff;font-weight:700;display:none" onclick="openLabelPrint()">🏷 Print Labels</button>
     <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per item of each wall (units, worktop, end panels, TV panel): their name, no TCE or manufacturing details">📦 Wall labels</button>
+    <button class="btn btn-sm" id="partsListBtn" style="background:#455a64;color:#fff;font-weight:700;display:none" onclick="openPartsLists()" title="One A4 parts list per wall, with tick boxes, to check while packing and put in with the wall">📄 Parts lists</button>
       <a href="tce-admin.html" target="_blank" style="background:#1a2a3a;color:#8ab;border:1px solid #2b4a40;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px">🔒 Admin</a>
       <!-- Which build this device is actually running. Tap to force a fresh copy. -->
       <span id="tceBuildTag" onclick="_tceCheckBuild()" title="The version running on THIS device. Tap to check for a newer one."
@@ -1655,7 +1656,7 @@ function _resetJobState(opts){
   _quoteBasis=null; _sheetEquiv=null; _ebMapFull=null;
   // Where the job came from. cloudLoadJob repopulates these straight after.
   if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; _cabinetJob=null; _jobTrade=null; }
-  try{ const wb=document.getElementById('wallLblBtn'); if(wb) wb.style.display=_jobTrade?'inline-flex':'none'; }catch(e){}
+  try{ ['wallLblBtn','partsListBtn'].forEach(id=>{const wb=document.getElementById(id); if(wb) wb.style.display=_jobTrade?'inline-flex':'none';}); }catch(e){}
   if(!o.keepCloudId){ _loadedCloudJobId=null; }
   if(!o.keepPws){ _pwsOrder=[]; }
   try{ clearTimeout(_autoNestTimer); }catch(e){}
@@ -1720,7 +1721,7 @@ async function cloudLoadJob(id){
       _webDoors=(Array.isArray(d.doors)&&d.doors.length)?d.doors:null;
       _webJobRef=_jobRefTxt||null;
       _jobTrade=(d.trade&&typeof d.trade==='object'&&Array.isArray(d.trade.walls))?d.trade:null;
-      try{ const wb=document.getElementById('wallLblBtn'); if(wb) wb.style.display=_jobTrade?'inline-flex':'none'; }catch(e){}
+      try{ ['wallLblBtn','partsListBtn'].forEach(id=>{const wb=document.getElementById(id); if(wb) wb.style.display=_jobTrade?'inline-flex':'none';}); }catch(e){}
       _cabinetJob=rows[0].cabinet_job||d.cabinetJob||null;
       if(d.source==='website'){
         pn=_jobRefTxt||_fromRow||note||_pnOwn||company||pn;
@@ -9143,24 +9144,59 @@ function _wallBundles(){
       let key,what;
       if(m){ key='S'+m[1]; if(!units.includes(+m[1])) units.push(+m[1]); what=null; if(/fire frontal/i.test(m[2])) groups.set(key+'#fire',1); }
       else { const k=KINDS.find(k=>k[0].test(L)); key=k?k[1]:'Other'; what=key==='Other'?'Other parts':key; }
-      const g=groups.get(key)||{what,n:0}; g.n+=n; groups.set(key,g);
+      const g=groups.get(key)||{what,n:0,list:[]}; g.n+=n; groups.set(key,g);
+      g.list.push({name:m?m[2]:L, l:Math.round(+p.l||0), w:Math.round(+p.w||0), n:Math.round(n)});
     });
     units.sort((a,b)=>a-b);
     const items=[];
     units.forEach((u,i)=>{
       const fire=groups.has('S'+u+'#fire');
       const side=units.length===1?'':units.length===3?['left','centre','right'][i]:(i===0?'left':i===units.length-1?'right':'middle');
-      items.push({what:(fire?'Fire unit':'Cupboard')+(side?' ('+side+')':''),n:groups.get('S'+u).n});
+      const g=groups.get('S'+u);
+      items.push({what:(fire?'Fire unit':'Cupboard')+(side?' ('+side+')':''),n:g.n,list:g.list});
     });
-    ['Worktop','End panels','Plinth','Shelf unit','TV panel','Other'].forEach(k=>{ const g=groups.get(k); if(g) items.push({what:g.what,n:g.n}); });
+    ['Worktop','End panels','Plinth','Shelf unit','TV panel','Other'].forEach(k=>{ const g=groups.get(k); if(g) items.push({what:g.what,n:g.n,list:g.list}); });
     if(!items.length) items.push({what:'Wall',n:0});
     for(let c=1;c<=q;c++){
       wallNo++;
-      items.forEach((it,ii)=>out.push({ref:w.ref||'', desc:w.desc||'', what:it.what, pieces:Math.round(it.n),
+      items.forEach((it,ii)=>out.push({ref:w.ref||'', desc:w.desc||'', what:it.what, pieces:Math.round(it.n), list:it.list||[],
         bundle:ii+1, bundles:items.length, copy:c, copies:q, wallNo, nWalls}));
     }
   });
   return out;
+}
+// One A4 parts list per wall (per copy), branded with the trade customer's name, to tick
+// off while packing and put in with the wall. Items in label order, each with its parts.
+function openPartsLists(){
+  const t=_jobTrade; if(!t){ alert('This job did not come from the trade portal.'); return; }
+  const b=_wallBundles(); if(!b.length){ alert('No walls found on this order.'); return; }
+  const co=t.company||'', order=t.orderRef||_jobRef||'';
+  const walls=[]; b.forEach(x=>{ const k=x.wallNo; if(!walls[k]) walls[k]={...x,items:[]}; walls[k].items.push(x); });
+  const page=w=>`<section class="pg">
+    <header><div><div class="co">${esc(co)}</div><div class="sub">Parts list${order?' · order '+esc(order):''}</div></div>
+      <div class="wn">Wall ${w.wallNo} of ${w.nWalls}${w.copies>1?`<span>copy ${w.copy}/${w.copies}</span>`:''}</div></header>
+    <div class="ref">${esc(w.ref||'—')}</div><div class="desc">${esc(w.desc)}</div>
+    ${w.items.map(it=>`<table><thead><tr><th class="ck"></th><th>${esc(it.what)} <span>· item ${it.bundle} of ${it.bundles}</span></th><th class="r">Size (mm)</th><th class="r">Qty</th></tr></thead><tbody>
+      ${it.list.map(p=>`<tr><td class="ck"><i></i></td><td>${esc(p.name)}</td><td class="r">${p.l} × ${p.w}</td><td class="r">${p.n}</td></tr>`).join('')}
+    </tbody></table>`).join('')}
+    <footer>Packed by ______________ &nbsp; Date ________ &nbsp; Checked ______________</footer>
+  </section>`;
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Parts lists ${esc(order)}</title><style>
+    @page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
+    .bar{padding:10px;background:#eee;font-size:14px}.bar button{font-size:14px;padding:6px 14px;margin-right:8px}
+    .pg{max-width:186mm;margin:10px auto;page-break-after:always;break-after:page}
+    header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:6px}
+    .co{font-size:22px;font-weight:900}.sub{font-size:12px;color:#444}.wn{font-size:20px;font-weight:800;text-align:right}.wn span{display:block;font-size:12px;font-weight:400}
+    .ref{font-size:28px;font-weight:900;margin-top:10px}.desc{font-size:14px;margin:2px 0 10px}
+    table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:13px;page-break-inside:avoid;table-layout:fixed}th:nth-child(3){width:120px}th:nth-child(4){width:50px}
+    th{text-align:left;background:#e8e8e8;padding:5px 6px;font-size:14px}th span{font-weight:400;font-size:12px}
+    td{border-bottom:1px solid #ccc;padding:5px 6px}.r{text-align:right;white-space:nowrap}
+    .ck{width:26px}.ck i{display:inline-block;width:14px;height:14px;border:1.5px solid #000}
+    footer{margin-top:14px;font-size:13px}
+    @media print{.bar{display:none}.pg{margin:0 auto}}
+  </style></head><body><div class="bar"><button onclick="print()">Print</button>${walls.filter(Boolean).length} page${walls.filter(Boolean).length===1?'':'s'} · one per wall</div>${walls.filter(Boolean).map(page).join('')}</body></html>`;
+  const w=window.open('','_blank'); if(!w){ alert('Allow pop-ups to print the parts lists.'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 function _wallLabelXml(x,co,order){
   const T=(nm,t,y,h,sz,bold,al,xx,w)=>_otext(nm,t,xx!=null?xx:0.06,y,w!=null?w:2.13,h,sz,bold,al||'Left');
