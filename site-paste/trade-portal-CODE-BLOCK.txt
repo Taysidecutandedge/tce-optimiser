@@ -116,7 +116,7 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
       <div class="ed">
         <div>
           <div class="fig" id="fig"><svg id="draw" role="img" aria-label="Front view of the wall"></svg></div>
-          <div class="price"><strong id="pEach" style="font-size:clamp(26px,3vw,34px)"></strong><span class="mut" id="pNote"></span></div>
+          <div class="price"><strong id="pEach" style="font-size:clamp(26px,3vw,34px)"></strong><span class="mut" id="pNote"></span></div><div class="small" id="pSizes" style="margin-top:10px;line-height:1.6"></div>
         </div>
         <div>
           <label for="ref">Your job reference</label><input id="ref" type="text" maxlength="24" placeholder="e.g. MWS-1042">
@@ -297,6 +297,8 @@ function drawWall(svg,w,mini){
       if(!mini)g+=`<rect x="${fx+4}" y="${fy+fh*.55}" width="${fwid-8}" height="${fh*.3}" fill="#ff7a1a" opacity=".85"/><text x="${x+sw/2}" y="${fy+fh*.4}" text-anchor="middle" font-size="11" fill="#cfd6d3" font-family="Barlow">${s.fire}" fire</text>`;}
     else if(sec.fronts[0].t==='drw'){const fh=(doorH-3)/2*sc;for(let i=0;i<2;i++){const y=base-doorH*sc+i*(fh+3*sc);g+=`<rect x="${x+1.5*sc}" y="${y}" width="${(sec.W+33)*sc}" height="${fh}" fill="${F}" ${st}/>`;}}
     else{const dw=(fw===2?(sec.W+30)/2:sec.W+33)*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc),dy=base-doorH*sc;g+=`<rect x="${dx}" y="${dy}" width="${dw}" height="${doorH*sc}" fill="${F}" ${st}/>`;const hl=fw===2?(i===1?0:1):(sec.fronts[0].h==='right'?0:1);if(!mini)g+=`<path d="M${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.2} L${dx+dw*(hl?.15:.85)} ${dy+doorH*sc*.5} L${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.8}" fill="none" stroke="#2b3d38" stroke-width=".8" stroke-dasharray="3 3" opacity=".55"/>`;}}
+    if(!mini){const uw=Math.round(sec.W+36);g+=`<text x="${x+sw/2}" y="${sec.fronts[0].t==='fire'?base-doorH*sc+12:base-6}" text-anchor="middle" font-size="10" fill="#2b3d38" font-family="IBM Plex Mono">${sec.fronts[0].t==='fire'?'fire unit ':''}${uw}</text>`;
+      if(sec.fronts[0].t==='door'){const dwm=fw===2?(sec.W+30)/2:sec.W+33,dw=dwm*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc);if(dw>46)g+=`<text x="${dx+dw/2}" y="${base-doorH*sc+12}" text-anchor="middle" font-size="9" fill="#2b3d38" font-family="IBM Plex Mono">${doorH}×${Math.round(dwm)}</text>`;}}}
     x+=sw;});
   // worktop (with joints)
   const wy=unitTop-18*sc;let tx=ox;tops.forEach(t=>{g+=`<rect x="${tx}" y="${wy}" width="${t*sc}" height="${18*sc}" fill="${F}" ${st}/>`;tx+=t*sc;});
@@ -367,6 +369,14 @@ function renderEditor(){
    $('hinges').querySelectorAll('[data-h]').forEach(el=>{const i=+el.dataset.h;chips(el,[{v:'left',h:'Hinged left'},{v:'right',h:'Hinged right'}],hingeOf(w,i),v=>{hs(w)[i]=v;upd();});});}
   drawWall($('draw'),w,false);
   $('pEach').textContent=desc(w);
+  {const grp=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);m.set(k,(m.get(k)||0)+(x.q||1));});return [...m].map(([k,n])=>n+' × '+k).join(', ');};
+   const cups=B.secs.filter(x=>x.k==='cup'),fire=B.secs.find(x=>x.k==='fire'),doors=B.P.filter(p=>/ Door/.test(p.n));
+   const rows=[['Units',(cups.length?grp(cups,x=>Math.round(x.W+36)+' wide'):'')+(fire?(cups.length?', ':'')+'fire unit '+Math.round(fire.W+36)+' wide':'')+` · ${g.H} high, ${g.D} deep`],
+     ['Doors',doors.length?grp(doors,p=>p.l+' high × '+p.w+' wide'):'none'],
+     ['Worktop',B.tops.length>1?`${B.tops.length} pieces, ${s.L} × ${g.TOP} overall (joint in the middle)`:`${s.L} × ${g.TOP}`]];
+   if(!tv.none)rows.push(['TV board',`${tv.w} wide × ${tv.l} high`]);
+   if(SU)rows.push(['Shelf unit',`${SU.n} × ${SU.W} wide × ${SU.H} high × ${SU.D+20} deep, ${SU.nS} shelves`]);
+   $('pSizes').innerHTML=rows.map(r=>`<div><b>${r[0]}:</b> ${esc(r[1])}</div>`).join('');}
   const notes=[];if(w.qty>1)notes.push(`× ${w.qty} walls`);if(w.inside==='coloured')notes.push('coloured inside');
   const TF=tvFits(tv);if(!TF.ok)notes.push(`The TV panel (${tv.w} × ${tv.l}) is bigger than one sheet allows (${TF.mL} × ${TF.mW}). Drop the border, lower the TV, or TCE will need to joint the panel.`);
   const cups=B.secs.filter(x=>x.k==='cup');if(cups.length&&cups[0].W<150)notes.push(s.fire?`${s.L}mm is too short for a ${s.fire}" fire with ${cups.length/2} cupboard${cups.length>2?'s':''} each side (each would be ${Math.round(cups[0].W)} inside). Make the wall longer or use fewer cupboards.`:`Each cupboard would only be ${Math.round(cups[0].W)} inside. Use fewer cupboards.`);
