@@ -79,7 +79,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}tr.grp td{background:v
 kbd{font:12px monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}.stack td:empty{display:none}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{display:none}.bar h1{font-size:22px}.bar input{width:100%}}
 .hide{display:none!important}
-.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:start center;padding:40px 20px;overflow:auto}
 .gcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;width:min(420px,100%);display:grid;gap:10px}
 .gcard h2{font-size:28px;margin:0}.gcard .brand{font:700 15px Rajdhani,sans-serif;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}
 .err{background:#fde8e4;color:#7a1d0c;border-radius:8px;padding:8px 10px;font-size:14px}

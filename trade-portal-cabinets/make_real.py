@@ -15,7 +15,7 @@ src = re.sub(r'<meta name="claude:search"[^>]*>\n', '', src)
 
 # ---------- styles for the sign-in screen, dialogs, orders ----------
 rep('</style>', '''.hide{display:none!important}
-.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:start center;padding:40px 20px;overflow:auto}
 .gcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;width:min(420px,100%);display:grid;gap:10px}
 .gcard h2{font-size:28px;margin:0}.gcard .brand{font:700 15px Rajdhani,sans-serif;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}
 .err{background:#fde8e4;color:#7a1d0c;border-radius:8px;padding:8px 10px;font-size:14px}
