@@ -285,8 +285,8 @@ function edgeM(p){return p.e==='All round'?2*(p.l+p.w)/1000:p.e==='Front edge'?p
 function boardFill(b,id){return b.vein?`<pattern id="${id}" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="${b.hex}"/><path d="M-5 40 C15 30,30 52,65 22" stroke="${b.vein}" stroke-width="1.2" fill="none" opacity=".7"/></pattern>`:'';}
 function drawWall(svg,w,mini){
   const W=svg.clientWidth||300,Hh=svg.clientHeight||200,{s,g:GG,secs,tv,tops}=build(w),ob=bd(w.outside),{H,doorH}=GG,OH=w.w2w?0:CFG.OH;
-  const feet=w.mount==='feet',pl=feet?CFG.plinth:0,totalH=pl+H+18+Math.max(tv.gap+tv.l,(shelfUnit(w)||{H:0}).H),pad=mini?3:26,sc=Math.min((W-pad*2)/s.L,(Hh-pad*2-(mini?0:24))/totalH);
-  const ox=(W-s.L*sc)/2,floor=Hh-pad-(mini?0:24),base=floor-pl*sc,fid='g'+Math.random().toString(36).slice(2,7);
+  const feet=w.mount==='feet',pl=feet?CFG.plinth:0,totalH=pl+H+18+Math.max(tv.gap+tv.l,(shelfUnit(w)||{H:0}).H),pad=mini?3:26,sc=Math.min((W-pad*2)/s.L,(Hh-pad*2-(mini?0:58))/totalH);
+  const ox=(W-s.L*sc)/2,floor=Hh-pad-(mini?0:44),base=floor-pl*sc,fid='g'+Math.random().toString(36).slice(2,7);
   let g=`<defs>${boardFill(ob,fid)}</defs>`;const F=ob.vein?`url(#${fid})`:ob.hex,st=`stroke="#2b3d38" stroke-width="${mini?.6:1}"`;
   const unitTop=base-H*sc;
   // wall shadow under floating unit
@@ -302,8 +302,7 @@ function drawWall(svg,w,mini){
       if(!mini)g+=`<rect x="${fx+4}" y="${fy+fh*.55}" width="${fwid-8}" height="${fh*.3}" fill="#ff7a1a" opacity=".85"/><text x="${x+sw/2}" y="${fy+fh*.4}" text-anchor="middle" font-size="11" fill="#cfd6d3" font-family="Barlow">${s.fire}" fire</text>`;}
     else if(sec.fronts[0].t==='drw'){const fh=(doorH-3)/2*sc;for(let i=0;i<2;i++){const y=base-doorH*sc+i*(fh+3*sc);g+=`<rect x="${x+1.5*sc}" y="${y}" width="${(sec.W+33)*sc}" height="${fh}" fill="${F}" ${st}/>`;}}
     else{const dw=(fw===2?(sec.W+30)/2:sec.W+33)*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc),dy=base-doorH*sc;g+=`<rect x="${dx}" y="${dy}" width="${dw}" height="${doorH*sc}" fill="${F}" ${st}/>`;const hl=fw===2?(i===1?0:1):(sec.fronts[0].h==='right'?0:1);if(!mini)g+=`<path d="M${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.2} L${dx+dw*(hl?.15:.85)} ${dy+doorH*sc*.5} L${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.8}" fill="none" stroke="#2b3d38" stroke-width=".8" stroke-dasharray="3 3" opacity=".55"/>`;}}
-    if(!mini){const uw=Math.round(sec.W+36);g+=`<text x="${x+sw/2}" y="${sec.fronts[0].t==='fire'?base-doorH*sc+12:base-6}" text-anchor="middle" font-size="10" fill="#2b3d38" font-family="IBM Plex Mono">${sec.fronts[0].t==='fire'?'fire unit ':''}${uw}</text>`;
-      if(sec.fronts[0].t==='door'){const dwm=fw===2?(sec.W+30)/2:sec.W+33,dw=dwm*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc);if(dw>46)g+=`<text x="${dx+dw/2}" y="${base-doorH*sc+12}" text-anchor="middle" font-size="9" fill="#2b3d38" font-family="IBM Plex Mono">${doorH}×${Math.round(dwm)}</text>`;}}}
+    if(!mini&&sec.fronts[0].t==='door'){const dwm=fw===2?(sec.W+30)/2:sec.W+33,dw=dwm*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc);if(dw>46)g+=`<text x="${dx+dw/2}" y="${base-doorH*sc+12}" text-anchor="middle" font-size="9" fill="#2b3d38" font-family="IBM Plex Mono">${doorH}×${Math.round(dwm)}</text>`;}}
     x+=sw;});
   // worktop (with joints)
   const wy=unitTop-18*sc;let tx=ox;tops.forEach(t=>{g+=`<rect x="${tx}" y="${wy}" width="${t*sc}" height="${18*sc}" fill="${F}" ${st}/>`;tx+=t*sc;});
@@ -321,7 +320,12 @@ function drawWall(svg,w,mini){
   g+=`<rect x="${tvx}" y="${tvy}" width="${tv.w*sc}" height="${tv.l*sc}" fill="${F}" ${st}/>`;
   g+=`<rect x="${tvx+tv.b*sc}" y="${tvy+tv.bv*sc}" width="${tv.tw*sc}" height="${tv.th*sc}" rx="${mini?0:3}" fill="#1d2124"/>`;
   if(!mini){g+=`<text x="${tvx+tv.w*sc/2}" y="${tvy+(tv.bv+tv.th/2)*sc+5}" text-anchor="middle" font-size="13" fill="#9aa5a1" font-family="Barlow">${w.tv}" TV</text>`;}}
-  if(!mini){    g+=`<line x1="${ox}" x2="${ox+s.L*sc}" y1="${floor+24}" y2="${floor+24}" stroke="#d4820a"/><text x="${ox+s.L*sc/2}" y="${floor+20}" text-anchor="middle" font-size="12" fill="#d4820a" font-family="IBM Plex Mono">${W<340?`top ${s.L} × ${GG.TOP}`:`worktop ${s.L}${w.w2w?' (wall to wall)':''} × ${GG.TOP} · units ${s.L-2*OH} wide, ${H} high`}</text>`;}
+  if(!mini){    g+=`<line x1="${ox}" x2="${ox+s.L*sc}" y1="${floor+40}" y2="${floor+40}" stroke="#d4820a"/><text x="${ox+s.L*sc/2}" y="${floor+36}" text-anchor="middle" font-size="12" fill="#d4820a" font-family="IBM Plex Mono">${W<340?`top ${s.L} × ${GG.TOP}`:`worktop ${s.L}${w.w2w?' (wall to wall)':''} × ${GG.TOP} · units ${s.L-2*OH} wide, ${H} high`}</text>`;}
+  if(!mini){/* dimension lines: unit widths chained under the run, shelf unit and TV board widths over the top */
+    const dim=(x1,x2,y,t,up)=>{const tk=4;return `<g stroke="#2b3d38" stroke-width=".8"><line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}"/><line x1="${x1}" x2="${x1}" y1="${y-tk}" y2="${y+tk}"/><line x1="${x2}" x2="${x2}" y1="${y-tk}" y2="${y+tk}"/></g>`+((x2-x1)>22?`<text x="${(x1+x2)/2}" y="${up?y-4:y+12}" text-anchor="middle" font-size="10" fill="#2b3d38" font-family="IBM Plex Mono">${t}</text>`:'');};
+    let cx=ox+(OH+18+2)*sc;const cy=floor+8;secs.forEach(sec=>{const sw=(sec.W+36)*sc;g+=dim(cx,cx+sw,cy,Math.round(sec.W+36));cx+=sw;});
+    const SU2=shelfUnit(w);if(SU2){(SU2.at==='both'?['left','right']:[SU2.at]).forEach(sd=>{const sx=sd==='left'?ox+OH*sc:ox+(s.L-OH-SU2.W)*sc;g+=dim(sx,sx+SU2.W*sc,unitTop-18*sc-SU2.H*sc-6,SU2.W,true);});}
+    if(!tv.none){const tvy2=unitTop-18*sc-tv.gap*sc-tv.l*sc,tvx2=ox+(s.L-tv.w)/2*sc;g+=dim(tvx2,tvx2+tv.w*sc,Math.min(tvy2-6,SU2?unitTop-18*sc-SU2.H*sc-6:1e9),'TV board '+tv.w,true);}}
   svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);svg.innerHTML=g;
 }
 
