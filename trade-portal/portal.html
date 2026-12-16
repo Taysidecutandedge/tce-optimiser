@@ -125,7 +125,7 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
           <label id="cpsLbl">Cupboards</label><div class="chips" id="cpsOpt"></div>
         </div>
       </div>
-      <label>Outside colour (show faces)</label><div class="chips" id="outs"></div><label for="otherCol">Or any other Egger colour from the book</label><input id="otherCol" type="text" maxlength="40" placeholder="e.g. H1145 ST10">
+      <label>Outside colour (show faces)</label><div class="chips" id="outs"></div><label for="otherCol">Or any other Egger colour from the book</label><input id="otherCol" type="text" maxlength="40" placeholder="e.g. H1145 ST10"><label>Door colour (two tone: doors and fire frontal only)</label><div class="chips" id="doorOpt"></div><input id="doorCol" type="text" maxlength="40" placeholder="or any other Egger code for the doors">
       <div class="row2">
         <div><label>Inside colour (carcass)</label><div class="chips" id="ins"></div></div>
         <div><label>TV size</label><div class="chips" id="tvs"></div></div>
@@ -216,6 +216,8 @@ const matName=c=>{const b=BOARDS.find(x=>x.c===c);const n=b?b.n:BOARD_NAME[c]||'
 const plainBoard=c=>/^(W|U)\d/i.test(c);/* plain whites and uni colours: no grain, better yield */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bd=c=>BOARDS.find(b=>b.c===c)||(c&&c!=='coloured'?{c:c,n:'Egger (customer choice)',hex:'#cfc8bd'}:BOARDS[0]);
+/* two tone (Sean 16 Dec): doors and fire frontal can be a different board; carcass, decor ends, worktop, TV board and shelf units stay the outside colour */
+const doorBoard=w=>w.doorCol?bd(w.doorCol):bd(w.outside);
 const insideBoard=w=>w.inside==='coloured'?bd(w.outside):INSIDE[0];
 /* older saved walls only had a size id: give them a length and fire */
 function norm(w){if(w.L==null||w.L===''){const p=SIZES.find(s=>s.id===w.size)||SIZES[5];w.L=p.L;w.fz=w.fire===false?0:p.fire;}if(w.fz==null)w.fz=0;return w;}
@@ -241,16 +243,16 @@ function tvBoard(w){if(w.tvNone)return {none:true,b:0,bv:0,up:0,down:false,l:0,w
   if(+w.tbW>0&&+w.tbH>0){const W=Math.round(+w.tbW),Hb=Math.round(+w.tbH),bv=Math.max(0,Math.round((Hb-th)/2));return {fixed:true,b:Math.max(0,Math.round((W-tw)/2)),bv,up,down:false,l:Hb,w:W,tw:Math.min(tw,W),th:Math.min(th,Hb),gap:Math.max(0,up-bv)};}
   const down=!!w.tvDown||up<=b;return {b,bv:b,up,down,l:down?up+th+b:th+2*b,w:tw+2*b,tw,th,gap:down?0:up-b};}
 function build(w){
-  const s=wsz(w),g=G(w),{H,D,doorH}=g,P=[],ib=insideBoard(w),ob=bd(w.outside),{secs,fireAt}=sections(w),w2w=!!w.w2w,feet=w.mount==='feet';
+  const s=wsz(w),g=G(w),{H,D,doorH}=g,P=[],ib=insideBoard(w),ob=bd(w.outside),db=doorBoard(w),{secs,fireAt}=sections(w),w2w=!!w.w2w,feet=w.mount==='feet';
   const add=(n,q,l,wd,b,e)=>P.push({n,q,l:Math.round(l),w:Math.round(wd),b,e});
   secs.forEach((x,i)=>{const W=x.W,c='S'+(i+1)+' ';
     add(c+'Side / gable',2,H,D,ib,'Front edge');add(c+'Top (full)',1,W,D-38,ib,'Front edge');
     add(c+'Bottom',1,W,D-38,ib,'Front edge');
-    if(x.k==='fire'){add(c+'Back strip',2,W,150,ib,'None');add(c+'Fire frontal (cut-out '+FIRES[s.fire][0]+' × '+FIRES[s.fire][1]+' for the fire)',1,doorH,W+33,ob,'All round');x.fronts=[{t:'fire'}];}
+    if(x.k==='fire'){add(c+'Back strip',2,W,150,ib,'None');add(c+'Fire frontal (cut-out '+FIRES[s.fire][0]+' × '+FIRES[s.fire][1]+' for the fire)',1,doorH,W+33,db,'All round');x.fronts=[{t:'fire'}];}
     else{add(c+'Back (inset)',1,H,W,ib,'None');
-      if(SHOW_DRAWERS&&fr(w)[i]==='drawers'){const fh=(doorH-3)/2;add(c+'Drawer front',2,fh,W+33,ob,'All round');x.fronts=[{t:'drw'},{t:'drw'}];}
-      else if(W>600||x.pair){add(c+'Door (pair)',2,doorH,(W+30)/2,ob,'All round');x.fronts=[{t:'door'},{t:'door'}];}
-      else{const h=hingeOf(w,i);add(c+'Door (hinge '+h+')',1,doorH,W+33,ob,'All round');x.fronts=[{t:'door',h}];}}});
+      if(SHOW_DRAWERS&&fr(w)[i]==='drawers'){const fh=(doorH-3)/2;add(c+'Drawer front',2,fh,W+33,db,'All round');x.fronts=[{t:'drw'},{t:'drw'}];}
+      else if(W>600||x.pair){add(c+'Door (pair)',2,doorH,(W+30)/2,db,'All round');x.fronts=[{t:'door'},{t:'door'}];}
+      else{const h=hingeOf(w,i);add(c+'Door (hinge '+h+')',1,doorH,W+33,db,'All round');x.fronts=[{t:'door',h}];}}});
   const wl=s.L+(w2w?CFG.scribe:0),wn=w2w?' (wall to wall, +'+CFG.scribe+' to scribe)':'';let tops=[s.L];
   if(wl>2780){add('Worktop (joint in the middle)'+wn,2,wl/2,g.TOP,ob,'All round');tops=[s.L/2,s.L/2];}
   else add('Worktop'+wn,1,wl,g.TOP,ob,'All round');
@@ -275,7 +277,7 @@ function hs(w){if(!Array.isArray(w.hinge))w.hinge=[];return w.hinge;}
 /* hinge side of a single-door cupboard: what they picked, else cupboards right of the fire hinge right (Rob), the rest left */
 function hingeOf(w,i){const v=hs(w)[i];if(v==='left'||v==='right')return v;const f=sections(w).fireAt;return f>=0&&i>f?'right':'left';}
 function desc(w){const s=wsz(w),g=G(w),{secs}=sections(w),cu=secs.filter(x=>x.k==='cup'),nc=cu.reduce((t,x)=>t+(x.pair||x.W>600?2:1),0),nu=cu.length,SU=shelfUnit(w),tv=tvBoard(w);
-  return [s.t,s.fire?s.fire+'" fire':'no fire',nc+' cupboard'+(nc>1?'s':'')+(nu!==nc?` (${nu} units)`:''),w.mount==='feet'?'on feet':'',w.w2w?'wall to wall':'',
+  return [s.t,s.fire?s.fire+'" fire':'no fire',nc+' cupboard'+(nc>1?'s':'')+(nu!==nc?` (${nu} units)`:''),w.mount==='feet'?'on feet':'',w.w2w?'wall to wall':'',w.doorCol&&w.doorCol!==w.outside?'doors '+w.doorCol:'',
     (g.H!==CFG.H||g.TOP!==CFG.TOP)?`special: ${g.H} high, ${g.TOP} deep`:'',
     SU?`shelf unit ${SU.at==='both'?'both ends':SU.at+' end'}, ${SU.nS} inserts, ${SU.light==='none'?'no lights':SU.light==='rgb'?'RGB':'LED'}`:'',
     tv.none?'no TV board':tv.fixed?`TV board ${tv.w} × ${tv.l}`:''].filter(Boolean).join(' · ');}
@@ -287,7 +289,7 @@ function drawWall(svg,w,mini){
   const W=svg.clientWidth||300,Hh=svg.clientHeight||200,{s,g:GG,secs,tv,tops}=build(w),ob=bd(w.outside),{H,doorH}=GG,OH=w.w2w?0:CFG.OH;
   const feet=w.mount==='feet',pl=feet?CFG.plinth:0,totalH=pl+H+18+Math.max(tv.gap+tv.l,(shelfUnit(w)||{H:0}).H),pad=mini?3:26,sc=Math.min((W-pad*2)/s.L,(Hh-pad*2-(mini?0:58))/totalH);
   const ox=(W-s.L*sc)/2,floor=Hh-pad-(mini?0:44),base=floor-pl*sc,fid='g'+Math.random().toString(36).slice(2,7);
-  let g=`<defs>${boardFill(ob,fid)}</defs>`;const F=ob.vein?`url(#${fid})`:ob.hex,st=`stroke="#2b3d38" stroke-width="${mini?.6:1}"`;
+  const DB=doorBoard(w);let g=`<defs>${boardFill(ob,fid)}${boardFill(DB,fid+'d')}</defs>`;const F=ob.vein?`url(#${fid})`:ob.hex,FD=DB.vein?`url(#${fid}d)`:DB.hex,st=`stroke="#2b3d38" stroke-width="${mini?.6:1}"`;
   const unitTop=base-H*sc;
   // wall shadow under floating unit
   if(!mini&&!feet)g+=`<rect x="${ox}" y="${base+3}" width="${s.L*sc}" height="4" rx="2.5" fill="#000" opacity=".12"/>`;
@@ -297,11 +299,11 @@ function drawWall(svg,w,mini){
   // sections
   let x=ox+(OH+18+2)*sc;
   secs.forEach((sec,si)=>{const sw=(sec.W+36)*sc,fw=sec.fronts.length;
-    if(sec.fronts[0].t==='fire'){g+=`<rect x="${x+1.5*sc}" y="${base-doorH*sc}" width="${(sec.W+33)*sc}" height="${doorH*sc}" fill="${F}" ${st}/>`;
+    if(sec.fronts[0].t==='fire'){g+=`<rect x="${x+1.5*sc}" y="${base-doorH*sc}" width="${(sec.W+33)*sc}" height="${doorH*sc}" fill="${FD}" ${st}/>`;
       const fx=x+sw*.08,fwid=sw*.84,fy=base-doorH*sc+doorH*sc*.28,fh=doorH*sc*.44;g+=`<rect x="${fx}" y="${fy}" width="${fwid}" height="${fh}" fill="#151515"/>`;
       if(!mini)g+=`<rect x="${fx+4}" y="${fy+fh*.55}" width="${fwid-8}" height="${fh*.3}" fill="#ff7a1a" opacity=".85"/><text x="${x+sw/2}" y="${fy+fh*.4}" text-anchor="middle" font-size="11" fill="#cfd6d3" font-family="Barlow">${s.fire}" fire</text>`;}
-    else if(sec.fronts[0].t==='drw'){const fh=(doorH-3)/2*sc;for(let i=0;i<2;i++){const y=base-doorH*sc+i*(fh+3*sc);g+=`<rect x="${x+1.5*sc}" y="${y}" width="${(sec.W+33)*sc}" height="${fh}" fill="${F}" ${st}/>`;}}
-    else{const dw=(fw===2?(sec.W+30)/2:sec.W+33)*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc),dy=base-doorH*sc;g+=`<rect x="${dx}" y="${dy}" width="${dw}" height="${doorH*sc}" fill="${F}" ${st}/>`;const hl=fw===2?(i===1?0:1):(sec.fronts[0].h==='right'?0:1);if(!mini)g+=`<path d="M${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.2} L${dx+dw*(hl?.15:.85)} ${dy+doorH*sc*.5} L${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.8}" fill="none" stroke="#2b3d38" stroke-width=".8" stroke-dasharray="3 3" opacity=".55"/>`;}}
+    else if(sec.fronts[0].t==='drw'){const fh=(doorH-3)/2*sc;for(let i=0;i<2;i++){const y=base-doorH*sc+i*(fh+3*sc);g+=`<rect x="${x+1.5*sc}" y="${y}" width="${(sec.W+33)*sc}" height="${fh}" fill="${FD}" ${st}/>`;}}
+    else{const dw=(fw===2?(sec.W+30)/2:sec.W+33)*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc),dy=base-doorH*sc;g+=`<rect x="${dx}" y="${dy}" width="${dw}" height="${doorH*sc}" fill="${FD}" ${st}/>`;const hl=fw===2?(i===1?0:1):(sec.fronts[0].h==='right'?0:1);if(!mini)g+=`<path d="M${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.2} L${dx+dw*(hl?.15:.85)} ${dy+doorH*sc*.5} L${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.8}" fill="none" stroke="#2b3d38" stroke-width=".8" stroke-dasharray="3 3" opacity=".55"/>`;}}
     if(!mini&&sec.fronts[0].t==='door'){const dwm=fw===2?(sec.W+30)/2:sec.W+33,dw=dwm*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc);if(dw>46)g+=`<text x="${dx+dw/2}" y="${base-doorH*sc+12}" text-anchor="middle" font-size="9" fill="#2b3d38" font-family="IBM Plex Mono">${doorH}×${Math.round(dwm)}</text>`;}}
     x+=sw;});
   // worktop (with joints)
@@ -346,7 +348,7 @@ const cur=()=>S.walls[Math.min(S.sel,S.walls.length-1)];
 function chips(el,items,val,fn){el.innerHTML=items.map((it,i)=>`<button type="button" class="chip ${it.cls||''} ${it.v===val?'on':''}" data-i="${i}" ${it.dis?'disabled':''}>${it.h}</button>`).join('');
   el.querySelectorAll('button').forEach(b=>b.onclick=()=>{fn(items[+b.dataset.i].v);});}
 function renderEditor(){
-  const w=cur(),s=wsz(w),g=G(w),B=build(w),tv=B.tv,SU=B.SU;
+  const w=cur(),s=wsz(w),g=G(w),B=build(w),tv=B.tv,SU=B.SU;const keep=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v;};
   $('ref').value=w.ref;$('qty').value=w.qty;
   const qs=SIZES.find(z=>z.L===s.L&&z.fire===s.fire);
   chips($('sizes'),SIZES.map(z=>({v:z.id,h:`<b>${z.t}</b><small>${z.f}</small>`})),qs?qs.id:null,v=>{const z=SIZES.find(x=>x.id===v);w.size=v;w.L=z.L;w.fz=z.fire;w.nc='';if(!w.tvNone)w.tv=z.tv;upd();});
@@ -359,9 +361,10 @@ function renderEditor(){
   chips($('ins'),INSIDE.map(b=>({v:b.c,cls:'sw',h:b.hex?`<i style="background:${b.hex}"></i>${b.c}`:b.n})),w.inside,v=>{w.inside=v;upd();});
   chips($('tvs'),[...TVS.map(t=>({v:t,h:t+'"'})),{v:'none',h:'No TV board'}],w.tvNone?'none':+w.tv,v=>{if(v==='none')w.tvNone=true;else{w.tvNone=false;w.tv=v;w.tvW='';w.tvH='';}upd();});
   $('tvBox').classList.toggle('hide',!!w.tvNone);
-  const keep=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v;};
   keep('tvUp',w.tvUp==null?CFG.tvGap:w.tvUp);keep('tvW',w.tvW||'');keep('tvH',w.tvH||'');keep('tbW',w.tbW||'');keep('tbH',w.tbH||'');
   $('otherCol').value=BOARDS.some(b=>b.c===w.outside)?'':w.outside;
+  chips($('doorOpt'),[{v:'',h:'Same as outside'},...BOARDS.map(b=>({v:b.c,cls:'sw',h:`<i style="background:${b.hex}"></i><span>${b.c}<br><small class="mut">${b.n}</small></span>`}))],w.doorCol||'',v=>{w.doorCol=v;upd();});
+  keep('doorCol',!w.doorCol||BOARDS.some(b=>b.c===w.doorCol)?'':w.doorCol);
   const bb=w.tvb===''||w.tvb==null?150:+w.tvb;
   chips($('tvbOpt'),[{v:150,h:'150mm'},{v:100,h:'100mm'}],bb,v=>{w.tvb=v;$('tvbC').value='';upd();});keep('tvbC',bb===150||bb===100?'':bb);
   chips($('tvDownOpt'),[{v:false,h:'Above the worktop'},{v:true,h:'Down to the worktop'}],!!w.tvDown,v=>{w.tvDown=v;upd();});
@@ -462,6 +465,7 @@ const NUM={wl:'L',tvUp:'tvUp',tvW:'tvW',tvH:'tvH',tbW:'tbW',tbH:'tbH',tvbC:'tvb'
 Object.entries(NUM).forEach(([id,k])=>{$(id).addEventListener('input',e=>{const t=e.target.value.trim(),w=cur();
   w[k]=t===''?({tvUp:CFG.tvGap,suH:1000,tvb:150,L:w.L}[k]??''):Math.max(0,Math.round(+t));if(k==='L')w.size='';save();renderList();renderEditor();});
   $(id).addEventListener('change',()=>{if(k==='L'){const w=cur();w.L=wsz(w).L;}upd();});});
+$('doorCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');cur().doorCol=v;upd();});
 $('otherCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');if(v){cur().outside=v;upd();}});
 $('qty').addEventListener('input',e=>{const n=Math.max(1,Math.floor(+e.target.value||1));cur().qty=n;save();renderList();renderEditor();});
 /* every part of every wall, as the optimiser takes it: label "W1 REF part", length along the grain */
