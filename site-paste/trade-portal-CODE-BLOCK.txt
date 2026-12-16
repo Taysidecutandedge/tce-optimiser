@@ -398,6 +398,8 @@ $('place').onclick=async()=>{renderReview();if($('place').disabled)return;showEr
   finally{$('place').disabled=false;$('place').textContent='Place order';}};
 $('newOrder').onclick=()=>{S.walls=[newWall()];S.sel=0;save();location.hash='order';};
 window.addEventListener('hashchange',route);
+/* on the website the portal runs inside a srcdoc frame, where a plain href="#review" points at the parent page and reloads the whole site in the frame: handle in-page links here */
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();const h=a.getAttribute('href').slice(1);if(location.hash.slice(1)===h)route();else location.hash=h;});
 const ro=new ResizeObserver(()=>{if(!$('v-order').classList.contains('hide'))drawWall($('draw'),cur(),false);});ro.observe($('fig'));
 route();
 if(S.signed)api('me').then(r=>{ME=r.me;route();}).catch(()=>{});
