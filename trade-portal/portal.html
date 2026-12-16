@@ -481,6 +481,29 @@ function orderParts(){const out=[];let hinges=0;
       out.push({label:`W${i+1} ${w.ref} ${p.n}`,l,w:wd,qty:p.q*q,mat:matName(p.b.c),grain,eb});});
     fittings(P).forEach(h=>hinges+=h.h*q);});
   return {parts:out,hinges};}
+/* CNC data (Rob 16 Dec): the units as a tce-cabinet-job, so the optimiser's CNC page drills them with the same rules as the
+   website media wall builder (Cabineo, back screws, Blum cruciform hinge plates + cups, fire cut-out). One cabinet per unit per copy of a wall.
+   The saw labels stay "W1 REF part": each machined part carries that label as its name so the CNC page pairs it with the placed panel. */
+function cabinetJob(){const cabs=[],parts=[];let pid=0,cid=0;
+  S.walls.forEach((w,i)=>{const B=build(w),{g,secs}=B,q=Math.max(1,w.qty|0),wl=`W${i+1} ${w.ref}`.trim(),feet=w.mount==='feet';
+    for(let c=0;c<q;c++)secs.forEach((x,j)=>{const id='C'+(++cid),pre='S'+(j+1)+' ',mine=B.P.filter(p=>p.n.startsWith(pre)),fire=x.k==='fire';
+      const doors=mine.filter(p=>/ Door/.test(p.n)).reduce((t,p)=>t+p.q,0);
+      cabs.push({cabinetId:id,name:wl+' '+pre.trim()+(fire?' fire unit':''),cabinetLabel:wl,type:'media',subtype:fire?'fire unit':null,width:Math.round(x.W+36),height:g.H,depth:g.D,
+        carcass:{material:matName(mine[0].b.c),thickness:18},back:{fit:fire?'strips':'inset',thickness:18,setIn:20},adjustableShelves:0,fixedShelves:0,
+        doors:doors?{count:doors,hinge:doors>=2?'pair':(hingeOf(w,j)),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
+        drawers:{count:0,runner:null},mounting:feet?'floor / plinth':'wall (fitted by the trade customer)',handle:'not specified'});
+      mine.forEach(p=>{for(let k=0;k<p.q;k++){const n=p.n.slice(pre.length);let role='other',o={};
+        if(/^Side \/ gable/.test(n))role=k===0?'left end':'right end';
+        else if(/^Top/.test(n))role='top';else if(/^Bottom/.test(n))role='bottom';
+        else if(/^Back strip/.test(n)){role='back strip';o.position=k===0?'bottom':'top';}
+        else if(/^Back/.test(n))role='back';
+        else if(/^Fire frontal/.test(n)){role='door';o.hinge='none (fixed frontal)';const F=FIRES[B.s.fire];if(F)o.cutout={width:F[0],height:F[1],purpose:'Fire cut-out'};}
+        else if(/^Door \(pair\)/.test(n)){role='door';o.hinge=k===0?'left':'right';}
+        else if(/^Door \(hinge/.test(n)){role='door';o.hinge=hingeOf(w,j);}
+        const e=p.e==='All round'?[1,1,1,1]:p.e==='Front edge'?[1,0,0,0]:[0,0,0,0];
+        parts.push(Object.assign({partId:'P'+(++pid),cabinetId:id,role,name:`W${i+1} ${w.ref} ${p.n}`.slice(0,80),length:p.l,width:p.w,thickness:18,
+          material:matName(p.b.c),grain:plainBoard(p.b.c)?'none':'length',edging:{L1:!!e[0],L2:!!e[1],W1:!!e[2],W2:!!e[3],type:'1mm ABS'}},o));}});});});
+  return {format:'tce-cabinet-job',version:1,construction:'Cabineo',source:'trade-portal',job:'',customer:ME&&ME.company||'',date:new Date().toISOString().slice(0,10),cabinets:cabs,parts};}
 /* shelf unit lights: TCE supplies none yet, but list how many shelves need a strip so it isn't missed */
 function lightNotes(){const t={led:0,rgb:0};S.walls.forEach(w=>{const SU=shelfUnit(w);if(SU&&SU.light!=='none')t[SU.light]+=SU.nS*SU.n*Math.max(1,w.qty|0);});return [t.led?'LED strip grooves: '+t.led+' shelves.':'',t.rgb?'RGB strip grooves: '+t.rgb+' shelves.':''].filter(Boolean);}
 $('place').onclick=async()=>{renderReview();if($('place').disabled)return;showErr('placeErr','');
@@ -488,7 +511,8 @@ $('place').onclick=async()=>{renderReview();if($('place').disabled)return;showEr
   const walls=S.walls.map(w=>({...w,desc:desc(w)+' · '+w.outside+(w.tvNone?'':' · '+w.tv+'" TV')}));
   const notes=[$('notes').value.trim(),'Hinges: '+hinges+' soft-close with plates (2 per door).',...lightNotes(),...walls.map((w,i)=>`W${i+1} ${w.ref}: ${w.desc}${w.qty>1?' × '+w.qty:''}`)].filter(Boolean).join('\n');
   $('place').disabled=true;$('place').textContent='Sending…';
-  try{const r=await api('order',{walls,parts,notes});
+  let cabinetJob_=null;try{cabinetJob_=cabinetJob();}catch(x){console.warn('CNC data',x);}
+  try{const r=await api('order',{walls,parts,notes,cabinetJob:cabinetJob_});
     $('doneRef').textContent=r.ref;$('doneTxt').textContent=`${r.walls} wall${r.walls===1?'':'s'} sent to Tayside Cut & Edge as one order. Keep this reference for any questions.`;
     S.walls=[newWall()];S.sel=0;$('notes').value='';save();location.hash='done';}
   catch(x){showErr('placeErr','Order not sent: '+x.message);}

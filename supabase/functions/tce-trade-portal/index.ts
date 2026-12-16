@@ -12,7 +12,7 @@ const TCE_INBOX = Deno.env.get("QUOTE_BCC") || "cutlist@taysidecutandedge.co.uk"
 const db = createClient(SB_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
 const SESSION_DAYS = 30, MAX_FAILS = 5, LOCK_MIN = 15;
-const MAX_BODY = 1_000_000, MAX_PARTS = 1500, MAX_WALLS = 100, MAX_DIM = 5000, MAX_QTY = 500;
+const MAX_BODY = 2_000_000, MAX_PARTS = 1500, MAX_WALLS = 100, MAX_DIM = 5000, MAX_QTY = 500;
 const COLORS = ["#4e9af1","#f1a14e","#7bd16f","#d16fb8","#6fd1c4","#d1cf6f","#9a6fd1","#d18a6f"];
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -180,6 +180,10 @@ Deno.serve(async (req) => {
           color: COLORS[jsid % COLORS.length], grainLen: true, qty: 1, trimT: 15, trimB: 15, trimL: 15, trimR: 15 }); }
       const wallCount = walls.reduce((a: number, w: any) => a + qtyOf(w?.qty), 0);
       const notes = clipML(b.notes, 4000);
+      // CNC data for the optimiser's CNC page (tce-fixings): the portal's units as a tce-cabinet-job. Optional; the cutlist goes either way.
+      const cj = b.cabinetJob;
+      const cabinetJob = cj && typeof cj === "object" && cj.format === "tce-cabinet-job" && Array.isArray(cj.cabinets) && Array.isArray(cj.parts)
+        && cj.parts.length <= MAX_PARTS * 4 && JSON.stringify(cj).length < 900000 ? { ...cj, customer: company } : null;
 
       const { data: ord, error: oe } = await db.from("tce_trade_orders").insert({ account_id: s.account.id, user_id: s.user.id, walls, wall_count: wallCount, part_count: parts.length, notes }).select("id").single();
       if (oe || !ord) { console.error(oe); return j({ error: "Could not save the order." }, 500); }
@@ -187,7 +191,7 @@ Deno.serve(async (req) => {
       const now = new Date().toISOString();
       const job_data = {
         version: 2, saved: now, projectName: `${ref} ${company}`, jobRef: ref, library: [], jobSheets, parts,
-        doors: [], pwsOrder: [], cabinetJob: null, ids: { libId: 1, jsid, pid, ci }, lastResult: null,
+        doors: [], pwsOrder: [], cabinetJob: cabinetJob ? { ...cabinetJob, job: `${ref} ${company}` } : null, ids: { libId: 1, jsid, pid, ci }, lastResult: null,
         customer: company, customerTier: "trade", status: "new", source: "trade-portal", ref,
         trade: { company, orderRef: ref, range: s.account.range_key, walls: walls.map((w: any, i: number) => ({ n: i + 1, ref: clip(w?.ref, 30), desc: clip(w?.desc, 200), qty: qtyOf(w?.qty) })) },
         contact: { name: clip(s.user.name, 120), email: s.user.email, phone: "", notes },
@@ -203,8 +207,8 @@ Deno.serve(async (req) => {
         mail(s.user.email, `Order received: ${ref}`,
           `Thanks, we've got your order.\n\nOrder number: ${ref}\nWalls: ${wallCount}\n\n${list}\n\nKeep the order number for any questions. You can see its status under Orders in the trade portal.\n\nTayside Cut & Edge`, TCE_INBOX),
       ]);
-      await logEvent(s, "order", { note: `${ref}: ${wallCount} wall${wallCount === 1 ? "" : "s"}, ${parts.length} parts` });
-      return j({ ok: true, ref, walls: wallCount, parts: parts.length, mail: { tce: tceMail, you: custMail } });
+      await logEvent(s, "order", { note: `${ref}: ${wallCount} wall${wallCount === 1 ? "" : "s"}, ${parts.length} parts${cabinetJob ? ", CNC data" : ""}` });
+      return j({ ok: true, ref, walls: wallCount, parts: parts.length, cnc: !!cabinetJob, mail: { tce: tceMail, you: custMail } });
     }
     return j({ error: "unknown action" }, 400);
   } catch (e) { console.error(e); return j({ error: "Something went wrong." }, 500); }
