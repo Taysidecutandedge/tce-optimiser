@@ -757,7 +757,7 @@
         if (p.role === 'left end' && runnerSystem(cab)) add(runnerSystem(cab).name + ' drawer set', (g.fronts || []).length);
       }
       if (g.rb && Number(g.rb.levellers) > 0) add('Levelling foot (edge-mount, robot bay)', Number(g.rb.levellers));
-      if (g.k === 'wall') { add(RULES.hanger.make + ' hanger', 2); add('Cover cap (' + RULES.hanger.backCutout.type.toUpperCase() + ')', 2); }
+      if (g.k === 'wall' && !g.overlay) { add(RULES.hanger.make + ' hanger', 2); add('Cover cap (' + RULES.hanger.backCutout.type.toUpperCase() + ')', 2); }
       for (const d of doors) add('Hinge', hingeCount(Number(d.length), makeOf(cab)));
     }
     delete hardware['Hinge plate holes'];
