@@ -26,6 +26,38 @@ const sha = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new T
 const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
 const thickFrom = (m: string) => { const x = m.match(/(\d+(?:\.\d+)?)\s*mm/i); return x ? parseFloat(x[1]) : 18; };
 
+// CNC data from the portal (a tce-cabinet-job): only the fields the CNC page's fixings use, numbers checked, sizes capped.
+const ROLES = new Set(["left end", "right end", "top", "bottom", "back", "back strip", "door", "drawer front"]);
+const num = (v: unknown, max = MAX_DIM) => { const x = Math.round(Number(v) * 10) / 10; return x > 0 && x <= max ? x : 0; };
+function cleanCabinetJob(cj: any) {
+  if (!cj || cj.format !== "tce-cabinet-job" || !Array.isArray(cj.cabinets) || !Array.isArray(cj.parts)) return null;
+  if (cj.cabinets.length > 600 || cj.parts.length > 6000) return null;
+  const cabs = cj.cabinets.map((c: any) => ({
+    cabinetId: clip(c?.cabinetId, 30), cabinetLabel: clip(c?.cabinetLabel, 60), name: clip(c?.name, 120), type: "media", subtype: c?.subtype === "fire" ? "fire" : null,
+    width: num(c?.width), height: num(c?.height), depth: num(c?.depth),
+    carcass: { material: clip(c?.carcass?.material, 120), thickness: num(c?.carcass?.thickness, 50) || 18 },
+    back: { fit: "inset", thickness: num(c?.back?.thickness, 50) || 18, setIn: num(c?.back?.setIn, 200) || 20 },
+    adjustableShelves: 0, fixedShelves: 0,
+    doors: (Number(c?.doors?.count) > 0) ? { count: Math.min(4, Math.round(Number(c.doors.count))), hinge: ["left", "right", "pair"].includes(c.doors.hinge) ? c.doors.hinge : "left", make: "Blum", plate: "cruciform", boringDistance: 5 } : { count: 0, hinge: null },
+    drawers: (Number(c?.drawers?.count) > 0) ? { count: Math.min(6, Math.round(Number(c.drawers.count))), runner: null, supplied: "customer" } : { count: 0, runner: null },
+    mounting: "floor / plinth", handle: "push to open",
+  })).filter((c: any) => c.cabinetId && c.width && c.height && c.depth);
+  const ids = new Set(cabs.map((c: any) => c.cabinetId));
+  const parts = cj.parts.map((p: any, i: number) => {
+    const o: any = { partId: "P" + (i + 1), cabinetId: clip(p?.cabinetId, 30), role: String(p?.role || ""), name: clip(p?.name, 120),
+      length: num(p?.length), width: num(p?.width), thickness: num(p?.thickness, 50) || 18, material: clip(p?.material, 120), grain: "length",
+      edging: { L1: !!p?.edging?.L1, L2: !!p?.edging?.L2, W1: !!p?.edging?.W1, W2: !!p?.edging?.W2, type: "1mm ABS" } };
+    if (o.role === "back strip") o.position = p?.position === "top" ? "top" : "bottom";
+    if (o.role === "door") {
+      o.hinge = ["left", "right"].includes(p?.hinge) ? p.hinge : "none (fixed frontal)";
+      const cu = p?.cutout; if (cu && num(cu.width) && num(cu.height)) o.cutout = { width: num(cu.width), height: num(cu.height), purpose: "Fire cut-out" };
+    }
+    return o;
+  }).filter((p: any) => ROLES.has(p.role) && ids.has(p.cabinetId) && p.length && p.width);
+  if (!parts.length) return null;
+  return { format: "tce-cabinet-job", version: 1, construction: "Cabineo", job: "", customer: "", date: new Date().toISOString().slice(0, 10), source: "trade-portal", cabinets: cabs, parts };
+}
+
 async function session(token: unknown) {
   if (typeof token !== "string" || token.length < 32) return null;
   const { data } = await db.from("tce_trade_sessions").select("user_id, expires_at").eq("token_hash", await sha(token)).maybeSingle();
@@ -192,7 +224,9 @@ Deno.serve(async (req) => {
         trade: { company, orderRef: ref, range: s.account.range_key, walls: walls.map((w: any, i: number) => ({ n: i + 1, ref: clip(w?.ref, 30), desc: clip(w?.desc, 200), qty: qtyOf(w?.qty) })) },
         contact: { name: clip(s.user.name, 120), email: s.user.email, phone: "", notes },
       };
-      const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company} (${wallCount} wall${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data }).select("id").single();
+      let cabinet_job: any = null;
+      try { cabinet_job = cleanCabinetJob(b.cabinetJob); if (cabinet_job) cabinet_job.job = `${ref} ${company}`, cabinet_job.customer = company; } catch (e) { console.error("cabinetJob", e); }
+      const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company} (${wallCount} wall${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data, cabinet_job }).select("id").single();
       if (je || !job) { console.error(je); await db.from("tce_trade_orders").delete().eq("id", ord.id); return j({ error: "Could not send the order to TCE." }, 500); }
       await db.from("tce_trade_orders").update({ ref, tce_job_id: job.id }).eq("id", ord.id);
       const list = job_data.trade.walls.map((w: any) => `W${w.n}  ${w.ref || "(no ref)"}  ${w.desc}${w.qty > 1 ? "  x " + w.qty : ""}`).join("\n");

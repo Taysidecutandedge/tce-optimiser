@@ -481,6 +481,35 @@ function orderParts(){const out=[];let hinges=0;
       out.push({label:`W${i+1} ${w.ref} ${p.n}`,l,w:wd,qty:p.q*q,mat:matName(p.b.c),grain,eb});});
     fittings(P).forEach(h=>hinges+=h.h*q);});
   return {parts:out,hinges};}
+/* CNC data for the order (Rob 16 Dec: portal orders reached the CNC page with no drilling). One tce-cabinet-job, the same
+   format the website cabinet builder sends, so the optimiser's CNC page adds the Cabineo, hinge-plate and hinge-cup holes.
+   One cabinet per cupboard / fire unit per wall copy. Part names and sizes match orderParts() so the CNC page pairs each
+   cut part with its machining. Shelf units, worktops, decor ends, plinths and TV boards are cut out only (no drilling yet). */
+function cabinetJob(){const cabs=[],parts=[];let pn=0;
+  S.walls.forEach((w,i)=>{const {s,g,P,secs}=build(w),q=Math.max(1,w.qty|0),ib=insideBoard(w),inMat=matName(ib.c);
+    const by=n=>P.find(p=>p.n===n);
+    for(let k=0;k<q;k++)secs.forEach((x,si)=>{const c='S'+(si+1)+' ',cid='W'+(i+1)+(q>1?'.'+(k+1):'')+'-S'+(si+1),fire=x.k==='fire';
+      const fr=x.fronts||[],doors=fr.filter(f=>f.t==='door'),drw=fr.filter(f=>f.t==='drw').length;
+      const hinge=doors.length>=2?'pair':doors.length?doors[0].h:null;
+      cabs.push({cabinetId:cid,cabinetLabel:'W'+(i+1)+' '+w.ref,name:'W'+(i+1)+' '+w.ref+' '+(fire?'fire unit':'cupboard '+(si+1)),type:'media',subtype:fire?'fire':null,
+        width:Math.round(x.W+36),height:g.H,depth:g.D,carcass:{material:inMat,thickness:18},back:{fit:'inset',thickness:18,setIn:20},
+        adjustableShelves:0,fixedShelves:0,
+        doors:doors.length?{count:doors.length,hinge,make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
+        drawers:drw?{count:drw,runner:null,supplied:'customer'}:{count:0,runner:null},
+        mounting:'floor / plinth',/* no leg holes until Rob confirms what the units stand on */handle:'push to open'});
+      const part=(role,p,extra)=>{if(!p)return;parts.push({partId:'P'+(++pn),cabinetId:cid,role,name:p.n,length:p.l,width:p.w,thickness:18,material:matName(p.b.c),grain:'length',
+        edging:{L1:p.e!=='None',L2:p.e==='All round',W1:p.e==='All round',W2:p.e==='All round',type:'1mm ABS'},...(extra||{})});};
+      const side=by(c+'Side / gable');part('left end',side);part('right end',side);
+      part('top',by(c+'Top (full)'));part('bottom',by(c+'Bottom'));
+      if(fire){const st=by(c+'Back strip');part('back strip',st,{position:'bottom'});part('back strip',st,{position:'top'});
+        const ff=P.find(p=>p.n.startsWith(c+'Fire frontal'));const F=FIRES[s.fire];
+        part('door',ff,{hinge:'none (fixed frontal)',cutout:{width:F[0],height:F[1],purpose:'Fire cut-out'}});}
+      else{part('back',by(c+'Back (inset)'));
+        const dp=by(c+'Door (pair)');if(dp){part('door',dp,{hinge:'left'});part('door',dp,{hinge:'right'});}
+        const d1=P.find(p=>p.n.startsWith(c+'Door (hinge '));if(d1)part('door',d1,{hinge:doors[0]&&doors[0].h||'left'});
+        const df=by(c+'Drawer front');if(df){part('drawer front',df);part('drawer front',df);}}
+    });});
+  return {format:'tce-cabinet-job',version:1,construction:'Cabineo',job:'',customer:'',date:new Date().toISOString().slice(0,10),source:'trade-portal',cabinets:cabs,parts};}
 /* shelf unit lights: TCE supplies none yet, but list how many shelves need a strip so it isn't missed */
 function lightNotes(){const t={led:0,rgb:0};S.walls.forEach(w=>{const SU=shelfUnit(w);if(SU&&SU.light!=='none')t[SU.light]+=SU.nS*SU.n*Math.max(1,w.qty|0);});return [t.led?'LED strip grooves: '+t.led+' shelves.':'',t.rgb?'RGB strip grooves: '+t.rgb+' shelves.':''].filter(Boolean);}
 $('place').onclick=async()=>{renderReview();if($('place').disabled)return;showErr('placeErr','');
@@ -488,7 +517,8 @@ $('place').onclick=async()=>{renderReview();if($('place').disabled)return;showEr
   const walls=S.walls.map(w=>({...w,desc:desc(w)+' · '+w.outside+(w.tvNone?'':' · '+w.tv+'" TV')}));
   const notes=[$('notes').value.trim(),'Hinges: '+hinges+' soft-close with plates (2 per door).',...lightNotes(),...walls.map((w,i)=>`W${i+1} ${w.ref}: ${w.desc}${w.qty>1?' × '+w.qty:''}`)].filter(Boolean).join('\n');
   $('place').disabled=true;$('place').textContent='Sending…';
-  try{const r=await api('order',{walls,parts,notes});
+  let cabinet_job=null;try{cabinet_job=cabinetJob();}catch(e){console.log('cnc data',e);}
+  try{const r=await api('order',{walls,parts,notes,cabinetJob:cabinet_job});
     $('doneRef').textContent=r.ref;$('doneTxt').textContent=`${r.walls} wall${r.walls===1?'':'s'} sent to Tayside Cut & Edge as one order. Keep this reference for any questions.`;
     S.walls=[newWall()];S.sel=0;$('notes').value='';save();location.hash='done';}
   catch(x){showErr('placeErr','Order not sent: '+x.message);}
