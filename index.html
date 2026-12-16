@@ -419,7 +419,7 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="openScrapPicker()" title="A panel you had already cut is ruined — edgebander, chipped corner, wrong size. Put it back in the job so the next Calculate includes it again." style="border-color:#7a3b3b;color:#e08a8a">⚠ Scrap / Re-cut</button>
     <button class="btn btn-sm" id="cutModeBtn" style="background:var(--ok);color:#000;font-weight:700;display:none" onclick="openCuttingMode()">✂ Cutting Mode</button>
     <button class="btn btn-sm" id="labelBtn" style="background:#9c27b0;color:#fff;font-weight:700;display:none" onclick="openLabelPrint()">🏷 Print Labels</button>
-    <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="One customer label per wrapped wall and TV board: their branding, no TCE or manufacturing details">📦 Wall labels</button>
+    <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per wrapped wall and TV board: their name, no TCE or manufacturing details">📦 Wall labels</button>
       <a href="tce-admin.html" target="_blank" style="background:#1a2a3a;color:#8ab;border:1px solid #2b4a40;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px">🔒 Admin</a>
       <!-- Which build this device is actually running. Tap to force a fresh copy. -->
       <span id="tceBuildTag" onclick="_tceCheckBuild()" title="The version running on THIS device. Tap to check for a newer one."
@@ -9116,7 +9116,7 @@ function cmDrawCanvas(currentPanel){
 
 
 // ═══════════════════════════════════════
-// TRADE WALL LABELS
+// TRADE WALL LABELS (DYMO, same 57 x 32 labels as the parts)
 // One label per wrapped bundle for a trade portal order (Media Walls Scotland first):
 // the wall's carcass/fronts bundle and its TV board, each "1 of 2" / "2 of 2".
 // It carries the TRADE customer's name, never TCE's, and no manufacturing details
@@ -9143,37 +9143,30 @@ function _wallBundles(){
   });
   return out;
 }
-function openWallLabels(){
+function _wallLabelXml(x,co,order){
+  const T=(nm,t,y,h,sz,bold,al,xx,w)=>_otext(nm,t,xx!=null?xx:0.06,y,w!=null?w:2.13,h,sz,bold,al||'Left');
+  return _odoc(
+    T('WCo',co,0.06,0.18,9,true,'Center')+
+    T('WRef',x.ref||'—',0.25,0.36,16,true,'Center')+
+    T('WDesc',x.desc,0.62,0.17,8,false,'Center')+
+    T('WWhat',x.what+(x.pieces>1?' · '+x.pieces+' pcs':'')+'  ·  Bundle '+x.bundle+'/'+x.bundles,0.80,0.21,10,true,'Center')+
+    T('WNo',(order?order+'  ·  ':'')+'Wall '+x.wallNo+' of '+x.nWalls+(x.copies>1?' (copy '+x.copy+'/'+x.copies+')':''),1.02,0.15,7,false,'Center'));
+}
+async function openWallLabels(){
   const t=_jobTrade; if(!t){ alert('This job did not come from the trade portal.'); return; }
   const b=_wallBundles(); if(!b.length){ alert('No walls found on this order.'); return; }
-  const co=t.company||'', order=t.orderRef||_jobRef||'', logo=(typeof t.logo==='string'&&/^https:\/\//.test(t.logo))?t.logo:'';
-  const lab=x=>`<section class="wl">
-    <header>${logo?`<img src="${esc(logo)}" alt="">`:`<div class="co">${esc(co)}</div>`}</header>
-    <div class="k">Customer / job</div>
-    <div class="ref">${esc(x.ref||'—')}</div>
-    <div class="desc">${esc(x.desc)}</div>
-    <div class="what">${esc(x.what)}${x.pieces?` <span>· ${x.pieces} piece${x.pieces===1?'':'s'}</span>`:''}</div>
-    <div class="bund">Bundle <b>${x.bundle}</b> of <b>${x.bundles}</b></div>
-    <footer><span>Order ${esc(order)}</span><span>Wall ${x.wallNo} of ${x.nWalls}${x.copies>1?` · copy ${x.copy}/${x.copies}`:''}</span></footer>
-  </section>`;
-  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Wall labels ${esc(order)}</title><style>
-    @page{size:A6 portrait;margin:5mm}
-    *{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
-    .bar{padding:10px;background:#eee;font-size:14px}.bar button{font-size:14px;padding:6px 14px;margin-right:8px}
-    .wl{width:95mm;height:137mm;border:2px solid #000;padding:6mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;margin:8px auto}
-    header{border-bottom:2px solid #000;padding-bottom:4mm;margin-bottom:5mm;min-height:16mm;display:flex;align-items:center}
-    header img{max-height:18mm;max-width:100%}.co{font-size:22px;font-weight:900;letter-spacing:.5px}
-    .k{font-size:11px;color:#555;text-transform:uppercase;letter-spacing:1px}
-    .ref{font-size:30px;font-weight:900;line-height:1.1;margin:1mm 0 4mm;word-break:break-word}
-    .desc{font-size:16px;line-height:1.35;margin-bottom:6mm}
-    .what{font-size:24px;font-weight:800}.what span{font-size:16px;font-weight:600}
-    .bund{font-size:20px;margin-top:3mm}.bund b{font-size:34px}
-    footer{margin-top:auto;border-top:1px solid #000;padding-top:3mm;display:flex;justify-content:space-between;font-size:12px}
-    @media print{.bar{display:none}.wl{margin:0}}
-  </style></head><body><div class="bar"><button onclick="print()">Print</button>${b.length} label${b.length===1?'':'s'} · A6 (105 × 148 mm) · one per wrapped bundle</div>${b.map(lab).join('')}</body></html>`;
-  const w=window.open('','_blank'); if(!w){ alert('Allow pop-ups to print the wall labels.'); return; }
-  w.document.open(); w.document.write(html); w.document.close();
+  const co=t.company||'', order=t.orderRef||_jobRef||'';
+  if(!confirm('Print '+b.length+' wall label'+(b.length===1?'':'s')+' on the DYMO?\n\nOne per wrapped bundle (wall unit, TV board) with '+(co||'the customer')+'’s name, no TCE name, sizes or edges.')) return;
+  let ok=0;
+  for(let i=0;i<b.length;i++){
+    cmToast('🖨 Wall label '+(i+1)+' of '+b.length+'…');
+    if(!(await _dymoSendRetry(_wallLabelXml(b[i],co,order)))) break;
+    ok++; await new Promise(r=>setTimeout(r,600));   // space jobs so the 550 doesn't drop rapid prints
+  }
+  if(ok===b.length) cmToast('✓ '+ok+' wall label'+(ok===1?'':'s')+' sent to the DYMO');
+  else cmToast('⚠ Printed '+ok+' of '+b.length+'. Open this job on the computer with the DYMO (DYMO Connect running) and try again.',true);
 }
+
 
 // LABEL PRINTING
 // ═══════════════════════════════════════
