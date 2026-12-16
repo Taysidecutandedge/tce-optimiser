@@ -419,7 +419,7 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="openScrapPicker()" title="A panel you had already cut is ruined — edgebander, chipped corner, wrong size. Put it back in the job so the next Calculate includes it again." style="border-color:#7a3b3b;color:#e08a8a">⚠ Scrap / Re-cut</button>
     <button class="btn btn-sm" id="cutModeBtn" style="background:var(--ok);color:#000;font-weight:700;display:none" onclick="openCuttingMode()">✂ Cutting Mode</button>
     <button class="btn btn-sm" id="labelBtn" style="background:#9c27b0;color:#fff;font-weight:700;display:none" onclick="openLabelPrint()">🏷 Print Labels</button>
-    <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per wrapped wall and TV board: their name, no TCE or manufacturing details">📦 Wall labels</button>
+    <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per item of each wall (units, worktop, end panels, TV panel): their name, no TCE or manufacturing details">📦 Wall labels</button>
       <a href="tce-admin.html" target="_blank" style="background:#1a2a3a;color:#8ab;border:1px solid #2b4a40;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px">🔒 Admin</a>
       <!-- Which build this device is actually running. Tap to force a fresh copy. -->
       <span id="tceBuildTag" onclick="_tceCheckBuild()" title="The version running on THIS device. Tap to check for a newer one."
@@ -9117,28 +9117,47 @@ function cmDrawCanvas(currentPanel){
 
 // ═══════════════════════════════════════
 // TRADE WALL LABELS (DYMO, same 57 x 32 labels as the parts)
-// One label per wrapped bundle for a trade portal order (Media Walls Scotland first):
-// the wall's carcass/fronts bundle and its TV board, each "1 of 2" / "2 of 2".
+// One label per built-up item of a trade portal order (Media Walls Scotland first):
+// each unit, the worktop, end panels, plinth, shelf units and the TV panel, "1 of 5" etc.
 // It carries the TRADE customer's name, never TCE's, and no manufacturing details
 // (no sizes, edges or board codes): it is what their fitter reads on site.
 // The saw labels are unchanged; they already print the trade company as the company.
 // ═══════════════════════════════════════
 function _wallBundles(){
+  // One label per built-up item of a wall: each unit (cupboard / fire unit), the worktop,
+  // the end panels, plinth, shelf units and the TV panel. Parts are grouped from the
+  // portal's names: "W<n> <ref> S<k> …" = unit k, then Worktop, Decor end panel, etc.
   const t=_jobTrade; if(!t||!Array.isArray(t.walls)) return [];
   const out=[], nWalls=t.walls.reduce((a,w)=>a+(+w.qty||1),0);
+  const KINDS=[[/^worktop/i,'Worktop'],[/^decor end panel/i,'End panels'],[/^plinth/i,'Plinth'],[/^shelf unit/i,'Shelf unit'],[/^tv board/i,'TV panel']];
   let wallNo=0;
   t.walls.forEach(w=>{
-    const q=Math.max(1,+w.qty||1), pre='W'+w.n+' ';
-    const mine=parts.filter(p=>String(p.label||'').startsWith(pre));
-    const isTv=p=>/TV board/i.test(p.label||'');
-    const per=list=>Math.round(list.reduce((a,p)=>a+(+p.qty||1),0)/q);
-    const unitN=per(mine.filter(p=>!isTv(p))), tvN=per(mine.filter(isTv));
-    const kinds=[]; if(unitN) kinds.push({what:'Wall unit',n:unitN}); if(tvN) kinds.push({what:'TV board',n:tvN});
-    if(!kinds.length) kinds.push({what:'Wall unit',n:0});
+    const q=Math.max(1,+w.qty||1), pre='W'+w.n+' ', ref=String(w.ref||'').trim();
+    const groups=new Map();   // key -> {what, n}
+    const units=[];
+    parts.forEach(p=>{
+      let L=String(p.label||''); if(!L.startsWith(pre)) return;
+      L=L.slice(pre.length); if(ref && L.startsWith(ref+' ')) L=L.slice(ref.length+1);
+      const n=(+p.qty||1)/q;
+      const m=L.match(/^S(\d+)\s+(.*)$/);
+      let key,what;
+      if(m){ key='S'+m[1]; if(!units.includes(+m[1])) units.push(+m[1]); what=null; if(/fire frontal/i.test(m[2])) groups.set(key+'#fire',1); }
+      else { const k=KINDS.find(k=>k[0].test(L)); key=k?k[1]:'Other'; what=key==='Other'?'Other parts':key; }
+      const g=groups.get(key)||{what,n:0}; g.n+=n; groups.set(key,g);
+    });
+    units.sort((a,b)=>a-b);
+    const items=[];
+    units.forEach((u,i)=>{
+      const fire=groups.has('S'+u+'#fire');
+      const side=units.length===1?'':units.length===3?['left','centre','right'][i]:(i===0?'left':i===units.length-1?'right':'middle');
+      items.push({what:(fire?'Fire unit':'Cupboard')+(side?' ('+side+')':''),n:groups.get('S'+u).n});
+    });
+    ['Worktop','End panels','Plinth','Shelf unit','TV panel','Other'].forEach(k=>{ const g=groups.get(k); if(g) items.push({what:g.what,n:g.n}); });
+    if(!items.length) items.push({what:'Wall',n:0});
     for(let c=1;c<=q;c++){
       wallNo++;
-      kinds.forEach((k,ki)=>out.push({ref:w.ref||'', desc:w.desc||'', what:k.what, pieces:k.n,
-        bundle:ki+1, bundles:kinds.length, copy:c, copies:q, wallNo, nWalls}));
+      items.forEach((it,ii)=>out.push({ref:w.ref||'', desc:w.desc||'', what:it.what, pieces:Math.round(it.n),
+        bundle:ii+1, bundles:items.length, copy:c, copies:q, wallNo, nWalls}));
     }
   });
   return out;
@@ -9148,15 +9167,15 @@ function _wallLabelXml(x,co,order){
   return _odoc(
     T('WCo',co,0.06,0.18,9,true,'Center')+
     T('WRef',x.ref||'—',0.25,0.36,16,true,'Center')+
-    T('WDesc',x.desc,0.62,0.17,8,false,'Center')+
-    T('WWhat',x.what+(x.pieces>1?' · '+x.pieces+' pcs':'')+'  ·  Bundle '+x.bundle+'/'+x.bundles,0.80,0.21,10,true,'Center')+
+    T('WDesc',x.desc,0.62,0.17,7,false,'Center')+
+    T('WWhat',x.what+(x.pieces>1?' · '+x.pieces+' pcs':'')+'  ·  '+x.bundle+' of '+x.bundles,0.80,0.21,10,true,'Center')+
     T('WNo',(order?order+'  ·  ':'')+'Wall '+x.wallNo+' of '+x.nWalls+(x.copies>1?' (copy '+x.copy+'/'+x.copies+')':''),1.02,0.15,7,false,'Center'));
 }
 async function openWallLabels(){
   const t=_jobTrade; if(!t){ alert('This job did not come from the trade portal.'); return; }
   const b=_wallBundles(); if(!b.length){ alert('No walls found on this order.'); return; }
   const co=t.company||'', order=t.orderRef||_jobRef||'';
-  if(!confirm('Print '+b.length+' wall label'+(b.length===1?'':'s')+' on the DYMO?\n\nOne per wrapped bundle (wall unit, TV board) with '+(co||'the customer')+'’s name, no TCE name, sizes or edges.')) return;
+  if(!confirm('Print '+b.length+' wall label'+(b.length===1?'':'s')+' on the DYMO?\n\nOne per item (each unit, worktop, end panels, TV panel) with '+(co||'the customer')+'’s name, no TCE name, sizes or edges.')) return;
   let ok=0;
   for(let i=0;i<b.length;i++){
     cmToast('🖨 Wall label '+(i+1)+' of '+b.length+'…');
