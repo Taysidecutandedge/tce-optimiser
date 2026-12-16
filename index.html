@@ -419,6 +419,7 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="openScrapPicker()" title="A panel you had already cut is ruined — edgebander, chipped corner, wrong size. Put it back in the job so the next Calculate includes it again." style="border-color:#7a3b3b;color:#e08a8a">⚠ Scrap / Re-cut</button>
     <button class="btn btn-sm" id="cutModeBtn" style="background:var(--ok);color:#000;font-weight:700;display:none" onclick="openCuttingMode()">✂ Cutting Mode</button>
     <button class="btn btn-sm" id="labelBtn" style="background:#9c27b0;color:#fff;font-weight:700;display:none" onclick="openLabelPrint()">🏷 Print Labels</button>
+    <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per wrapped wall and TV board: their name, no TCE or manufacturing details">📦 Wall labels</button>
       <a href="tce-admin.html" target="_blank" style="background:#1a2a3a;color:#8ab;border:1px solid #2b4a40;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px">🔒 Admin</a>
       <!-- Which build this device is actually running. Tap to force a fresh copy. -->
       <span id="tceBuildTag" onclick="_tceCheckBuild()" title="The version running on THIS device. Tap to check for a newer one."
@@ -967,6 +968,7 @@ let _jobContact=null;   // {name,email,phone,notes} from a website submission �
 let _jobSource=null;    // 'website' etc. — kept across saves so a job never loses its origin
 let _webJobRef=null;   // the customer's own job name/ref typed on the website ("Your Job / Ref No.")
 let _jobRef=null;       // the TCE-XXXXXX reference the customer was given
+let _jobTrade=null;     // trade portal order (company, order ref, walls) — prints the customer's wall labels
 let _cabinetJob=null;  // the website builder's cabinet job (CNC data) — carried onto revisions so the CNC page still finds it
 let _webDoors=null;     // shaker doors from a website submission, waiting to be reviewed
 // Turn the website's compact door records into the shape the shaker review modal expects,
@@ -1505,6 +1507,7 @@ async function cloudSaveJob(quiet){
   if(_jobContact) jobData.contact=_jobContact;
   if(_webDoors) jobData.doors=_webDoors;   // keep the original door spec with the job
   if(_webJobRef) jobData.jobRef=_webJobRef;   // the customer's own job name from the website — saving dropped it
+  if(_jobTrade) jobData.trade=_jobTrade;      // trade portal order: the wall labels are printed from it
   // Creating a NEW job under a name that already exists is nearly always a slip — a fresh
   // cutlist being filed under the last job's name. That's how Karl's parts got saved as
   // "stephen office". Ask, rather than quietly making a second job with the same name.
@@ -1651,7 +1654,8 @@ function _resetJobState(opts){
   // Quoting basis — belongs to the nest, so it goes with it
   _quoteBasis=null; _sheetEquiv=null; _ebMapFull=null;
   // Where the job came from. cloudLoadJob repopulates these straight after.
-  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; _cabinetJob=null; }
+  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; _cabinetJob=null; _jobTrade=null; }
+  try{ const wb=document.getElementById('wallLblBtn'); if(wb) wb.style.display=_jobTrade?'inline-flex':'none'; }catch(e){}
   if(!o.keepCloudId){ _loadedCloudJobId=null; }
   if(!o.keepPws){ _pwsOrder=[]; }
   try{ clearTimeout(_autoNestTimer); }catch(e){}
@@ -1715,6 +1719,8 @@ async function cloudLoadJob(id){
       // order doors and only the flat panels arrived — the doors vanished without a trace.
       _webDoors=(Array.isArray(d.doors)&&d.doors.length)?d.doors:null;
       _webJobRef=_jobRefTxt||null;
+      _jobTrade=(d.trade&&typeof d.trade==='object'&&Array.isArray(d.trade.walls))?d.trade:null;
+      try{ const wb=document.getElementById('wallLblBtn'); if(wb) wb.style.display=_jobTrade?'inline-flex':'none'; }catch(e){}
       _cabinetJob=rows[0].cabinet_job||d.cabinetJob||null;
       if(d.source==='website'){
         pn=_jobRefTxt||_fromRow||note||_pnOwn||company||pn;
@@ -9110,6 +9116,58 @@ function cmDrawCanvas(currentPanel){
 
 
 // ═══════════════════════════════════════
+// TRADE WALL LABELS (DYMO, same 57 x 32 labels as the parts)
+// One label per wrapped bundle for a trade portal order (Media Walls Scotland first):
+// the wall's carcass/fronts bundle and its TV board, each "1 of 2" / "2 of 2".
+// It carries the TRADE customer's name, never TCE's, and no manufacturing details
+// (no sizes, edges or board codes): it is what their fitter reads on site.
+// The saw labels are unchanged; they already print the trade company as the company.
+// ═══════════════════════════════════════
+function _wallBundles(){
+  const t=_jobTrade; if(!t||!Array.isArray(t.walls)) return [];
+  const out=[], nWalls=t.walls.reduce((a,w)=>a+(+w.qty||1),0);
+  let wallNo=0;
+  t.walls.forEach(w=>{
+    const q=Math.max(1,+w.qty||1), pre='W'+w.n+' ';
+    const mine=parts.filter(p=>String(p.label||'').startsWith(pre));
+    const isTv=p=>/TV board/i.test(p.label||'');
+    const per=list=>Math.round(list.reduce((a,p)=>a+(+p.qty||1),0)/q);
+    const unitN=per(mine.filter(p=>!isTv(p))), tvN=per(mine.filter(isTv));
+    const kinds=[]; if(unitN) kinds.push({what:'Wall unit',n:unitN}); if(tvN) kinds.push({what:'TV board',n:tvN});
+    if(!kinds.length) kinds.push({what:'Wall unit',n:0});
+    for(let c=1;c<=q;c++){
+      wallNo++;
+      kinds.forEach((k,ki)=>out.push({ref:w.ref||'', desc:w.desc||'', what:k.what, pieces:k.n,
+        bundle:ki+1, bundles:kinds.length, copy:c, copies:q, wallNo, nWalls}));
+    }
+  });
+  return out;
+}
+function _wallLabelXml(x,co,order){
+  const T=(nm,t,y,h,sz,bold,al,xx,w)=>_otext(nm,t,xx!=null?xx:0.06,y,w!=null?w:2.13,h,sz,bold,al||'Left');
+  return _odoc(
+    T('WCo',co,0.06,0.18,9,true,'Center')+
+    T('WRef',x.ref||'—',0.25,0.36,16,true,'Center')+
+    T('WDesc',x.desc,0.62,0.17,8,false,'Center')+
+    T('WWhat',x.what+(x.pieces>1?' · '+x.pieces+' pcs':'')+'  ·  Bundle '+x.bundle+'/'+x.bundles,0.80,0.21,10,true,'Center')+
+    T('WNo',(order?order+'  ·  ':'')+'Wall '+x.wallNo+' of '+x.nWalls+(x.copies>1?' (copy '+x.copy+'/'+x.copies+')':''),1.02,0.15,7,false,'Center'));
+}
+async function openWallLabels(){
+  const t=_jobTrade; if(!t){ alert('This job did not come from the trade portal.'); return; }
+  const b=_wallBundles(); if(!b.length){ alert('No walls found on this order.'); return; }
+  const co=t.company||'', order=t.orderRef||_jobRef||'';
+  if(!confirm('Print '+b.length+' wall label'+(b.length===1?'':'s')+' on the DYMO?\n\nOne per wrapped bundle (wall unit, TV board) with '+(co||'the customer')+'’s name, no TCE name, sizes or edges.')) return;
+  let ok=0;
+  for(let i=0;i<b.length;i++){
+    cmToast('🖨 Wall label '+(i+1)+' of '+b.length+'…');
+    if(!(await _dymoSendRetry(_wallLabelXml(b[i],co,order)))) break;
+    ok++; await new Promise(r=>setTimeout(r,600));   // space jobs so the 550 doesn't drop rapid prints
+  }
+  if(ok===b.length) cmToast('✓ '+ok+' wall label'+(ok===1?'':'s')+' sent to the DYMO');
+  else cmToast('⚠ Printed '+ok+' of '+b.length+'. Open this job on the computer with the DYMO (DYMO Connect running) and try again.',true);
+}
+
+
 // LABEL PRINTING
 // ═══════════════════════════════════════
 function openLabelPrint(){
