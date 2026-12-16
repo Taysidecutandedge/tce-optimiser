@@ -88,3 +88,6 @@ revoke all on function public.tce_trade_check_pw(text, text), public.tce_trade_s
   public.tce_trade_invite(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.tce_trade_check_pw(text, text), public.tce_trade_set_pw(uuid, text),
   public.tce_trade_invite(text, text, text, text) to service_role;
+
+-- 16 Dec 2026: the order being built is kept per account (draft), so it follows the user and TCE can load walls in.
+alter table public.tce_trade_accounts add column if not exists draft jsonb, add column if not exists draft_at timestamptz;

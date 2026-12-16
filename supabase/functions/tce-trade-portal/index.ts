@@ -105,6 +105,19 @@ Deno.serve(async (req) => {
 
     if (act === "logout") { await db.from("tce_trade_sessions").delete().eq("token_hash", await sha(b.token)); return j({ ok: true }); }
 
+    // the order being built, kept per account so it follows the user between devices (and TCE can load walls in for them)
+    if (act === "draft_get") {
+      const { data: d } = await db.from("tce_trade_accounts").select("draft, draft_at").eq("id", s.account.id).maybeSingle();
+      return j({ walls: Array.isArray((d as any)?.draft?.walls) ? (d as any).draft.walls : [], at: (d as any)?.draft_at ?? null });
+    }
+    if (act === "draft_set") {
+      const walls = Array.isArray(b.walls) ? b.walls.slice(0, MAX_WALLS) : [];
+      if (JSON.stringify(walls).length > 400000) return j({ error: "Order too big to save." }, 413);
+      const at = new Date().toISOString();
+      await db.from("tce_trade_accounts").update({ draft: { walls }, draft_at: at }).eq("id", s.account.id);
+      return j({ ok: true, at });
+    }
+
     if (act === "orders") {
       const { data: os } = await db.from("tce_trade_orders").select("id, ref, created_at, wall_count, walls, tce_job_id").eq("account_id", s.account.id).order("created_at", { ascending: false }).limit(200);
       const ids = (os ?? []).map((o) => o.tce_job_id).filter(Boolean);
