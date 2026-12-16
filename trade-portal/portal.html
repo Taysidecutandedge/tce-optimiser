@@ -223,10 +223,16 @@ function wsz(w){norm(w);const L=Math.max(600,Math.min(6000,Math.round(+w.L)||240
 /* unit height and worktop depth: standard 400 high, 330 deep worktop (carcass 302 + 18 doors + 10 overhang); special sizes per wall */
 function G(w){const H=Math.max(200,Math.min(1200,Math.round(+w.uH||CFG.H))),TOP=Math.max(250,Math.min(800,Math.round(+w.tD||CFG.TOP)));return {H,TOP,D:TOP-CFG.OH-18,doorH:H-5};}
 /* the run of carcasses: wall to wall has no 10mm overhang at the ends */
-function sections(w){const s=wsz(w),inner=s.L-(w.w2w?0:2*CFG.OH)-40;
-  if(s.fire){const fu=FIRE_UNIT[s.fire],n=Math.max(1,Math.min(4,Math.round(+w.cps||1))),cw=(inner-fu)/2/n-36,out=[];
-    for(let i=0;i<n;i++)out.push({k:'cup',W:cw});out.push({k:'fire',W:fu-36});for(let i=0;i<n;i++)out.push({k:'cup',W:cw});return {inner,secs:out,fireAt:n};}
-  const n=Math.max(1,Math.min(6,Math.round(+w.nc||nfUnits(s.L))));return {inner,secs:Array.from({length:n},()=>({k:'cup',W:inner/n-36})),fireAt:-1};}
+/* Rob 16 Dec: under a tall shelf unit the end unit is one wide two-door unit and the shelf unit sits over it (3 each side = a big unit + a small one) */
+const pairUp=(a,b)=>({k:'cup',W:a.W+b.W+36,pair:true});
+function sections(w){const s=wsz(w),inner=s.L-(w.w2w?0:2*CFG.OH)-40,suL=w.su==='left'||w.su==='both',suR=w.su==='right'||w.su==='both';
+  if(s.fire){const fu=FIRE_UNIT[s.fire],n=Math.max(1,Math.min(4,Math.round(+w.cps||1))),cw=(inner-fu)/2/n-36;
+    let L=Array.from({length:n},()=>({k:'cup',W:cw})),R=Array.from({length:n},()=>({k:'cup',W:cw}));
+    if(suL&&L.length>=2)L=[pairUp(L[0],L[1]),...L.slice(2)];if(suR&&R.length>=2)R=[...R.slice(0,-2),pairUp(R[R.length-2],R[R.length-1])];
+    return {inner,secs:[...L,{k:'fire',W:fu-36},...R],fireAt:L.length};}
+  const n=Math.max(1,Math.min(6,Math.round(+w.nc||nfUnits(s.L))));let a=Array.from({length:n},()=>({k:'cup',W:inner/n-36}));
+  if(suL&&a.length>=2)a=[pairUp(a[0],a[1]),...a.slice(2)];if(suR&&a.length>=2&&!a[a.length-1].pair&&!a[a.length-2].pair)a=[...a.slice(0,-2),pairUp(a[a.length-2],a[a.length-1])];
+  return {inner,secs:a,fireAt:-1};}
 /* TV panel: border all round the TV; the TV's own size is worked out from the diagonal unless the surveyor types the real one.
    up = bottom of the TV above the worktop. Down to the worktop: the panel runs from the worktop to the border above the TV.
    An exact board size (W × H) overrides the border; no TV board at all is allowed too. */
@@ -243,7 +249,7 @@ function build(w){
     if(x.k==='fire'){add(c+'Back strip',2,W,150,ib,'None');add(c+'Fire frontal (cut-out '+FIRES[s.fire][0]+' × '+FIRES[s.fire][1]+' for the fire)',1,doorH,W+33,ob,'All round');x.fronts=[{t:'fire'}];}
     else{add(c+'Back (inset)',1,H,W,ib,'None');
       if(SHOW_DRAWERS&&fr(w)[i]==='drawers'){const fh=(doorH-3)/2;add(c+'Drawer front',2,fh,W+33,ob,'All round');x.fronts=[{t:'drw'},{t:'drw'}];}
-      else if(W>600){add(c+'Door (pair)',2,doorH,(W+30)/2,ob,'All round');x.fronts=[{t:'door'},{t:'door'}];}
+      else if(W>600||x.pair){add(c+'Door (pair)',2,doorH,(W+30)/2,ob,'All round');x.fronts=[{t:'door'},{t:'door'}];}
       else{const h=hingeOf(w,i);add(c+'Door (hinge '+h+')',1,doorH,W+33,ob,'All round');x.fronts=[{t:'door',h}];}}});
   const wl=s.L+(w2w?CFG.scribe:0),wn=w2w?' (wall to wall, +'+CFG.scribe+' to scribe)':'';let tops=[s.L];
   if(wl>2780){add('Worktop (joint in the middle)'+wn,2,wl/2,g.TOP,ob,'All round');tops=[s.L/2,s.L/2];}
@@ -259,8 +265,8 @@ function build(w){
 }
 /* shelf unit on the worktop at one or both ends: fixed shelves (inserts) with an LED or RGB groove under each, decor ends and top 20mm past the front so a door can go on later.
    Width matches the cupboards below unless typed. Height typed, or on feet worked out from floor-to-ceiling (10mm clearance to stand it up). */
-/* Sean 16 Dec: a shelf unit is the same width as the unit below it, decor ends included: on a fire wall the cupboards on that side of the fire, with no fire the end cupboard */
-function shelfUnit(w){const at=w.su||'none';if(at==='none')return null;const s=wsz(w),g=G(w),{secs,fireAt}=sections(w),side=fireAt>=0?secs.slice(0,fireAt):secs.slice(0,1),fit=Math.round(side.reduce((a,x)=>a+x.W+36,0)+20);
+/* Sean 16 Dec: a shelf unit is the same width as the unit below it, decor end included (the end unit; with a shelf unit that is a two-door unit, Rob) */
+function shelfUnit(w){const at=w.su||'none';if(at==='none')return null;const s=wsz(w),g=G(w),{secs,fireAt}=sections(w),fit=Math.round(secs[0].W+36+20);
   const top=CFG.plinth+g.H+18,toCeil=w.mount==='feet'&&+w.ceil>0,H=toCeil?Math.max(400,Math.round(+w.ceil-top-10)):Math.max(400,+w.suH||1000);
   return {at,n:at==='both'?2:1,W:+w.suW>0?Math.max(150,+w.suW):Math.max(150,fit),auto:!(+w.suW>0),fit,H,D:CFG.suD,toCeil,nS:Math.max(1,Math.min(8,Math.round(+w.suN||3))),light:['none','led','rgb'].includes(w.suL)?w.suL:'led'};}
 /* does the TV panel come out of one Egger sheet (2800 × 2070, 10 trimmed off each edge)? Width runs along the sheet length (grain across the panel). */
@@ -268,8 +274,8 @@ function tvFits(tv){const mL=CFG.sheetL-2*CFG.trim,mW=CFG.sheetW-2*CFG.trim;retu
 function hs(w){if(!Array.isArray(w.hinge))w.hinge=[];return w.hinge;}
 /* hinge side of a single-door cupboard: what they picked, else cupboards right of the fire hinge right (Rob), the rest left */
 function hingeOf(w,i){const v=hs(w)[i];if(v==='left'||v==='right')return v;const f=sections(w).fireAt;return f>=0&&i>f?'right':'left';}
-function desc(w){const s=wsz(w),g=G(w),{secs}=sections(w),nc=secs.filter(x=>x.k==='cup').length,SU=shelfUnit(w),tv=tvBoard(w);
-  return [s.t,s.fire?s.fire+'" fire':'no fire',nc+' cupboard'+(nc>1?'s':''),w.mount==='feet'?'on feet':'',w.w2w?'wall to wall':'',
+function desc(w){const s=wsz(w),g=G(w),{secs}=sections(w),cu=secs.filter(x=>x.k==='cup'),nc=cu.reduce((t,x)=>t+(x.pair||x.W>600?2:1),0),nu=cu.length,SU=shelfUnit(w),tv=tvBoard(w);
+  return [s.t,s.fire?s.fire+'" fire':'no fire',nc+' cupboard'+(nc>1?'s':'')+(nu!==nc?` (${nu} units)`:''),w.mount==='feet'?'on feet':'',w.w2w?'wall to wall':'',
     (g.H!==CFG.H||g.TOP!==CFG.TOP)?`special: ${g.H} high, ${g.TOP} deep`:'',
     SU?`shelf unit ${SU.at==='both'?'both ends':SU.at+' end'}, ${SU.nS} inserts, ${SU.light==='none'?'no lights':SU.light==='rgb'?'RGB':'LED'}`:'',
     tv.none?'no TV board':tv.fixed?`TV board ${tv.w} × ${tv.l}`:''].filter(Boolean).join(' · ');}
