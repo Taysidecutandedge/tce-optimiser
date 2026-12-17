@@ -15,7 +15,7 @@ src = re.sub(r'<meta name="claude:search"[^>]*>\n', '', src)
 
 # ---------- styles for the sign-in screen, dialogs, orders ----------
 rep('</style>', '''.hide{display:none!important}
-.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:start center;padding:40px 20px;overflow:auto}
 .gcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;width:min(420px,100%);display:grid;gap:10px}
 .gcard h2{font-size:28px;margin:0}.gcard .brand{font:700 15px Rajdhani,sans-serif;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}
 .err{background:#fde8e4;color:#7a1d0c;border-radius:8px;padding:8px 10px;font-size:14px}
@@ -69,7 +69,7 @@ rep('<div class="toast" id="toast" role="status"></div>', '''<div class="toast" 
 # ---------- script ----------
 rep("const num=v=>+v||0;", r'''const num=v=>+v||0;
 /* ---------- server: logins, the job being built, orders ---------- */
-const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK='tce-trade-token';
+const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK='tce-trade-cab-token';
 let ME=null,ORDERS=[],saveT=0,loaded=false,sending=false;
 async function api(action,data){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:localStorage.getItem(TK)||''},data||{}))});
  let j={};try{j=await r.json()}catch(e){}
@@ -81,7 +81,7 @@ function unitsOut(){return S.units.map((u,i)=>({...u,ref:'U'+(i+1),desc:udesc(u)
 const unitIn=w=>{const {ref,desc,qty,...k}=w;return k};
 function queueSave(){if(!loaded)return;clearTimeout(saveT);$('saved').textContent='Saving…';saveT=setTimeout(saveNow,1200)}
 async function saveNow(){clearTimeout(saveT);if(!loaded)return;try{await api('draft_set',{walls:unitsOut(),extra:{v:1,ref:S.ref||'',set:S.set,nid:S.nid,runLen:S.runLen||null,mine}});$('saved').textContent='Saved'}catch(e){$('saved').textContent='Not saved'}}
-async function enter(me){ME=me;$('whoName').textContent=me.company||'Trade';$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
+async function enter(me){if(!me||(me.range&&me.range!=='cabinets')){loaded=false;localStorage.removeItem(TK);showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
  let d=null;try{d=await api('draft_get')}catch(e){if(!localStorage.getItem(TK))return}
  const x=d&&d.extra;
  if(x&&x.set){S={ref:x.ref||'',set:{...DEF,...x.set},units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
@@ -162,12 +162,20 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginEr
  catch(x){$('loginErr').textContent=x.message;$('loginErr').classList.remove('hide')}finally{$('loginBtn').disabled=false}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('setupErr').classList.add('hide');
  if(a!==b){$('setupErr').textContent="The two passwords don't match.";$('setupErr').classList.remove('hide');return}
- $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);history.replaceState(null,'',location.pathname+location.search);await enter(r.me)}
+ $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
  catch(x){$('setupErr').textContent=x.message;$('setupErr').classList.remove('hide')}finally{$('setupBtn').disabled=false}});
 window.addEventListener('beforeunload',()=>{if(saveT&&loaded)saveNow()});
 (async()=>{if(/setup=/.test(location.hash)){showGate(true);return}
  if(localStorage.getItem(TK)){$('loginForm').classList.add('hide');$('loading').classList.remove('hide');try{const r=await api('me');await enter(r.me);return}catch(e){}}
  showGate()})();''')
+
+# inside the Squarespace iframe the frame is as tall as the page, so "fixed" things would sit off screen:
+# put the toast and the dialogs in the part of the frame the person can see
+rep("function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';",
+    "function inView(e,dlg){let f=null;try{f=window.frameElement}catch(x){}if(!f)return;const r=f.getBoundingClientRect(),vh=parent.innerHeight,top=Math.max(0,-r.top);e.style.position='absolute';if(dlg){e.style.inset='auto 0 auto 0';e.style.top=top+'px';e.style.height=vh+'px'}else{e.style.bottom='auto';e.style.top=(top+vh-80)+'px'}}\nfunction toast(t){const e=$('toast');e.textContent=t;e.style.display='block';inView(e);")
+rep("$('sendDlg').classList.remove('hide');$('sendRef').focus()}", "$('sendDlg').classList.remove('hide');inView($('sendDlg'),1);$('sendRef').focus({preventScroll:true})}")
+rep("join(''):'<p class=\"mut\">No orders yet.</p>';$('ordersDlg').classList.remove('hide')}", "join(''):'<p class=\"mut\">No orders yet.</p>';$('ordersDlg').classList.remove('hide');inView($('ordersDlg'),1)}")
+rep("(async()=>{if(/setup=/.test(location.hash)){showGate(true);return}", "addEventListener('hashchange',()=>{if(/setup=/.test(location.hash)){loaded=false;showGate(true)}});\n(async()=>{if(/setup=/.test(location.hash)){showGate(true);return}")
 
 open(OUT, 'w').write(src)
 print('ok', len(src))
