@@ -1,0 +1,299 @@
+# TCE Cabinets — main code. The panel (ui/panel.html) does all the cabinet maths with the
+# website engine and sends back a list of boxes; this file draws them, keeps the cabinet's
+# settings on the component so it can be edited later, and writes the cutlist files.
+require 'json'
+
+module TCE
+  module Cabinets
+    DIR = File.dirname(__FILE__)
+    UI_DIR = File.join(DIR, 'ui')
+    TEX_DIR = File.join(DIR, 'textures')
+    DICT = 'tce'.freeze           # on cabinet definitions: 'cab' (JSON settings), 'name', 'version'
+    PART_DICT = 'tce_part'.freeze # on each part group: name, board, sizes, edging, grain
+    TEX_MM = 600.0                # one swatch image covers 600 x 600 mm of board
+
+    # ------------------------------------------------------------ selection
+    class SelectionWatcher < Sketchup::SelectionObserver
+      def onSelectionBulkChange(_sel)
+        TCE::Cabinets.send_selection
+      end
+
+      def onSelectionCleared(_sel)
+        TCE::Cabinets.send_selection
+      end
+    end
+
+    class ModelWatcher < Sketchup::AppObserver
+      def onNewModel(_m)
+        TCE::Cabinets.attach_observer
+      end
+
+      def onOpenModel(_m)
+        TCE::Cabinets.attach_observer
+      end
+
+      def onActivateModel(_m)
+        TCE::Cabinets.attach_observer
+      end
+    end
+
+    class << self
+      attr_reader :dialog
+
+      # ---------------------------------------------------------------- panel
+      def show_panel
+        if @dialog && @dialog.visible?
+          @dialog.bring_to_front
+          return
+        end
+        @dialog = UI::HtmlDialog.new(
+          dialog_title: 'TCE Cabinets', preferences_key: 'TCE_Cabinets_Panel',
+          style: UI::HtmlDialog::STYLE_DIALOG, width: 430, height: 820,
+          min_width: 360, min_height: 400, scrollable: true, resizable: true
+        )
+        @dialog.set_file(File.join(UI_DIR, 'panel.html'))
+        @dialog.add_action_callback('ready') { |_c, _j| on_ready }
+        @dialog.add_action_callback('place') { |_c, j| guard('Place') { place(JSON.parse(j)) } }
+        @dialog.add_action_callback('update') { |_c, j| guard('Update') { update(JSON.parse(j)) } }
+        @dialog.add_action_callback('export_request') { |_c, _j| guard('Export') { export_request } }
+        @dialog.add_action_callback('save_export') { |_c, j| guard('Export') { save_export(JSON.parse(j)) } }
+        @dialog.set_on_closed { detach_observer }
+        @dialog.show
+      end
+
+      def guard(what)
+        yield
+      rescue StandardError => e
+        puts "TCE Cabinets #{what} error: #{e.message}\n#{e.backtrace.first(6).join("\n")}"
+        UI.messagebox("TCE Cabinets: #{what} went wrong.\n\n#{e.message}\n\n(Details are in Window > Ruby Console.)")
+      end
+
+      def js(code)
+        @dialog.execute_script(code) if @dialog && @dialog.visible?
+      end
+
+      def on_ready
+        js("TCEUI.version(#{VERSION.to_json})")
+        attach_observer
+        send_selection
+      end
+
+      def attach_observer
+        detach_observer
+        @sel_watcher ||= SelectionWatcher.new
+        @sel_model = Sketchup.active_model
+        @sel_model.selection.add_observer(@sel_watcher) if @sel_model
+        unless @app_watcher
+          @app_watcher = ModelWatcher.new
+          Sketchup.add_observer(@app_watcher)
+        end
+        send_selection
+      end
+
+      def detach_observer
+        @sel_model.selection.remove_observer(@sel_watcher) if @sel_model && @sel_watcher
+      rescue StandardError
+        nil
+      ensure
+        @sel_model = nil
+      end
+
+      def cabinet?(ent)
+        ent.is_a?(Sketchup::ComponentInstance) && !ent.definition.get_attribute(DICT, 'cab').nil?
+      end
+
+      # The cabinet the user means: a selected cabinet, or the one they are editing inside.
+      def selected_cabinet
+        model = Sketchup.active_model
+        return nil unless model
+        sel = model.selection.to_a
+        hit = sel.find { |e| cabinet?(e) }
+        return hit if hit
+        path = model.active_path || []
+        path.reverse.find { |e| cabinet?(e) }
+      end
+
+      def send_selection
+        return unless @dialog && @dialog.visible?
+        inst = selected_cabinet
+        if inst
+          d = inst.definition
+          info = { name: inst.name.to_s.empty? ? d.get_attribute(DICT, 'name') : inst.name,
+                   c: JSON.parse(d.get_attribute(DICT, 'cab')) }
+          js("TCEUI.select(#{JSON.generate(info)})")
+        else
+          count = Sketchup.active_model ? Sketchup.active_model.selection.size : 0
+          js("TCEUI.select({count: #{count}})")
+        end
+      end
+
+      # ------------------------------------------------------------- building
+      def place(data)
+        model = Sketchup.active_model
+        model.start_operation('TCE: new cabinet', true)
+        defn = model.definitions.add(data['name'].to_s.empty? ? 'TCE cabinet' : data['name'])
+        fill_definition(defn, data)
+        model.commit_operation
+        model.place_component(defn, false) # the cabinet follows the mouse, click to drop it
+      rescue StandardError
+        model.abort_operation if model
+        raise
+      end
+
+      def update(data)
+        inst = selected_cabinet
+        unless inst
+          UI.messagebox('Select a TCE cabinet first (click it once).')
+          return
+        end
+        model = Sketchup.active_model
+        model.start_operation('TCE: update cabinet', true)
+        inst.make_unique if inst.definition.count_instances > 1
+        defn = inst.definition
+        defn.entities.clear!
+        fill_definition(defn, data)
+        defn.name = model.definitions.unique_name(data['name']) if data['name'] && defn.name != data['name']
+        model.commit_operation
+        send_selection
+      rescue StandardError
+        model.abort_operation if model
+        raise
+      end
+
+      def fill_definition(defn, data)
+        defn.set_attribute(DICT, 'cab', JSON.generate(data['c']))
+        defn.set_attribute(DICT, 'name', data['name'].to_s)
+        defn.set_attribute(DICT, 'version', VERSION)
+        defn.description = 'TCE cabinet — edit it in the TCE Cabinets panel'
+        mats = {}
+        (data['mats'] || {}).each { |name, m| mats[name] = material_for(name, m) }
+        (data['boxes'] || []).each { |b| draw_box(defn.entities, b, mats[b['m']]) }
+      end
+
+      def mm(v)
+        v.to_f.mm
+      end
+
+      # One part = one group, a solid box, named after the part, with its cutlist data attached.
+      def draw_box(ents, b, mat)
+        x = b['x'].to_f; y = b['y'].to_f; z = b['z'].to_f
+        dx = b['dx'].to_f; dy = b['dy'].to_f; dz = b['dz'].to_f
+        return if dx <= 0 || dy <= 0 || dz <= 0
+        g = ents.add_group
+        g.name = b['n'].to_s
+        pts = [[x, y, z], [x + dx, y, z], [x + dx, y + dy, z], [x, y + dy, z]].map { |p| Geom::Point3d.new(*p.map { |v| mm(v) }) }
+        face = g.entities.add_face(pts)
+        face.pushpull(face.normal.z < 0 ? -mm(dz) : mm(dz))
+        if mat
+          g.material = mat
+          orient_grain(g, mat, b) if mat.texture
+        end
+        { 'name' => b['n'], 'board' => b['m'], 'length' => b['l'], 'width' => b['w'], 'thickness' => b['th'],
+          'edging' => b['e'], 'grain' => b['grain'], 'kind' => b['kind'] }.each { |k, v| g.set_attribute(PART_DICT, k, v.to_s) }
+        g
+      end
+
+      # Point the texture's grain (runs up the swatch image) along the part's length.
+      def orient_grain(g, mat, b)
+        axis = { 'x' => Geom::Vector3d.new(1, 0, 0), 'y' => Geom::Vector3d.new(0, 1, 0), 'z' => Geom::Vector3d.new(0, 0, 1) }[b['grain']]
+        return unless axis
+        s = mm(TEX_MM)
+        g.entities.grep(Sketchup::Face).each do |f|
+          n = f.normal
+          next if n.parallel?(axis) # end grain faces: leave as they are
+          v = axis
+          u = n.cross(v)
+          next unless u.valid?
+          o = f.vertices.first.position
+          f.position_material(mat, [o, [0, 0, 0], o.offset(u, s), [1, 0, 0], o.offset(v, s), [0, 1, 0]], true)
+        end
+      rescue StandardError => e
+        puts "TCE Cabinets: grain not set on #{b['n']} (#{e.message})"
+      end
+
+      def material_for(name, m)
+        model = Sketchup.active_model
+        mat = model.materials[name]
+        return mat if mat
+        mat = model.materials.add(name)
+        hex = m['hex'].to_s.sub('#', '')
+        hex = 'd9d6cf' unless hex =~ /\A\h{6}\z/
+        mat.color = Sketchup::Color.new(hex[0, 2].to_i(16), hex[2, 2].to_i(16), hex[4, 2].to_i(16))
+        code = m['code'].to_s
+        tex = File.join(TEX_DIR, "#{code}.jpg")
+        if !code.empty? && File.exist?(tex) && File.size(tex) > 4000 # tiny files are plain-colour placeholders
+          mat.texture = tex
+          mat.texture.size = [mm(TEX_MM), mm(TEX_MM)] if mat.texture
+        end
+        mat
+      end
+
+      # --------------------------------------------------------------- export
+      def all_cabinets
+        list = []
+        Sketchup.active_model.definitions.each do |d|
+          next if d.image? || d.get_attribute(DICT, 'cab').nil?
+          insts = d.instances
+          next if insts.empty?
+          c = JSON.parse(d.get_attribute(DICT, 'cab'))
+          base = d.get_attribute(DICT, 'name').to_s
+          base = d.name if base.empty?
+          insts.each_with_index do |inst, i|
+            nm = inst.name.to_s.empty? ? (insts.size > 1 ? "#{base} (#{i + 1})" : base) : inst.name
+            list << { name: nm, c: c }
+          end
+        end
+        list.sort_by { |h| h[:name].to_s }
+      end
+
+      def export_request
+        list = all_cabinets
+        if list.empty?
+          UI.messagebox('There are no TCE cabinets in this model yet.')
+          return
+        end
+        title = Sketchup.active_model.title.to_s
+        js("TCEUI.exportJob(#{JSON.generate(list)}, #{title.to_json})")
+      end
+
+      def save_export(data)
+        model = Sketchup.active_model
+        dir = model.path.to_s.empty? ? nil : File.dirname(model.path)
+        base = model.title.to_s.empty? ? 'tce-cutlist' : "#{model.title} cutlist"
+        path = UI.savepanel('Save the cutlist for the TCE optimiser', dir, "#{base}.csv")
+        return unless path
+        path += '.csv' unless path.downcase.end_with?('.csv')
+        File.write(path, data['csv'], mode: 'w:UTF-8')
+        jpath = path.sub(/\.csv\z/i, '') + ' (cabinet job).json'
+        File.write(jpath, data['json'], mode: 'w:UTF-8')
+        UI.messagebox("Cutlist saved: #{data['cabinets']} cabinets, #{data['parts']} parts.\n\n" \
+                      "#{File.basename(path)}  -> optimiser, Import Spreadsheet\n" \
+                      "#{File.basename(jpath)}  -> fixings and CNC")
+      end
+    end
+
+    # ---------------------------------------------------------------- menus
+    unless file_loaded?(__FILE__)
+      cmd = UI::Command.new('TCE Cabinets') { TCE::Cabinets.show_panel }
+      mac = Sketchup.platform == :platform_osx
+      cmd.small_icon = File.join(DIR, 'icons', mac ? 'tce_16.png' : 'tce.svg')
+      cmd.large_icon = File.join(DIR, 'icons', mac ? 'tce_24.png' : 'tce.svg')
+      cmd.tooltip = 'TCE Cabinets'
+      cmd.status_bar_text = 'Build cabinets the TCE way and export the cutlist'
+
+      exp = UI::Command.new('Export cutlist for the TCE optimiser') do
+        TCE::Cabinets.show_panel
+        UI.start_timer(1.0, false) { TCE::Cabinets.guard('Export') { TCE::Cabinets.export_request } }
+      end
+
+      menu = UI.menu('Extensions').add_submenu('TCE Cabinets')
+      menu.add_item(cmd)
+      menu.add_item(exp)
+
+      tb = UI::Toolbar.new('TCE Cabinets')
+      tb.add_item(cmd)
+      tb.restore
+      file_loaded(__FILE__)
+    end
+  end
+end

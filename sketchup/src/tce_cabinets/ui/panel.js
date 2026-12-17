@@ -1,0 +1,168 @@
+/* TCE Cabinets panel: the form, preview and the messages to and from SketchUp (Ruby).
+   Ruby calls TCEUI.* via execute_script; the panel calls Ruby with sketchup.<callback>(json). */
+(function () {
+  var I = TCB._i, cur = null, selName = null, R = Math.round;
+  var SU = window.sketchup || null; /* null when the page is opened in a normal browser for testing */
+  var EXTRA = { range: '', wz: 1450 }; /* plugin-only fields on top of the website unit */
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function call(name, obj) { if (SU && SU[name]) SU[name](JSON.stringify(obj || {})); }
+
+  function blank(type) {
+    var c = Object.assign(TCB._blank(type), EXTRA);
+    c.dsys = 'bh'; /* Rob's standard: 18mm board boxes on Matrix UM A50 */
+    return c;
+  }
+
+  /* ---------- lists ---------- */
+  function fillLists() {
+    var h = '';
+    TCEP.eggerList().forEach(function (b) { h += '<option value="' + esc(b.label) + '">'; });
+    h += '<option value="18mm MR MDF (Medite)"><option value="19mm Oak Veneer (crown cut)"><option value="19mm Walnut Veneer (crown cut)"><option value="18mm Birch Ply">';
+    $('boards').innerHTML = h;
+    ['W', 'H', 'D'].forEach(function (k) { $('std' + k).innerHTML = I.STD[k].map(function (v) { return '<option value="' + v + '">'; }).join(''); });
+    var r = '<option value="">None (TCE made)</option>';
+    Object.keys(TCEP.PWS.ranges).forEach(function (g) {
+      r += '<optgroup label="' + g + '">' + TCEP.PWS.ranges[g].map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</optgroup>';
+    });
+    $('range').innerHTML = r;
+  }
+
+  function presets() {
+    var keep = { base: 1, wall: 1, tall: 1 };
+    $('presets').innerHTML = I.PRESETS.filter(function (p) { return keep[p.u.type] && !p.u.rb; }).map(function (p, i) {
+      return '<button data-p="' + p.id + '" title="' + esc(p.s) + '">' + esc(p.n) + '</button>';
+    }).join('');
+    $('presets').onclick = function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute('data-p'); if (!id) return;
+      var p = I.PRESETS.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+      var keepMat = cur ? { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, range: cur.range } : {};
+      cur = Object.assign(blank(p.u.type), keepMat, p.u, { name: p.n });
+      toForm(); render();
+    };
+  }
+
+  /* ---------- form ---------- */
+  function toForm() {
+    var ins = document.querySelectorAll('[data-k]');
+    for (var i = 0; i < ins.length; i++) { var k = ins[i].getAttribute('data-k'); ins[i].value = cur[k] == null ? '' : cur[k]; }
+    var tb = $('types').children; for (i = 0; i < tb.length; i++) tb[i].classList.toggle('on', tb[i].getAttribute('data-t') === cur.type);
+    var fb = $('fronts').children; for (i = 0; i < fb.length; i++) fb[i].classList.toggle('on', fb[i].getAttribute('data-f') === (cur.ft || 'none'));
+    vis();
+  }
+  function show(id, on) { $(id).classList.toggle('hide', !on); }
+  function vis() {
+    var c = cur, fr = c.ft && c.ft !== 'none';
+    show('fVoid', c.back === 'inset');
+    show('fSetback', (+c.shelves || 0) > 0);
+    show('fUpr', (c.type === 'base' || c.type === 'wall') && c.W > 600 && c.ft !== 'drawers');
+    show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0);
+    show('fWz', c.type === 'wall'); show('fSink', c.type === 'base');
+    show('fDrawers', c.ft === 'drawers');
+    var st = I.KSTK[+c.dn]; show('fDlay', c.ft === 'drawers' && c.H - 5 === 715 && !!st && +c.dn !== 5);
+    if (st) { var o = document.querySelector('[data-k="dlay"]').options; o[0].textContent = st.std.join(' + '); o[1].textContent = st.alt.join(' + '); }
+    show('fFront1', fr); show('fFront2', fr); show('fFront3', fr);
+    show('fHs', c.ft === 'door1' || (c.type === 'tall' && c.ft === 'door2'));
+    show('fFw', c.fil !== 'none');
+  }
+  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1 };
+  function fromInput(el) {
+    var k = el.getAttribute('data-k'), v = el.value;
+    if (NUM[k]) v = parseFloat(v) || 0;
+    if ((k === 'mat' || k === 'fmat') && I.eggerFix) v = I.eggerFix(v);
+    cur[k] = v;
+    if (k === 'mat') cur.bmat = v; /* backs match the carcass (Rob) */
+    if (k === 't') cur.bt = v;
+    if (k === 'W' && !(cur.W > 600)) cur.upr = 0;
+    vis(); render();
+  }
+
+  /* ---------- preview ---------- */
+  function render() {
+    var c = cur, pv = $('pv'), body = $('parts').tBodies[0], warns = [];
+    if (!(c.W > 0 && c.H > 0 && c.D > 0)) { pv.innerHTML = '<p class="note">Type a width, height and depth.</p>'; body.innerHTML = ''; $('warns').innerHTML = ''; return; }
+    try { pv.innerHTML = I.unitSVG(c, false); } catch (e) { pv.innerHTML = ''; }
+    var r = TCEP.boxes(c);
+    body.innerHTML = r.parts.map(function (p) {
+      var cut = p.w !== '-';
+      return '<tr><td>' + esc(p.n) + (cut ? '' : '<br><span class="note">' + esc(p.m) + '</span>') + '</td><td class="n">' + esc(p.q) + '</td><td class="n">' +
+        (cut ? esc(p.l) + ' × ' + esc(p.w) + ' × ' + esc(p.th) : (p.l && p.l !== '-' ? esc(p.l) : '')) + '</td><td>' + (cut ? esc(p.e) : '') + '</td></tr>';
+    }).join('');
+    warns = warns.concat(r.pws);
+    if (r.skipped.length) warns.push('Not drawn yet (still in the cutlist): ' + r.skipped.join(', '));
+    $('warns').innerHTML = warns.map(function (w) { return '<div class="warn">' + esc(w) + '</div>'; }).join('');
+  }
+
+  /* ---------- talk to SketchUp ---------- */
+  function payload() {
+    var c = JSON.parse(JSON.stringify(cur)), r = TCEP.boxes(c), mats = {};
+    r.boxes.forEach(function (b) { if (!mats[b.m]) mats[b.m] = { hex: TCEP.colourHex(b.m), code: I.eggCode(b.m) || '' }; });
+    return { name: c.name || ((c.type[0].toUpperCase() + c.type.slice(1)) + ' ' + c.W), c: c, boxes: r.boxes, mats: mats };
+  }
+
+  function csvCell(v) { return String(v == null ? '' : v).replace(/[",\r\n]+/g, ' ').trim(); }
+  /* Build the cutlist from every TCE cabinet in the model (Ruby sends [{name, c}]) */
+  function buildExport(list, jobName) {
+    var items = list.map(function (it) { return { c: Object.assign(blank(it.c.type || 'base'), it.c), name: it.name }; });
+    var cj = I.cjBuild(items);
+    cj.job = jobName || ''; cj.source = 'TCE Cabinets for SketchUp';
+    var names = {}; cj.cabinets.forEach(function (c) { names[c.cabinetId] = c.name; });
+    var grp = {}, ord = [];
+    cj.parts.forEach(function (p) {
+      var e = p.edging || {}, lab = (names[p.cabinetId] ? names[p.cabinetId] + ' - ' : '') + p.name,
+        k = [lab, p.length, p.width, p.thickness, p.material, e.L1, e.L2, e.W1, e.W2].join('|');
+      if (!grp[k]) { grp[k] = { p: p, lab: lab, q: 0 }; ord.push(k); }
+      grp[k].q++;
+    });
+    var rows = [['Label Description', 'Length', 'Width', 'Qty', 'Material', 'Thickness', 'Grain', 'L1', 'L2', 'W1', 'W2']];
+    ord.forEach(function (k) {
+      var g = grp[k], p = g.p, e = p.edging || {};
+      rows.push([g.lab, p.length, p.width, g.q, p.material, p.thickness, p.grain === 'width' ? 'Width' : 'Length', e.L1 ? 'Y' : '', e.L2 ? 'Y' : '', e.W1 ? 'Y' : '', e.W2 ? 'Y' : '']);
+    });
+    var csv = rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+    return { csv: csv, json: JSON.stringify(cj, null, 2), cabinets: cj.cabinets.length, parts: cj.parts.length };
+  }
+
+  window.TCEUI = {
+    /* selection changed in SketchUp */
+    select: function (o) {
+      if (o && o.c) {
+        cur = Object.assign(blank(o.c.type || 'base'), o.c); selName = o.name;
+        $('sel').innerHTML = 'Selected: <b>' + esc(o.name) + '</b>. Change it here and press <b>Update selected</b>.';
+        $('bUpdate').disabled = false; toForm(); render();
+      } else {
+        selName = null; $('bUpdate').disabled = true;
+        $('sel').innerHTML = o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.';
+      }
+    },
+    exportJob: function (list, jobName) { call('save_export', buildExport(list, jobName)); },
+    version: function (v) { $('ver').textContent = 'v' + v; },
+    _buildExport: buildExport, _payload: payload, _cur: function () { return cur; }
+  };
+
+  /* ---------- wire up ---------- */
+  function init() {
+    fillLists(); presets();
+    cur = Object.assign(blank('base'), { W: 600, ft: 'door1', shelves: 1, name: 'Base unit' });
+    $('types').onclick = function (e) {
+      var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;
+      var keep = { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, bt: cur.bt, range: cur.range, ft: cur.ft };
+      cur = Object.assign(blank(t), keep, { name: '' }); if (t === 'tall' && cur.ft === 'drawers') cur.ft = 'door2';
+      toForm(); render();
+    };
+    $('fronts').onclick = function (e) {
+      var f = e.target.getAttribute && e.target.getAttribute('data-f'); if (!f) return;
+      cur.ft = f; if (f === 'drawers') cur.shelves = 0; if (f === 'none') { cur.ep = 'none'; cur.fil = 'none'; }
+      toForm(); render();
+    };
+    var ins = document.querySelectorAll('[data-k]');
+    for (var i = 0; i < ins.length; i++) { ins[i].addEventListener('change', function () { fromInput(this); }); ins[i].addEventListener('input', function () { if (this.type === 'number') fromInput(this); }); }
+    $('bPlace').onclick = function () { call('place', payload()); };
+    $('bUpdate').onclick = function () { call('update', payload()); };
+    $('bExport').onclick = function () { call('export_request', {}); };
+    toForm(); render();
+    call('ready', {});
+  }
+  init();
+})();
