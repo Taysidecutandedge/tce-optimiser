@@ -29,6 +29,13 @@ header{display:flex;align-items:center;justify-content:space-between;padding:11p
 .app{display:grid;grid-template-columns:clamp(580px,60vw,900px) 1fr;height:calc(100vh - 51px)}
 .app.results{grid-template-columns:430px 1fr}
 .app:not(.results) #partsTbody input[type="text"]{min-width:230px}
+/* Results view: the parts list can open back up to full width so long descriptions can be read,
+   then shrink again — opens when you click into a description or press "Wider list". */
+.app{transition:grid-template-columns .25s ease}
+.app.results.wide{grid-template-columns:clamp(580px,60vw,900px) 1fr}
+.app.results.wide #partsTbody input[type="text"]{min-width:230px}
+.widen-btn{display:none}
+.app.results .widen-btn{display:inline-flex}
 .sidebar{background:var(--surf);border-right:1px solid var(--brd);overflow-y:auto;display:flex;flex-direction:column}
 .main{overflow-y:auto;padding:20px;background:var(--bg)}
 
@@ -513,8 +520,9 @@ select option{background:var(--surf2)}
   </div>
 
   <div class="sec">
-    <div class="sec-hdr">
+    <div class="sec-hdr" style="flex-wrap:wrap;gap:6px">
       <span class="sec-ttl">Parts to Cut</span>
+      <button class="btn btn-ghost btn-sm widen-btn" id="widenBtn" onclick="toggleWidePinned()" title="Open the parts list out to full width so you can read the descriptions">↔ Wider list</button>
       <button class="btn btn-ghost btn-sm" onclick="bulkSetTape()" title="Set every banded edge on a material to one tape — instead of changing each edge by hand" style="border-color:#2a8a5a;color:#7fe3a8">🎗 Set All Edging</button>
       <button class="btn btn-ghost btn-sm" onclick="addShakerDoor()">✂ Add Shaker Door</button>
       <button class="btn btn-ghost btn-sm" onclick="addPart()">+ Add Part</button>
@@ -709,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-04-c';
+const TCE_BUILD='2026-12-17-a';
 // ── Toast ───────────────────────────────────────────────────────────────────
 // This page never had one. Every message the drag-and-drop was written to show — including
 // the reason a move was refused — was guarded with `typeof toast==='function'` and so showed
@@ -2768,7 +2776,7 @@ function renderParts(){
     }
     tr.dataset.partid=p.id;
     tr.innerHTML=`
-      <td><input type="text" value="${esc(p.label)}" onchange="ps(${p.id},'label',this.value)"></td>
+      <td><input type="text" value="${esc(p.label)}" title="${esc(p.label)}" onchange="ps(${p.id},'label',this.value)"></td>
       <td><input type="number" value="${p.l}" onchange="ps(${p.id},'l',+this.value)" min="1" step="1" style="width:58px"></td>
       <td><input type="number" value="${p.w}" onchange="ps(${p.id},'w',+this.value)" min="1" step="1" style="width:58px"></td>
       <td><input type="number" value="${p.qty}" onchange="ps(${p.id},'qty',+this.value)" min="1" style="width:40px"></td>
@@ -2784,6 +2792,33 @@ function renderParts(){
     tb.appendChild(tr);
   });
 }
+
+// ── Wider parts list on the results view ──
+// After optimising, the parts list shrinks so the cut diagrams get room, which cuts the
+// descriptions off. Clicking into a description opens the list back to full width; clicking
+// anywhere outside the list (the diagrams) or pressing Esc shrinks it again.
+// "Wider list" keeps it open until pressed again.
+let _widePinned=false;
+function _setWide(on){
+  const app=document.querySelector('.app'); if(!app) return;
+  app.classList.toggle('wide',!!on);
+  const b=document.getElementById('widenBtn');
+  if(b){ b.textContent=_widePinned?'⇤ Narrow list':'↔ Wider list';
+    b.title=_widePinned?'Shrink the parts list so the cut diagrams get room again':'Open the parts list out to full width so you can read the descriptions'; }
+}
+function toggleWidePinned(){ _widePinned=!_widePinned; _setWide(_widePinned); }
+document.addEventListener('focusin',e=>{
+  const t=e.target;
+  if(t&&t.matches&&t.matches('#partsTbody input[type="text"]')&&document.querySelector('.app.results')) _setWide(true);
+});
+document.addEventListener('pointerdown',e=>{
+  if(_widePinned||!document.querySelector('.app.results.wide')) return;
+  if(e.target.closest&&e.target.closest('.sidebar')) return;
+  _setWide(false);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!_widePinned&&document.querySelector('.app.results.wide')) _setWide(false);
+});
 
 // ═══════════════════════════════════════════════
 // OPTIMIZER — 2-Level Guillotine (Panel Saw)
@@ -4917,6 +4952,7 @@ function renderResults(sheets,unplaced){
     }
   }catch(e){}
   document.querySelector('.app')?.classList.add('results'); // narrow the input panel so the cut diagrams get room
+  if(!_widePinned) document.querySelector('.app')?.classList.remove('wide');
   // Show cutting mode button now we have results
   document.getElementById('cutModeBtn').style.display='inline-flex';
   const adminBtnEl=document.getElementById('adminBtn');
