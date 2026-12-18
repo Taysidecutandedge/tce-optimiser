@@ -1249,7 +1249,7 @@ function drFronts(u){const ov=u.type==='oven',g=num(S.set.gap),n=ov?2:(num(u.dr)
  const h=giv.map(v=>v>0?v:each);const ok=each>=60;if(!ok)note='The drawer heights add up to more than the unit. Make them smaller.';
  return {h,ok,note,av}}
 function hingeMark(x0,y0,w,h,sd,Y){if(!sd)return '';const hx=sd==='l'?x0+8:x0+w-8,ox=sd==='l'?x0+w-8:x0+8;return `<path d="M${ox} ${Y(y0+h-8)} L${hx} ${Y(y0+h/2)} L${ox} ${Y(y0+8)}" fill="none" stroke="#2b3d38" stroke-width="3" stroke-dasharray="18 12" opacity=".55"/>`}
-function ovenBacks(u){const o=ovenLayout(u),{H}=dims(u),lo=o.sh[0]+T,up=o.sh[o.sh.length-1];return [[0,lo],[up,H-up]].filter(([y,h])=>h>=50)}
+function ovenBacks(u){const o=ovenLayout(u),{H}=dims(u);if(u.obk==='full')return [[0,H]];const lo=o.sh[0]+T,up=o.sh[o.sh.length-1];return [[0,lo],[up,H-up]].filter(([y,h])=>h>=50)}
 function hingeOf(u){return u.hinge==='none'?'none':u.hinge==='right'?'right':'left'}
 function engType(t){return ['base','sink','drawer'].includes(t)?'base':t==='wall'?'wall':t==='robe'?'wardrobe':'tall'}
 function engCfg(u){const s=S.set,{H,D}=dims(u),t=u.type,ov=s.back==='screw';
@@ -1275,7 +1275,7 @@ function parts(u){const s=S.set,{H,D}=dims(u),W=num(u.W),ins=W-2*T,t=u.type,P=[]
    else if(/^Top rail/.test(n)){if(!/sink/.test(n))w=num(s.rail)||w;fx=jn(w)}
    else if(n==='Top'||n==='Bottom'||/^Top shelf|^Middle shelf|^Shelf over/.test(n))fx=jn(w);
    else if(/^Back/.test(n)){n=c.back==='overlay'?'Back (screwed on)':'Back (set in)';b=cb;fx=c.back==='overlay'?'screws':(s.cab?'2 Cabineo':'');eb=c.back==='overlay'?'':'WW';
-    if(t==='oven'){const ob=ovenBacks(u);ob.forEach(([y,h],i)=>add(`${n}, ${i===0&&y===0?'below':'above'} the appliances`,h,w,1,b,eb,fx,k));continue}}
+    if(t==='oven'){const ob=ovenBacks(u);ob.forEach(([y,h],i)=>add(u.obk==='full'?n:`${n}, ${i===0&&y===0?'below':'above'} the appliances`,h,w,1,b,eb,fx,k));continue}}
    else if(/^Mid upright|^Centre divider/.test(n))fx=jn(w)+(sl.adjP.length?', pin holes both faces':'');
    else if(/^Shelf \(adjustable/.test(n)){fx='sits on 4 pins';if(myUpr){q*=2;l=Math.round((W-3*T)/2)-2}}
    else if(/^End panel/.test(n)){n=`Decor end (${u.ends==='both'?'both sides':u.ends})`;b=eB.b;eb=eB.eb?'LLWW':'';fx='screwed from inside';k='end'}
@@ -1585,6 +1585,7 @@ function renderEd(){const u=selU();
   h+=`<div class="f"><span>Appliances</span>${seg('cfg',u.cfg,Object.entries(APP).map(([k,a])=>[k,a.n.replace(' (microwave / combi)','').replace('Oven + compact over','Oven + compact')]))}</div>`;
   h+=`<div class="f"><span>Bottom of the oven from the floor</span><div class="row"><div class="step"><button data-step="ob" data-d="-10">−</button><input type="number" data-f="ob" value="${u.ob}"><button data-step="ob" data-d="10">+</button></div></div><div class="chips">${[700,780,850,900,950,1000,1100].map(v=>`<button class="${+u.ob===v?'on':''}" data-set="ob" data-v="${v}">${v}</button>`).join('')}</div></div>`;
   h+=`<div class="f"><span>Under the oven</span>${seg('under',u.under,[['door','Door'],['drawers','2 drawers']])}</div>`;if(u.under==='drawers')h+=drEd(u);
+  h+=`<div class="f"><span>Back behind the appliances</span>${seg('obk',u.obk==='full'?'full':'open',[['open','Open (standard)'],['full','Full back']])}</div>`;
   h+=`<div class="f"><span>Hinges${u.under==='drawers'?'':' (both doors)'}</span>${seg('hinge',u.hinge==='right'||u.hinge==='none'?u.hinge:'left',[['left','Left hand'],['right','Right hand'],['none','No hinges']])}</div>`;
   h+=`<div class="f"><span>Adjustable shelves over</span>${step('adj',u.adj,0,6)}</div>`;
   if(!o.ok)h+=`<div class="warn">The ovens don't fit at this height. Lower the oven or make the unit taller.</div>`}
