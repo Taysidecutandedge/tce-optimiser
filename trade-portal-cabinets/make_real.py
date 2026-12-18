@@ -27,7 +27,7 @@ rep('</style>', '''.hide{display:none!important}
 </style>''')
 
 # ---------- top bar ----------
-rep('<h1>Swaans Interiors · orders</h1>', '<h1><span id="whoName">Trade</span> · orders</h1>')
+rep('<h1>Swaans Interiors · orders</h1>', '<h1><span id="whoName">Trade</span><select id="actAs" class="hide" title="Company you are working for" style="font:inherit;font-size:16px;min-height:0;width:auto;padding:3px 6px;margin:0 6px 0 0;border-radius:6px;border:1px solid #4a5a55;background:#1f2b28;color:#fff"></select> · orders</h1>')
 rep('<button class="go" id="send">Send to TCE</button>', '<span id="saved"></span>\n  <button id="ordersBtn">Orders</button>\n  <button class="go" id="send">Send to TCE</button>\n  <button id="outBtn" title="Sign out">Sign out</button>')
 src = re.sub(r'<div class="note">Mock-up v\d+[^<]*</div>\n', '', src, count=1)
 
@@ -69,11 +69,14 @@ rep('<div class="toast" id="toast" role="status"></div>', '''<div class="toast" 
 # ---------- script ----------
 rep("const num=v=>+v||0;", r'''const num=v=>+v||0;
 /* ---------- server: logins, the job being built, orders ---------- */
-const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK='tce-trade-cab-token';
+const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK0='tce-trade-cab-token',MWK='tce-trade-token',ASK='tce-trade-cab-as';
+/* TCE admins: a media wall page admin sign-in works here too (company switcher); everyone else needs this page's own sign-in */
+let TK=localStorage.getItem(TK0)||!localStorage.getItem(MWK)?TK0:MWK,AS=localStorage.getItem(ASK)||'';
 let ME=null,ORDERS=[],saveT=0,loaded=false,sending=false;
-async function api(action,data){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:localStorage.getItem(TK)||''},data||{}))});
+async function api(action,data){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:localStorage.getItem(TK)||''},AS&&action!=='login'&&action!=='setup'?{as:AS}:{},data||{}))});
  let j={};try{j=await r.json()}catch(e){}
- if(r.status===401&&action!=='login'&&action!=='setup'){localStorage.removeItem(TK);loaded=false;showGate()}
+ if(r.status===404&&AS){AS='';localStorage.removeItem(ASK)}
+ if(r.status===401&&action!=='login'&&action!=='setup'){localStorage.removeItem(TK);TK=TK0;loaded=false;showGate()}
  if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
 function showGate(setup){$('gate').classList.remove('hide');$('loading').classList.add('hide');$('loginForm').classList.toggle('hide',!!setup);$('setupForm').classList.toggle('hide',!setup)}
 function udesc(u){const d=dims(u),t=TYPES[u.type];return `${u.name} (${t?t.n:u.type}) ${u.W}${['dw','panel','filler'].includes(u.type)?' x '+d.H:' x '+d.H+' x '+d.D}, ${RUNS[u.run]||''}`}
@@ -81,13 +84,24 @@ function unitsOut(){return S.units.map((u,i)=>({...u,ref:'U'+(i+1),desc:udesc(u)
 const unitIn=w=>{const {ref,desc,qty,...k}=w;return k};
 function queueSave(){if(!loaded)return;clearTimeout(saveT);$('saved').textContent='Saving…';saveT=setTimeout(saveNow,1200)}
 async function saveNow(){clearTimeout(saveT);if(!loaded)return;try{await api('draft_set',{walls:unitsOut(),extra:{v:1,ref:S.ref||'',set:S.set,nid:S.nid,runLen:S.runLen||null,mine}});$('saved').textContent='Saved'}catch(e){$('saved').textContent='Not saved'}}
-async function enter(me){if(!me||(me.range&&me.range!=='cabinets')){loaded=false;localStorage.removeItem(TK);showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
+async function enter(me){
+ const CA=me&&me.admin?(me.accounts||[]).filter(a=>a.range==='cabinets'):[];
+ if(me&&me.range!=='cabinets'&&CA.length){AS=(CA.find(a=>a.prefix===AS)||CA[0]).prefix;localStorage.setItem(ASK,AS);try{me=(await api('me')).me}catch(e){}}
+ if(!me||(me.range&&me.range!=='cabinets')){loaded=false;if(TK===TK0)localStorage.removeItem(TK0);TK=TK0;showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';acctSel();$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
  let d=null;try{d=await api('draft_get')}catch(e){if(!localStorage.getItem(TK))return}
  const x=d&&d.extra;
- if(x&&x.set){S={ref:x.ref||'',set:{...DEF,...x.set},units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
+ if(x&&x.set){S={ref:x.ref||'',set:fixSet({...DEF,...x.set}),units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
  else{S=fresh();mine=[]}
  S.nid=Math.max(S.nid||1,1+Math.max(0,...S.units.map(u=>+u.id||0)));S.sel=S.units[0]?S.units[0].id:-1;
  hist=[];$('undo').disabled=true;init3d();render();loaded=true;$('saved').textContent=d&&d.at?'Saved':'';$('gate').classList.add('hide');loadOrders()}
+/* company switcher (TCE admins): cabinet companies open here, media wall companies on the Trade Orders page */
+function acctSel(){const sel=$('actAs'),A=ME&&ME.admin?(ME.accounts||[]).filter(a=>a.range==='cabinets'||a.range==='media-wall'):[];sel.classList.toggle('hide',A.length<2);$('whoName').classList.toggle('hide',A.length>=2);
+ sel.innerHTML=A.map(a=>`<option value="${esc(a.prefix)}" data-range="${esc(a.range)}"${a.prefix===ME.prefix?' selected':''}>${esc(a.company)}${a.range==='media-wall'?' (media walls page)':''}</option>`).join('')}
+async function switchTo(prefix,range){await saveNow();
+ if(range==='media-wall'){try{localStorage.setItem('tce-trade-as',prefix)}catch(x){}$('actAs').value=ME.prefix;try{window.top.location.href='/trade-orders'}catch(x){location.href='/trade-orders'}return}
+ loaded=false;AS=prefix;localStorage.setItem(ASK,prefix);$('gate').classList.remove('hide');$('loginForm').classList.add('hide');$('loading').classList.remove('hide');
+ try{await enter((await api('me')).me)}catch(e){toast(e.message)}}
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='actAs'){const o=t.selectedOptions[0];switchTo(t.value,o&&o.dataset.range)}});
 async function loadOrders(){try{ORDERS=(await api('orders')).orders||[]}catch(e){ORDERS=[]}renderLib()}
 const fdate=s=>{try{return new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(e){return ''}};
 function showOrders(){$('olist').innerHTML=ORDERS.length?ORDERS.map((o,i)=>`<div><span><b>${esc(o.ref)}</b> · ${fdate(o.date)} · ${o.walls} unit${o.walls===1?'':'s'}</span><span class="row"><span class="tag">${esc(o.st)}</span>${Array.isArray(o.w)&&o.w.length?`<button data-copyorder="${i}">Copy into a new job</button>`:''}</span></div>`).join(''):'<p class="mut">No orders yet.</p>';$('ordersDlg').classList.remove('hide')}
@@ -106,8 +120,8 @@ function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Mat
   let nd=0,ndr=0,adj=0,fx=0;P.forEach(p=>{const r=roleOf(p.n);if(r==='door')nd+=p.q;if(r==='drawer front')ndr+=p.q;if(r==='shelf'){if(/adjustable/i.test(p.n))adj+=p.q;else fx+=p.q}});
   const cab={cabinetId:cid,name:`U${n} ${u.name}`,type:CJTYPE[u.type],subtype:u.type,width:num(u.W),height:H,depth:D,carcass:{material:matOf(s.carcass),thickness:T},
    back:s.back==='screw'?{fit:'overlay',thickness:T}:{fit:'inset',thickness:T,setIn:0},adjustableShelves:ndr?0:sl.adjP.length,fixedShelves:fx,
-   doors:nd?{count:nd,hinge:nd>1?'pair':(u.hinge||'left'),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
-   drawers:ndr?{count:ndr,runner:null,supplied:'customer'}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
+   doors:nd?{count:nd,hinge:u.hinge==='none'?'none':nd>1?'pair':hingeOf(u),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
+   drawers:ndr?{count:ndr,runner:({legrabox:'LEGRABOX',boxslim:'Matrix Box Slim',uma:'Matrix Runner UM A'})[s.runner]||null,frontGap:num(s.gap),supplied:'customer',...(u.bora?{nl:500,note:'Bora downdraft hob above: drawers 545 deep max, duct at the back'}:{})}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
   if(sl.adjP.length&&!ndr)cab.shelfPositions=sl.adjP;
   if(s.pins==='sys32')cab.shelfPins='32mm system full height (drill by hand for now)';
   if(!std)cab.machining='manual — appliance housing, parts listed for cutting only';
@@ -118,7 +132,7 @@ function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Mat
     const o={partId:'P'+(++pid),cabinetId:cid,role:r,name:`U${n} ${p.n}`,length:R(p.l),width:R(p.w),thickness:/22mm/.test(p.b)?22:T,material:matOf(p.b),grain:'length',edging:{...ebOf(p.eb),type:/MDF/.test(p.b)?'none':'1mm ABS'}};
     if(r==='shelf'){o.shelfType=/adjustable/i.test(p.n)?'adjustable':'fixed';if(o.shelfType==='fixed'&&p.n.startsWith('Fixed shelf')){const at=sl.fixP[Math.floor(fixI/(q/Math.max(1,sl.fixP.length)))];fixI++;if(at>0)o.position=at}}
     if(r==='divider'){o.position=R((num(u.W)-2*T)/2);o.fixing=u.type==='base'||u.type==='sink'||u.type==='drawer'?'screw':'tenso'}
-    if(r==='door')o.hinge=nd>1?(k%2===0?'left':'right'):(u.hinge||'left');
+    if(r==='door')o.hinge=u.hinge==='none'?'none':nd>1?(k%2===0?'left':'right'):hingeOf(u);
     cp.push(o)}}});
  runParts().forEach(p=>parts.push({label:p.n.replace(/ \(.*$/,''),l:p.l,w:p.w,qty:p.q,mat:matOf(p.b),grain:grainOf(p.b),eb:ebOf(p.eb)}));
  const cabinetJob=cabs.length?{format:'tce-cabinet-job',version:1,construction:'Cabineo',source:'trade-portal-cabinets',job:'',customer:'',date:new Date().toISOString().slice(0,10),cabinets:cabs,parts:cp}:null;
@@ -153,16 +167,16 @@ src = re.sub(r"function loadPast\(i\)\{.*?\}\n", "", src, count=1)
 
 # send, orders, sign out
 rep("if(b.id==='send'){toast(S.units.length?`Mock-up only. Live, \"${S.ref||'your job'}\" goes straight into the TCE optimiser with the Cabineo and pin drilling.`:'Add some units first');return}",
-    "if(b.id==='send'){openSend();return}\n if(b.id==='sendGo'){doSend();return}\n if(b.id==='sendNo'){$('sendDlg').classList.add('hide');return}\n if(b.id==='ordersBtn'){showOrders();loadOrders().then(()=>{if(!$('ordersDlg').classList.contains('hide'))showOrders()});return}\n if(b.id==='ordClose'){$('ordersDlg').classList.add('hide');return}\n if(b.id==='outBtn'){saveNow().finally(()=>{api('logout').catch(()=>{});localStorage.removeItem(TK);loaded=false;location.hash='';showGate()});return}")
+    "if(b.id==='send'){openSend();return}\n if(b.id==='sendGo'){doSend();return}\n if(b.id==='sendNo'){$('sendDlg').classList.add('hide');return}\n if(b.id==='ordersBtn'){showOrders();loadOrders().then(()=>{if(!$('ordersDlg').classList.contains('hide'))showOrders()});return}\n if(b.id==='ordClose'){$('ordersDlg').classList.add('hide');return}\n if(b.id==='outBtn'){saveNow().finally(()=>{api('logout').catch(()=>{});localStorage.removeItem(TK);localStorage.removeItem(ASK);AS='';TK=TK0;loaded=false;location.hash='';showGate()});return}")
 
 # start: sign in first
 rep("window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});", r'''S=fresh();
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginErr').classList.add('hide');$('loginBtn').disabled=true;
- try{const r=await api('login',{email:$('em').value.trim(),password:$('pw').value});localStorage.setItem(TK,r.token);$('pw').value='';await enter(r.me)}
+ try{const r=await api('login',{email:$('em').value.trim(),password:$('pw').value});TK=TK0;localStorage.setItem(TK,r.token);$('pw').value='';await enter(r.me)}
  catch(x){$('loginErr').textContent=x.message;$('loginErr').classList.remove('hide')}finally{$('loginBtn').disabled=false}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('setupErr').classList.add('hide');
  if(a!==b){$('setupErr').textContent="The two passwords don't match.";$('setupErr').classList.remove('hide');return}
- $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
+ $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});TK=TK0;localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
  catch(x){$('setupErr').textContent=x.message;$('setupErr').classList.remove('hide')}finally{$('setupBtn').disabled=false}});
 window.addEventListener('beforeunload',()=>{if(saveT&&loaded)saveNow()});
 (async()=>{if(/setup=/.test(location.hash)){showGate(true);return}
