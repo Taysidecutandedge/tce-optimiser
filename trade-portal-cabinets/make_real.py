@@ -120,8 +120,8 @@ function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Mat
   let nd=0,ndr=0,adj=0,fx=0;P.forEach(p=>{const r=roleOf(p.n);if(r==='door')nd+=p.q;if(r==='drawer front')ndr+=p.q;if(r==='shelf'){if(/adjustable/i.test(p.n))adj+=p.q;else fx+=p.q}});
   const cab={cabinetId:cid,name:`U${n} ${u.name}`,type:CJTYPE[u.type],subtype:u.type,width:num(u.W),height:H,depth:D,carcass:{material:matOf(s.carcass),thickness:T},
    back:s.back==='screw'?{fit:'overlay',thickness:T}:{fit:'inset',thickness:T,setIn:0},adjustableShelves:ndr?0:sl.adjP.length,fixedShelves:fx,
-   doors:nd?{count:nd,hinge:nd>1?'pair':(u.hinge||'left'),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
-   drawers:ndr?{count:ndr,runner:null,supplied:'customer'}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
+   doors:nd?{count:nd,hinge:u.hinge==='none'?'none':nd>1?'pair':hingeOf(u),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
+   drawers:ndr?{count:ndr,runner:({legrabox:'LEGRABOX',boxslim:'Matrix Box Slim',uma:'Matrix Runner UM A'})[s.runner]||null,frontGap:num(s.gap),supplied:'customer'}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
   if(sl.adjP.length&&!ndr)cab.shelfPositions=sl.adjP;
   if(s.pins==='sys32')cab.shelfPins='32mm system full height (drill by hand for now)';
   if(!std)cab.machining='manual — appliance housing, parts listed for cutting only';
@@ -132,7 +132,7 @@ function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Mat
     const o={partId:'P'+(++pid),cabinetId:cid,role:r,name:`U${n} ${p.n}`,length:R(p.l),width:R(p.w),thickness:/22mm/.test(p.b)?22:T,material:matOf(p.b),grain:'length',edging:{...ebOf(p.eb),type:/MDF/.test(p.b)?'none':'1mm ABS'}};
     if(r==='shelf'){o.shelfType=/adjustable/i.test(p.n)?'adjustable':'fixed';if(o.shelfType==='fixed'&&p.n.startsWith('Fixed shelf')){const at=sl.fixP[Math.floor(fixI/(q/Math.max(1,sl.fixP.length)))];fixI++;if(at>0)o.position=at}}
     if(r==='divider'){o.position=R((num(u.W)-2*T)/2);o.fixing=u.type==='base'||u.type==='sink'||u.type==='drawer'?'screw':'tenso'}
-    if(r==='door')o.hinge=nd>1?(k%2===0?'left':'right'):(u.hinge||'left');
+    if(r==='door')o.hinge=u.hinge==='none'?'none':nd>1?(k%2===0?'left':'right'):hingeOf(u);
     cp.push(o)}}});
  runParts().forEach(p=>parts.push({label:p.n.replace(/ \(.*$/,''),l:p.l,w:p.w,qty:p.q,mat:matOf(p.b),grain:grainOf(p.b),eb:ebOf(p.eb)}));
  const cabinetJob=cabs.length?{format:'tce-cabinet-job',version:1,construction:'Cabineo',source:'trade-portal-cabinets',job:'',customer:'',date:new Date().toISOString().slice(0,10),cabinets:cabs,parts:cp}:null;
