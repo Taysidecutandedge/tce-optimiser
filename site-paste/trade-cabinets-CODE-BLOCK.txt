@@ -116,7 +116,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
     <h3>Sizes</h3>
     <label>Base height<input id="s_baseH" type="number"></label><label>Base gable depth<input id="s_baseD" type="number"></label><label>Base unit tops<select id="s_top"><option value="rails">2 rails</option><option value="solid">Solid top</option></select></label><label>Rail width<input id="s_rail" type="number"></label>
     <label>Tall height<input id="s_tallH" type="number"></label><label>Tall depth<input id="s_tallD" type="number"></label><label>Wardrobe depth<input id="s_robeD" type="number"></label>
-    <label>Wall unit height<input id="s_wallH" type="number"></label><label>Wall unit depth<input id="s_wallD" type="number"></label><label>Wall units up from floor<input id="s_wallUp" type="number"></label>
+    <label>Wall unit height<input id="s_wallH" type="number"></label><label>Wall unit depth<input id="s_wallD" type="number"></label><label>Wall units up from floor<input id="s_wallUp" type="number" placeholder="blank = tops level with talls"></label>
     <h3>Backs, fixings, shelves</h3>
     <label>Back<select id="s_back"><option value="screw">18mm screwed on the back</option><option value="inset">18mm set in between gables</option></select></label>
     <label class="chk"><input id="s_cab" type="checkbox"> Cabineo fixings drilled on the CNC</label>
@@ -1088,7 +1088,7 @@ var TCBENG = function() {
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const T=18,SHEET=2800;
-const DEF={carcass:'H1367 ST40',baseH:780,baseD:520,rail:100,tallH:2130,tallD:530,robeD:560,wallH:720,wallD:350,wallUp:1450,back:'screw',cab:true,fixWith:'cab',fixSet:0,pins:'pos',pinIn:37,shelfSet:40,gap:4,doors:'same',doorBoard:'U767 PM',legs:150,kickH:'',plinth:'door',top:'rails',endBoard:'door',scribe:20,islBack:'panel',islEnds:'yes'};
+const DEF={carcass:'H1367 ST40',baseH:780,baseD:520,rail:100,tallH:2130,tallD:530,robeD:560,wallH:720,wallD:350,wallUp:'',back:'screw',cab:true,fixWith:'cab',fixSet:0,pins:'pos',pinIn:37,shelfSet:40,gap:4,doors:'same',doorBoard:'U767 PM',legs:150,kickH:'',plinth:'door',top:'rails',endBoard:'door',scribe:20,islBack:'panel',islEnds:'yes'};
 const RUNS={wall:'Wall run',isl:'Island',islb:'Island back side'};
 const APP={single:{n:'Single oven',a:[600]},compact:{n:'Oven + compact over (microwave / combi)',a:[600,455]},double:{n:'Double oven',a:[890]},two:{n:'Two single ovens',a:[600,600]},micro:{n:'Compact only',a:[455]}};
 const TYPES={
@@ -1136,7 +1136,7 @@ async function enter(me){
  if(!me||(me.range&&me.range!=='cabinets')){loaded=false;if(TK===TK0)localStorage.removeItem(TK0);TK=TK0;showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';acctSel();$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
  let d=null;try{d=await api('draft_get')}catch(e){if(!localStorage.getItem(TK))return}
  const x=d&&d.extra;
- if(x&&x.set){S={ref:x.ref||'',set:{...DEF,...x.set},units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
+ if(x&&x.set){S={ref:x.ref||'',set:fixSet({...DEF,...x.set}),units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
  else{S=fresh();mine=[]}
  S.nid=Math.max(S.nid||1,1+Math.max(0,...S.units.map(u=>+u.id||0)));S.sel=S.units[0]?S.units[0].id:-1;
  hist=[];$('undo').disabled=true;init3d();render();loaded=true;$('saved').textContent=d&&d.at?'Saved':'';$('gate').classList.add('hide');loadOrders()}
@@ -1204,6 +1204,10 @@ function dims(u){const s=S.set,t=u.type;let H,D;
  return {H:num(u.H)||H,D:num(u.D)||D}}
 function onLegs(u){return u.type!=='wall'}
 /* kicker (plinth) height: its own setting, e.g. 160 legs with a 150 kicker; blank = legs less 5 */
+/* wall units: tops level with the tall units unless a height up from the floor is typed (Rob 18 Dec) */
+function wUp(u){const s=S.set;if(num(s.wallUp))return num(s.wallUp);return num(s.legs)+num(s.tallH)-(u?dims(u).H:num(s.wallH))}
+/* drafts saved before 18 Dec carry the old fixed 1450: treat it as "level with the talls" */
+function fixSet(st){if(+st.wallUp===1450)st.wallUp='';return st}
 function kickH(){const s=S.set;return num(s.kickH)||Math.max(0,num(s.legs)-5)}
 /* solid top or 2 rails: job setting, each base / drawer base / appliance space can change it; sinks keep rails */
 function topOf(u){if(u.type==='sink')return 'rails';const v=u.top&&u.top!=='job'?u.top:S.set.top;return v||'rails'}
@@ -1313,12 +1317,12 @@ function renderDraw(){
   if(r==='isl'&&s.islEnds==='yes')x=T;
   for(const u of us){const d=dims(u),W=num(u.W),wall=TYPES[u.type].row==='wall';let cx=wall?xw:x;
    const lE=u.ends==='left'||u.ends==='both',rE=u.ends==='right'||u.ends==='both',lF=u.fl==='left',rF=u.fl==='right';
-   if(lF){items.push({k:'fill',x:cx,W:num(u.fw),y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=num(u.fw)}
-   if(lE){items.push({k:'end',x:cx,W:T,y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=T}
-   const y=wall?s.wallUp:(u.type==='panel'?0:s.legs),iw=u.type==='panel'?T:W;
+   if(lF){items.push({k:'fill',x:cx,W:num(u.fw),y:onLegs(u)?0:wUp(u),H:d.H+(onLegs(u)?s.legs:0)});cx+=num(u.fw)}
+   if(lE){items.push({k:'end',x:cx,W:T,y:onLegs(u)?0:wUp(u),H:d.H+(onLegs(u)?s.legs:0)});cx+=T}
+   const y=wall?wUp(u):(u.type==='panel'?0:s.legs),iw=u.type==='panel'?T:W;
    items.push({k:'u',u,x:cx,W:iw,y,H:u.type==='dw'?s.baseH:d.H});cx+=iw;
-   if(rE){items.push({k:'end',x:cx,W:T,y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=T}
-   if(rF){items.push({k:'fill',x:cx,W:num(u.fw),y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=num(u.fw)}
+   if(rE){items.push({k:'end',x:cx,W:T,y:onLegs(u)?0:wUp(u),H:d.H+(onLegs(u)?s.legs:0)});cx+=T}
+   if(rF){items.push({k:'fill',x:cx,W:num(u.fw),y:onLegs(u)?0:wUp(u),H:d.H+(onLegs(u)?s.legs:0)});cx+=num(u.fw)}
    if(wall)xw=cx;else x=cx}
   if(r==='isl'&&s.islEnds==='yes'){items.push({k:'end',x:0,W:T,y:0,H:s.baseH+s.legs});items.push({k:'end',x,W:T,y:0,H:s.baseH+s.legs});x+=T}
   const totW=Math.max(x,xw,600),top=Math.max(...items.map(r=>r.y+r.H),r==='wall'?2400:1000)+120,pad=80,Y=v=>top-v;let g='';
@@ -1362,7 +1366,7 @@ function renderDraw(){
    const tH=Math.max(0,...U.filter(u=>['tall','oven','robe','open'].includes(u.type)).map(u=>dims(u).H));
    const wU=U.filter(u=>u.type==='wall'),wH=Math.max(0,...wU.map(u=>dims(u).H));
    if(bH){if(lg)g+=vd(-110,0,lg);g+=vd(-110,lg,lg+bH);g+=vd(-290,0,lg+bH)}
-   if(wH){g+=vd(-110,s.wallUp,s.wallUp+wH);if(bH)g+=vd(-290,lg+bH,s.wallUp);else g+=vd(-290,0,s.wallUp)}
+   if(wH){const wb=wUp(wU.reduce((a,u)=>dims(u).H>dims(a).H?u:a));g+=vd(-110,wb,wb+wH);if(bH)g+=vd(-290,lg+bH,wb);else g+=vd(-290,0,wb)}
    if(tH){if(!bH&&lg)g+=vd(-110,0,lg);if(!bH)g+=vd(-110,lg,lg+tH);g+=vd(-470,0,lg+tH)}
    if(!bH&&!tH&&!wH){const pH=Math.max(0,...items.map(i=>i.y+i.H));if(pH)g+=vd(-110,0,pH)}}
   const padL=pad+520;
@@ -1658,7 +1662,7 @@ document.addEventListener('keydown',e=>{const tag=e.target.tagName,typingIn=tag=
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&u){e.preventDefault();push();const c={...u,id:S.nid++};S.units.splice(S.units.indexOf(u)+1,0,c);S.sel=c.id;renderAll();return}
  if((e.key==='Delete'||e.key==='Backspace')&&u){e.preventDefault();$('ed').querySelector('[data-a=del]')?.click();return}
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const us=S.units.filter(x=>x.run===addRun);if(!us.length)return;let k=us.indexOf(u);k=k<0?0:Math.max(0,Math.min(us.length-1,k+(e.key==='ArrowRight'?1:-1)));S.sel=us[k].id;renderAll()}});
-function start(d){if(d&&d.S&&d.S.units){S=d.S;view=d.view||'front';addRun=d.addRun||'wall';S.set={...DEF,...S.set}}else{S=fresh();loadPast(0);S.sel=S.units[2].id}$('undo').disabled=true;init3d();render()}
+function start(d){if(d&&d.S&&d.S.units){S=d.S;view=d.view||'front';addRun=d.addRun||'wall';S.set=fixSet({...DEF,...S.set})}else{S=fresh();loadPast(0);S.sel=S.units[2].id}$('undo').disabled=true;init3d();render()}
 S=fresh();
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginErr').classList.add('hide');$('loginBtn').disabled=true;
  try{const r=await api('login',{email:$('em').value.trim(),password:$('pw').value});TK=TK0;localStorage.setItem(TK,r.token);$('pw').value='';await enter(r.me)}

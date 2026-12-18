@@ -90,7 +90,7 @@ async function enter(me){
  if(!me||(me.range&&me.range!=='cabinets')){loaded=false;if(TK===TK0)localStorage.removeItem(TK0);TK=TK0;showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';acctSel();$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
  let d=null;try{d=await api('draft_get')}catch(e){if(!localStorage.getItem(TK))return}
  const x=d&&d.extra;
- if(x&&x.set){S={ref:x.ref||'',set:{...DEF,...x.set},units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
+ if(x&&x.set){S={ref:x.ref||'',set:fixSet({...DEF,...x.set}),units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
  else{S=fresh();mine=[]}
  S.nid=Math.max(S.nid||1,1+Math.max(0,...S.units.map(u=>+u.id||0)));S.sel=S.units[0]?S.units[0].id:-1;
  hist=[];$('undo').disabled=true;init3d();render();loaded=true;$('saved').textContent=d&&d.at?'Saved':'';$('gate').classList.add('hide');loadOrders()}
