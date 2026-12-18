@@ -121,7 +121,7 @@ function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Mat
   const cab={cabinetId:cid,name:`U${n} ${u.name}`,type:CJTYPE[u.type],subtype:u.type,width:num(u.W),height:H,depth:D,carcass:{material:matOf(s.carcass),thickness:T},
    back:s.back==='screw'?{fit:'overlay',thickness:T}:{fit:'inset',thickness:T,setIn:0},adjustableShelves:ndr?0:sl.adjP.length,fixedShelves:fx,
    doors:nd?{count:nd,hinge:u.hinge==='none'?'none':nd>1?'pair':hingeOf(u),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
-   drawers:ndr?{count:ndr,runner:({legrabox:'LEGRABOX',boxslim:'Matrix Box Slim',uma:'Matrix Runner UM A'})[s.runner]||null,frontGap:num(s.gap),supplied:'customer'}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
+   drawers:ndr?{count:ndr,runner:({legrabox:'LEGRABOX',boxslim:'Matrix Box Slim',uma:'Matrix Runner UM A'})[s.runner]||null,frontGap:num(s.gap),supplied:'customer',...(u.bora?{nl:500,note:'Bora downdraft hob above: drawers 545 deep max, duct at the back'}:{})}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
   if(sl.adjP.length&&!ndr)cab.shelfPositions=sl.adjP;
   if(s.pins==='sys32')cab.shelfPins='32mm system full height (drill by hand for now)';
   if(!std)cab.machining='manual — appliance housing, parts listed for cutting only';

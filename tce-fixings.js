@@ -354,9 +354,9 @@
     if (g.hasRails) {
       if (g.hasFrontRail) for (const y of C.railAt) ops.push(pilot(g.H - f, y));                    // front rail
       for (const y of C.railAt) ops.push(pilot(g.H - f, g.innerDepth - RULES.railWidth + y));       // back rail
-    } else {
+    } else if (g.hasTop) {
       for (const y of spread(C.edgeBottom, g.innerDepth - C.edgeBottom, g.maxGap)) ops.push(pilot(g.H - f, y));
-    }
+    }   // no top and no rails (e.g. a drawer unit under a downdraft hob): nothing to joint at the top
     // back joint: pilot 5.8 in from the back panel's rear face, along the height
     if (g.overlay) {
       // overlay back: screwed through into the ends' rear edges, nothing drilled in the ends' face
@@ -880,7 +880,7 @@
   }
 
   const api = {
-    addFixings, partToDXF, version:'0.16',
+    addFixings, partToDXF, version:'0.17',
     defaults: () => clone(DEFAULTS),
     getRules: () => clone(RULES),
     setRules: over => { RULES = merge(clone(DEFAULTS), over || {}); return clone(RULES); },
