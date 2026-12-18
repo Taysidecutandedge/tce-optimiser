@@ -1294,7 +1294,7 @@ function runParts(){const s=S.set,P=[],add=(n,l,w,q,b,eb,fx)=>P.push({n,l:Math.r
  const kb=s.plinth==='door'?(board('end',{dm:'job'})||{b:s.carcass,eb:1}):{b:s.carcass,eb:1};
  const split=(len)=>{const n=Math.ceil(len/SHEET);return {n,l:Math.ceil(len/n)}};
  for(const r of Object.keys(RUNS)){const us=S.units.filter(u=>u.run===r&&TYPES[u.type].row==='floor'&&u.type!=='panel');if(!us.length)continue;
-  let len=us.reduce((a,u)=>a+num(u.W)+(u.fl!=='none'?num(u.fw):0)+(u.ends==='both'?2*T:u.ends!=='none'?T:0),0);
+  let len=us.reduce((a,u)=>a+(u.type==='panel'?T:num(u.W))+(u.fl!=='none'?num(u.fw):0)+(u.ends==='both'?2*T:u.ends!=='none'?T:0),0);
   if(r==='isl'&&s.islEnds==='yes')len+=2*T;
   if(s.plinth!=='no'&&s.legs>0){let kl=len;if(r==='isl'){const d=islDepth();kl=len*(s.islBack==='panel'||hasBack()?2:1)+2*d}const k=split(kl);add(`Kicker, ${RUNS[r].toLowerCase()} (${Math.round(kl)} total, cut to fit)`,k.l,kickH(),k.n,kb.b,kb.eb?'LL':'','')}
   if(r==='isl'){const d=islDepth(),eb=board('end',{dm:'job'});const hh=s.baseH+s.legs;
@@ -1313,7 +1313,7 @@ function renderDraw(){
  if(!rows.length){$('draw').innerHTML=`<div class="empty">Nothing on the ${RUNS[addRun].toLowerCase()} yet. Pick a unit on the left and it drops in here.</div>`;return}
  let out='';
  for(const {r,us} of rows){const items=[];let x=0,xw=0;
-  {let c=0;for(const u of us){if(['base','sink','drawer','dw'].includes(u.type)){xw=c;break}if(TYPES[u.type].row!=='wall')c+=num(u.W)+(u.ends==='left'||u.ends==='both'?T:0)+(u.fl==='left'?num(u.fw):0)}}
+  {let c=0;for(const u of us){if(['base','sink','drawer','dw'].includes(u.type)){xw=c;break}if(TYPES[u.type].row!=='wall')c+=(u.type==='panel'?T:num(u.W))+(u.ends==='left'||u.ends==='both'?T:0)+(u.fl==='left'?num(u.fw):0)}}
   if(r==='isl'&&s.islEnds==='yes')x=T;
   for(const u of us){const d=dims(u),W=num(u.W),wall=TYPES[u.type].row==='wall';let cx=wall?xw:x;
    const lE=u.ends==='left'||u.ends==='both',rE=u.ends==='right'||u.ends==='both',lF=u.fl==='left',rF=u.fl==='right';
