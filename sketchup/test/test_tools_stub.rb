@@ -1,0 +1,255 @@
+# ruby test/test_tools_stub.rb : the walls tool, openings, project settings and the placing tool's
+# snapping against a fake SketchUp API with real vector maths (inches inside, like SketchUp).
+require 'json'
+$calls = []
+def file_loaded?(_f) = false
+def file_loaded(_f) = nil
+class Numeric
+  def mm = to_f / 25.4
+  def to_mm = to_f * 25.4
+  def to_l = to_f
+end
+class String; def to_l = (Float(self) rescue raise(ArgumentError)).mm; end
+COPY_MODIFIER_KEY = 17
+GL_LINES = 1; GL_LINE_LOOP = 2; GL_QUADS = 3
+module Geom
+  class Vector3d
+    attr_reader :x, :y, :z
+    def initialize(x = 0, y = 0, z = 0) = (@x, @y, @z = x.to_f, y.to_f, z.to_f)
+    def cross(o) = Vector3d.new(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x)
+    def dot(o) = x * o.x + y * o.y + z * o.z
+    def length = Math.sqrt(dot(self))
+    def length=(l)
+      k = l / length; @x *= k; @y *= k; @z *= k
+    end
+    def valid? = length > 1e-9
+    def parallel?(o) = cross(o).length < 1e-6
+    def reverse = Vector3d.new(-x, -y, -z)
+    def normalize = Vector3d.new(x / length, y / length, z / length)
+    def normalize! = (l = length; @x /= l; @y /= l; @z /= l; self)
+    def clone = Vector3d.new(x, y, z)
+    def to_a = [x, y, z]
+  end
+  class Point3d
+    attr_reader :x, :y, :z
+    def initialize(x = 0, y = 0, z = 0) = (@x, @y, @z = x.to_f, y.to_f, z.to_f)
+    def offset(v, d = nil)
+      return clone if d && d.to_f.zero?
+      v = v.normalize.tap { |u| u.length = d.to_f.abs }.then { |u| d.to_f < 0 ? u.reverse : u } if d
+      Point3d.new(x + v.x, y + v.y, z + v.z)
+    end
+    def vector_to(p) = Vector3d.new(p.x - x, p.y - y, p.z - z)
+    def distance(p) = vector_to(p).length
+    def +(v) = Point3d.new(x + v.x, y + v.y, z + v.z)
+    def clone = Point3d.new(x, y, z)
+    def transform(t) = t.apply(self)
+  end
+  class Transformation
+    attr_reader :origin, :xaxis, :yaxis
+    def initialize(o = Point3d.new, xa = Vector3d.new(1, 0, 0), ya = Vector3d.new(0, 1, 0)) = (@origin, @xaxis, @yaxis = o, xa, ya)
+    def self.axes(o, xa, ya, _z) = new(o, xa, ya)
+    def self.translation(v) = (@last = v; T.new(v))
+    def *(o) = o.is_a?(T) ? Transformation.new(o.apply(origin), xaxis, yaxis) : (o.is_a?(Transformation) ? o : o)
+    def apply(p) = origin.offset(xaxis, p.x).offset(yaxis, p.y)
+  end
+  class T < Transformation
+    def initialize(v) = (super(); @v = v)
+    def apply(p) = p + @v
+    def *(o) = Transformation.new(o.origin + @v, o.xaxis, o.yaxis)
+  end
+  class BoundingBox
+    def initialize = (@p = [])
+    def add(p) = @p << p
+    def corner(_i) = Point3d.new
+  end
+end
+module Sketchup
+  def self.platform = :platform_win
+  def self.add_observer(_o) = true
+  def self.active_model = ($model ||= Model.new)
+  def self.status_text=(_s); end
+  def self.vcb_label=(_s); end
+  def self.vcb_value=(_s); end
+  class SelectionObserver; end
+  class AppObserver; end
+  class Color; def initialize(*a) = (@a = a); end
+  class Material; attr_accessor :color, :name; def initialize(n) = (@name = n); end
+  class Materials; def initialize = (@h = {}); def [](n) = @h[n]; def add(n) = (@h[n] = Material.new(n)); end
+  class Face
+    def initialize(n) = (@n = n)
+    def normal = @n
+    def pushpull(d) = $calls << [:pushpull, d]
+    def reverse! = (@n = @n.reverse)
+  end
+  module Attr
+    def set_attribute(d, k, v) = ((@attrs ||= {})[[d, k]] = v)
+    def get_attribute(d, k) = (@attrs || {})[[d, k]]
+  end
+  class Entities
+    attr_reader :items
+    include Enumerable
+    def initialize = (@items = [])
+    def each(&b) = @items.each(&b)
+    def add_group = (g = Group.new; @items << g; g)
+    def add_face(pts) = (f = Face.new(Geom::Vector3d.new(0, 0, -1)); @items << f; f)
+    def clear! = @items.clear
+    def add_instance(d, t) = (i = ComponentInstance.new(d, t); @items << i; i)
+  end
+  class Group
+    include Attr; attr_accessor :name, :material, :locked
+    @@pid = 100
+    def initialize = (@pid = (@@pid += 1))
+    def persistent_id = @pid
+    def locked? = !!@locked
+    def entities = (@e ||= Entities.new)
+    def valid? = true
+  end
+  class ComponentDefinition
+    include Attr; attr_accessor :name, :description; attr_reader :instances
+    def initialize(n) = (@name = n; @instances = [])
+    def entities = (@e ||= Entities.new)
+    def image? = false
+    def count_instances = @instances.size
+    def valid? = true
+    def bounds = Geom::BoundingBox.new
+  end
+  class ComponentInstance
+    include Attr; attr_accessor :name, :definition, :transformation, :hidden
+    def initialize(d, t = Geom::Transformation.new) = (@definition = d; @transformation = t; @name = ''; d.instances << self)
+    def make_unique = self
+    def persistent_id = 42
+    def parent = Sketchup.active_model
+    def valid? = true
+  end
+  class Definitions
+    include Enumerable
+    def initialize = (@l = [])
+    def add(n) = (d = ComponentDefinition.new(n); @l << d; d)
+    def each(&b) = @l.each(&b)
+    def unique_name(n) = n
+    def remove(d) = @l.delete(d)
+  end
+  class Selection; def to_a = $sel || []; def size = to_a.size; def clear = ($sel = []); def add(e) = ($sel = [e]); def add_observer(_o) = true; def remove_observer(_o) = true; end
+  class Model
+    include Attr
+    attr_reader :materials, :definitions, :selection, :entities, :tool
+    def initialize = (@materials = Materials.new; @definitions = Definitions.new; @selection = Selection.new; @entities = Entities.new)
+    def active_entities = @entities
+    def start_operation(*) = $calls << [:start]
+    def commit_operation = $calls << [:commit]
+    def abort_operation = $calls << [:abort]
+    def select_tool(t) = (@tool&.deactivate(View.new) if t.nil? && @tool.respond_to?(:deactivate); @tool = t; t&.activate)
+    def find_entity_by_persistent_id(i) = @entities.find { |e| e.persistent_id == i }
+    def active_path = nil
+  end
+  class InputPoint
+    def pick(_v, x, y) = (@p = Geom::Point3d.new(x.mm, y.mm, 0))
+    def position = @p
+    def display? = false
+    def tooltip = ''
+  end
+  class View; attr_accessor :line_width, :drawing_color; def invalidate; end; def tooltip=(_t); end; def draw(_m, pts) = ($drawn = ($drawn || 0) + pts.size); end
+end
+module UI
+  class HtmlDialog; STYLE_DIALOG = 1; end
+  class Command; attr_accessor :small_icon, :large_icon, :tooltip, :status_bar_text; def initialize(_n, &_b); end; end
+  class Toolbar; def initialize(_n); end; def add_item(_c); end; def add_separator; end; def restore; end; end
+  class Menu; def add_submenu(_n) = self; def add_item(_c); end; def add_separator; end; end
+  def self.menu(_n) = Menu.new
+  def self.messagebox(m) = ($calls << [:msg, m])
+end
+load File.expand_path('../src/tce_cabinets/main.rb', __dir__)
+C = TCE::Cabinets
+C.const_set(:VERSION, 'test') unless C.const_defined?(:VERSION)
+m = Sketchup.active_model
+V = Sketchup::View.new
+def ok(cond, what) = (raise "FAIL: #{what}" unless cond; puts "ok  #{what}")
+def near(a, b, tol = 0.6) = (a - b).abs < tol
+
+# project settings
+ok C.project['wallT'] == 100 && C.project['cornerGap'] == 30, 'project defaults'
+C.save_project('ceil' => 2500, 'junk' => 5, 'wallT' => 'x')
+ok C.project['ceil'] == 2500 && C.project['wallT'] == 100 && !C.project.key?('junk'), 'project save keeps only known numbers'
+
+# walls tool: room 3000 x 2000, drawn anticlockwise from 0,0 (room on the left = inside)
+wt = C::WallTool.new
+m.select_tool(wt)
+wt.onLButtonDown(0, 0, 0, V)                 # first corner
+wt.onMouseMove(0, 2000, 30, V)               # mostly along red: locks to X
+wt.onUserText('3000', V)
+wt.onMouseMove(0, 3000, 1500, V); wt.onUserText('2000', V)
+wt.onMouseMove(0, 1000, 2000, V); wt.onUserText('3000', V)
+wt.onMouseMove(0, 0, 900, V); wt.onUserText('2000', V)
+ws = C.walls
+ok ws.size == 4, '4 walls drawn by typed lengths'
+g0 = C.wall_geom(ws[0])
+ok near(g0[:len].to_mm, 3000) && near(g0[:n].y, 1, 0.01), 'first wall 3000 along red, room side +Y'
+ok ws[0].get_attribute('tce_wall', 'ext1') == 100 && ws[3].get_attribute('tce_wall', 'ext1') == 100, 'outside corners squared off (incl. closing corner)'
+ok ws.all?(&:locked?), 'walls locked'
+ok m.tool.nil?, 'tool finished when the room closed'
+
+# second room closed by clicking near the first corner, with the full-height preview drawn
+wt = C::WallTool.new
+m.select_tool(wt)
+wt.onLButtonDown(0, 5000, 0, V)
+wt.onMouseMove(0, 7000, 0, V); wt.onUserText('2000', V)
+wt.onMouseMove(0, 7000, 1500, V); wt.onUserText('1500', V)
+wt.onMouseMove(0, 5000, 1500, V); wt.onUserText('2000', V)
+wt.onMouseMove(0, 5000, 60, V)       # 60mm short of the first corner
+$drawn = 0; wt.draw(V)
+ok $drawn >= 24, 'full-height wall preview drawn'
+wt.onLButtonDown(0, 5000, 60, V)
+ok C.walls.size == 8 && m.tool.nil?, 'clicking near the first corner closes the room'
+C.walls.last(4).each { |g| g.locked = false; Sketchup.active_model.entities.items.delete(g) }
+
+# openings
+C.add_opening(ws[0], { 'type' => 'window', 'at' => 1000, 'w' => 1200, 'h' => 1200, 'sill' => 1050 })
+blocks = ws[0].entities.items.size
+ok blocks == 4, "window splits the wall into 4 blocks (got #{blocks})"
+C.add_opening(ws[0], { 'type' => 'pipebox', 'at' => 0, 'w' => 150, 'd' => 150, 'h' => 2400 })
+ok ws[0].entities.items.size == 5 && C.wall_info(ws[0])[:openings].size == 2, 'pipe box added on the room side'
+C.remove_opening(ws[0], 0)
+ok C.openings_of(ws[0]).map { |o| o['type'] } == ['pipebox'], 'opening removed'
+$sel = [ws[1]]
+ok C.selected_wall == ws[1] && C.wall_by_pid(ws[1].persistent_id) == ws[1], 'wall found by selection and pid'
+
+# placing tool: base 600x560 next to the first wall (room face y=0, room +Y)
+def unit(w, type = 'base', d = 560)
+  { 'name' => "#{type} #{w}", 'c' => { 'type' => type, 'W' => w, 'D' => d, 't' => 18 }, 'mats' => {}, 'boxes' => [] }
+end
+C.place(unit(600))
+pt = m.tool
+ok pt.is_a?(C::PlaceTool), 'Place starts the snapping tool'
+pt.onMouseMove(0, 25 + 300, 200, V)   # mouse near the start corner: snaps into the wall end
+tr = pt.instance_variable_get(:@tr)
+ok near(tr.origin.x.to_mm, 600) && near(tr.origin.y.to_mm, 560) && near(tr.yaxis.y, -1, 0.01), "turned onto the wall, back on the wall face, into the corner (origin #{tr.origin.x.to_mm.round},#{tr.origin.y.to_mm.round})"
+pt.onLButtonDown(0, 0, 0, V)
+u1 = m.entities.items.grep(Sketchup::ComponentInstance).last
+ok u1 && m.tool.nil? && $sel == [u1], 'click drops it and selects it'
+
+C.place(unit(500))
+pt = m.tool
+pt.onMouseMove(0, 600 + 250 + 40, 300, V) # 40mm off the first unit: clicks tight to it
+tr = pt.instance_variable_get(:@tr)
+ok near(tr.origin.x.to_mm, 1100) && near(tr.origin.y.to_mm, 560), "snaps tight to the unit beside it (origin x #{tr.origin.x.to_mm.round})"
+pt.onUserText('20', V)
+u2 = m.entities.items.grep(Sketchup::ComponentInstance).last
+ok near(u2.transformation.origin.x.to_mm, 1120), "typed 20 leaves a 20 gap (x #{u2.transformation.origin.x.to_mm.round})"
+
+# wall unit on the second wall (x=3000, room -X) near the corner with the base run: corner gap only between same tier
+C.place(unit(600, 'wall', 300))
+pt = m.tool
+pt.onMouseMove(0, 2900, 320, V)
+tr = pt.instance_variable_get(:@tr)
+ok near(tr.yaxis.x, 1, 0.01) && near(tr.origin.x.to_mm, 2700), "wall unit turns onto the right-hand wall (x #{tr.origin.x.to_mm.round})"
+ok near(tr.origin.y.to_mm, 600) || near(tr.origin.y.to_mm, 0), "and snaps to that wall's end (y #{tr.origin.y.to_mm.round})"
+pt.onCancel(0, V)
+ok m.definitions.none? { |d| d.name == 'wall 600' }, 'Esc while placing leaves no stray definition'
+
+# moving a placed unit
+$sel = [u2]
+C.start_tool('move')
+ok m.tool.is_a?(C::PlaceTool) && u2.hidden, 'Move unit picks up the selected unit'
+m.tool.onMouseMove(0, 2000, 250, V); m.tool.onLButtonDown(0, 0, 0, V)
+ok !u2.hidden && m.entities.items.grep(Sketchup::ComponentInstance).size == 2, 'moved without making a copy'
+puts 'tools stub: all ok'
