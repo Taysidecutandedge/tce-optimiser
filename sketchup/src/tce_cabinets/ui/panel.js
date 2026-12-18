@@ -30,7 +30,7 @@
   }
 
   function presets() {
-    var keep = { base: 1, wall: 1, tall: 1 };
+    var keep = { base: 1, wall: 1, tall: 1, wardrobe: 1 };
     $('presets').innerHTML = I.PRESETS.filter(function (p) { return keep[p.u.type] && !p.u.rb; }).map(function (p, i) {
       return '<button data-p="' + p.id + '" title="' + esc(p.s) + '">' + esc(p.n) + '</button>';
     }).join('');
@@ -59,6 +59,11 @@
     show('fUpr', (c.type === 'base' || c.type === 'wall') && c.W > 600 && c.ft !== 'drawers');
     show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0);
     show('fWz', c.type === 'wall'); show('fSink', c.type === 'base');
+    var wr = c.type === 'wardrobe';
+    show('fWr', wr); show('fIdr', wr && c.interior !== 'double'); show('fCeil', c.type === 'tall' || wr);
+    show('fCorner', c.ft === 'corner');
+    var fb = $('fronts').children; for (var i = 0; i < fb.length; i++) { var f = fb[i].getAttribute('data-f');
+      fb[i].classList.toggle('hide', (wr && (f === 'drawers' || f === 'corner' || f === 'flap')) || (c.type === 'tall' && (f === 'corner' || f === 'flap'))); }
     show('fDrawers', c.ft === 'drawers');
     var st = I.KSTK[+c.dn]; show('fDlay', c.ft === 'drawers' && c.H - 5 === 715 && !!st && +c.dn !== 5);
     if (st) { var o = document.querySelector('[data-k="dlay"]').options; o[0].textContent = st.std.join(' + '); o[1].textContent = st.alt.join(' + '); }
@@ -66,7 +71,7 @@
     show('fHs', c.ft === 'door1' || (c.type === 'tall' && c.ft === 'door2'));
     show('fFw', c.fil !== 'none');
   }
-  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1 };
+  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
   function fromInput(el) {
     var k = el.getAttribute('data-k'), v = el.value;
     if (NUM[k]) v = parseFloat(v) || 0;
@@ -145,6 +150,15 @@
         $('sel').innerHTML = o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.';
       }
     },
+    /* toolbar buttons */
+    newUnit: function (type) {
+      clearTimeout(liveT); selPid = null;
+      var p = I.PRESETS.filter(function (x) { return x.u.type === type && !x.u.rb; })[0];
+      var keep = cur ? { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, bt: cur.bt, range: cur.range, hdl: cur.hdl } : {};
+      cur = Object.assign(blank(type), keep, p ? p.u : {}, { name: p ? p.n : '' });
+      toForm(); render(); call('place', payload());
+    },
+    addSide: function (side) { var p = payload(); p.side = side; call('place', p); },
     exportJob: function (list, jobName) { call('save_export', buildExport(list, jobName)); },
     version: function (v) { $('ver').textContent = 'v' + v; },
     _buildExport: buildExport, _payload: payload, _cur: function () { return cur; }
@@ -157,7 +171,8 @@
     $('types').onclick = function (e) {
       var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;
       var keep = { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, bt: cur.bt, range: cur.range, ft: cur.ft };
-      cur = Object.assign(blank(t), keep, { name: '' }); if (t === 'tall' && cur.ft === 'drawers') cur.ft = 'door2';
+      cur = Object.assign(blank(t), keep, { name: '' });
+      if ((t === 'tall' || t === 'wardrobe') && /drawers|corner|flap/.test(cur.ft)) cur.ft = 'door2';
       toForm(); render(); changed();
     };
     $('fronts').onclick = function (e) {

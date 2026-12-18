@@ -26,6 +26,21 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   await p.click('#bRight');
   const r = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'place').pop();
   if (!r || r[1].side !== 'right') errs.push('add right');
+  /* v0.3: wardrobe with internal drawers, corner base, toolbar newUnit */
+  await p.evaluate(() => TCEUI.select(null));
+  await p.click('#types button[data-t="wardrobe"]');
+  await p.selectOption('[data-k="interior"]', 'half'); await p.selectOption('[data-k="idr"]', '2');
+  if (await p.isHidden('#fWr')) errs.push('wardrobe options hidden');
+  let wp = await p.evaluate(() => TCEUI._payload());
+  console.log('wardrobe boxes', wp.boxes.length, 'kinds', [...new Set(wp.boxes.map(b => b.kind))].join(','));
+  if (!wp.boxes.some(b => /Internal drawer front/.test(b.n))) errs.push('no internal drawers drawn');
+  await p.click('#types button[data-t="base"]'); await p.click('#fronts button[data-f="corner"]'); await p.selectOption('[data-k="cpost"]', 'yes');
+  wp = await p.evaluate(() => TCEUI._payload());
+  if (!wp.boxes.some(b => /Corner post/.test(b.n)) || !wp.boxes.some(b => /Blanking/.test(b.n))) errs.push('corner not drawn');
+  await p.evaluate(() => { window.__calls = []; TCEUI.newUnit('wall'); });
+  const nu = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'place');
+  if (!(nu.length === 1 && nu[0][1].c.type === 'wall')) errs.push('toolbar new wall unit');
+  await p.click('#types button[data-t="wardrobe"]');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
   await b.close(); process.exit(errs.length ? 1 : 0);

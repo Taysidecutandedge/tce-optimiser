@@ -107,8 +107,8 @@ module UI
     attr_accessor :small_icon, :large_icon, :tooltip, :status_bar_text
     def initialize(_n, &_b); end
   end
-  class Toolbar; def initialize(_n); end; def add_item(_c); end; def restore; end; end
-  class Menu; def add_submenu(_n) = self; def add_item(_c); end; end
+  class Toolbar; def initialize(_n); end; def add_item(_c); end; def add_separator; end; def restore; end; end
+  class Menu; def add_submenu(_n) = self; def add_item(_c); end; def add_separator; end; end
   def self.menu(_n) = Menu.new
   def self.messagebox(m) = ($calls << [:msg, m])
   def self.savepanel(*) = '/tmp/tce-test-out.csv'

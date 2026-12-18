@@ -51,6 +51,7 @@ module TCE
           style: UI::HtmlDialog::STYLE_DIALOG, width: 430, height: 820,
           min_width: 360, min_height: 400, scrollable: true, resizable: true
         )
+        @ready = false
         @dialog.set_file(File.join(UI_DIR, 'panel.html'))
         @dialog.add_action_callback('ready') { |_c, _j| on_ready }
         @dialog.add_action_callback('place') { |_c, j| guard('Place') { place(JSON.parse(j)) } }
@@ -73,9 +74,22 @@ module TCE
       end
 
       def on_ready
+        @ready = true
         js("TCEUI.version(#{VERSION.to_json})")
         attach_observer
         send_selection
+        (@pending || []).each { |code| js(code) }
+        @pending = []
+      end
+
+      # Toolbar buttons talk to the panel; open it first if it isn't showing.
+      def panel_js(code)
+        if @dialog && @dialog.visible? && @ready
+          js(code)
+        else
+          (@pending ||= []) << code
+          show_panel
+        end
       end
 
       def attach_observer
@@ -323,17 +337,48 @@ module TCE
       cmd.tooltip = 'TCE Cabinets'
       cmd.status_bar_text = 'Build cabinets the TCE way and export the cutlist'
 
-      exp = UI::Command.new('Export cutlist for the TCE optimiser') do
+      # One button per job, like the Cabinet Sense toolbar (Rob, 18 Dec)
+      make = lambda do |title, icon_name, tip, &blk|
+        c = UI::Command.new(title, &blk)
+        ic = File.join(DIR, 'icons', "#{icon_name}.svg")
+        ic = File.join(DIR, 'icons', 'tce_24.png') if mac || !File.exist?(ic)
+        c.small_icon = ic
+        c.large_icon = ic
+        c.tooltip = title
+        c.status_bar_text = tip
+        c
+      end
+      units = [
+        ['base', 'New base unit', 'Base unit with the panel\'s boards: it follows the mouse, click to drop it'],
+        ['wall', 'New wall unit', 'Wall unit with the panel\'s boards: it follows the mouse, click to drop it'],
+        ['tall', 'New tall unit', 'Tall larder with the panel\'s boards: it follows the mouse, click to drop it'],
+        ['wardrobe', 'New wardrobe', 'Wardrobe with the panel\'s boards: it follows the mouse, click to drop it']
+      ].map { |t, title, tip| make.call(title, t, tip) { TCE::Cabinets.panel_js("TCEUI.newUnit(#{t.to_json})") } }
+      left = make.call('Add unit to the left', 'add_left', 'New unit tight up against the left of the selected one') { TCE::Cabinets.panel_js("TCEUI.addSide('left')") }
+      right = make.call('Add unit to the right', 'add_right', 'New unit tight up against the right of the selected one') { TCE::Cabinets.panel_js("TCEUI.addSide('right')") }
+      exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
         TCE::Cabinets.show_panel
         UI.start_timer(1.0, false) { TCE::Cabinets.guard('Export') { TCE::Cabinets.export_request } }
       end
 
       menu = UI.menu('Extensions').add_submenu('TCE Cabinets')
       menu.add_item(cmd)
+      menu.add_separator
+      units.each { |u| menu.add_item(u) }
+      menu.add_item(left)
+      menu.add_item(right)
+      menu.add_separator
       menu.add_item(exp)
 
       tb = UI::Toolbar.new('TCE Cabinets')
       tb.add_item(cmd)
+      tb.add_separator
+      units.each { |u| tb.add_item(u) }
+      tb.add_separator
+      tb.add_item(left)
+      tb.add_item(right)
+      tb.add_separator
+      tb.add_item(exp)
       tb.restore
       file_loaded(__FILE__)
     end

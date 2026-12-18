@@ -30,7 +30,10 @@ ruby test/test_ruby_stub.rb                         # main.rb against a fake Ske
 
 To pick up website builder changes: drop the newer `page-cabinet-builder-vX.Y.html` into `vendor/` and rebuild.
 
-## Version 1 scope
+## What it draws (v0.3)
 
-Base (door, 2 doors, drawers, sink), wall and tall larder units, carcass only. Wardrobes, corner units, flaps, Gola,
-rooms and one-click dimensions come in later versions. Parts the panel can't draw yet are still in the cutlist.
+Base (door, 2 doors, drawers, sink, corner with blanking panel and L corner post, lift-up flap), wall, tall larder,
+wardrobes (hanging, double hang, half shelves, internal drawer carcass with L packers, LED listed), Gola (base drawers,
+wall, tall), handleless pulls, floor-to-ceiling ends/fillers with the top filler, robot garage shelf. Toolbar: panel,
+new base / wall / tall / wardrobe, add left / right, export. Rooms and one-click dimensions come later.
+Anything the panel can't draw yet is still in the cutlist and listed as "not drawn".

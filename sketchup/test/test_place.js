@@ -19,15 +19,30 @@ const cases = {
   'carcass only overlay': mk('base', { W: 500, ft: 'none', back: 'overlay' }),
   'painted shaker range': mk('base', { W: 600, ft: 'door1', fstyle: 'shaker', range: 'Mornington Shaker' }),
   'odd width range': mk('base', { W: 650, ft: 'door1', range: 'Aalborg' }),
+  'wardrobe hanging': mk('wardrobe', {}),
+  'wardrobe half + drawers': mk('wardrobe', { W: 1200, interior: 'half', idr: 2, dsys: 'bh' }),
+  'wardrobe half dbl + LED': mk('wardrobe', { W: 1200, interior: 'halfdbl', idr: 2, led: 'gables_shelves', dsys: 'bh' }),
+  'wardrobe double hang': mk('wardrobe', { interior: 'double' }),
+  'wardrobe shelves + drawers': mk('wardrobe', { interior: 'shelf', idr: 3, dsys: 'bh', idrTop: 'flush' }),
+  'wardrobe to ceiling': mk('wardrobe', { ceil: 2400, ep: 'both', fil: 'left' }),
+  'corner base + post': mk('base', { W: 1000, ft: 'corner', cpost: 'yes' }),
+  'corner wall left': mk('wall', { W: 600, ft: 'corner', cbs: 'left' }),
+  'wall flap': mk('wall', { W: 600, H: 360, ft: 'flap' }),
+  'gola drawers': mk('base', { ft: 'drawers', hdl: 'gola', dsys: 'bh', shelves: 0 }),
+  'gola wall': mk('wall', { ft: 'door2', hdl: 'gola' }),
+  'gola tall': mk('tall', { ft: 'door2', hdl: 'gola' }),
+  'tall to ceiling': mk('tall', { ft: 'door2', ceil: 2400, ep: 'both', fil: 'right' }),
+  'robot garage': mk('tall', { rb: 'yes', ft: 'door1', H: 2105, leg: 15, plinth: 'no' }),
 };
 for (const [name, c] of Object.entries(cases)) {
   const r = TCEP.boxes(c), P = r.parts;
   const cut = P.filter(p => p.w !== '-' && +p.l > 0);
   const want = cut.reduce((a, p) => a + (+p.q || 1), 0);
-  const got = r.boxes.length;
+  const got = r.boxes.filter(b => b.kind !== 'hardware').length;
   ok(got === want, `${name}: drew ${got} boxes for ${want} cut parts; skipped ${r.skipped}`);
   ok(r.skipped.length === 0, `${name}: skipped ${r.skipped}`);
   r.boxes.forEach(b => {
+    if (b.kind === 'hardware') return;
     const dims = [b.dx, b.dy, b.dz].map(Math.round).sort((a, b) => a - b), lw = [+b.l, +b.w, +b.th].map(Math.round).sort((a, b) => a - b);
     ok(JSON.stringify(dims) === JSON.stringify(lw), `${name}: ${b.n} box ${dims} vs part ${lw}`);
     if (b.kind === 'carcass' || b.kind === 'drawer') {
@@ -35,7 +50,7 @@ for (const [name, c] of Object.entries(cases)) {
       ok(b.x >= -0.01 && b.x + b.dx <= c.W + 0.01 && b.y >= -0.01 && b.y + b.dy <= c.D + 0.01 && b.z >= zc - 0.01 && b.z + b.dz <= zc + c.H + 0.01, `${name}: ${b.n} outside the carcass ${JSON.stringify([b.x,b.y,b.z,b.dx,b.dy,b.dz])}`);
     }
   });
-  const df = r.boxes.filter(b => /drawer front/i.test(b.n)).sort((a, b) => a.z - b.z);
+  const df = r.boxes.filter(b => /drawer front/i.test(b.n) && !/internal/i.test(b.n)).sort((a, b) => a.z - b.z);
   for (let i = 1; i < df.length; i++) ok(df[i].z >= df[i - 1].z + df[i - 1].dz + 4.9, `${name}: drawer fronts overlap`);
   console.log(name.padEnd(28), String(got).padStart(3), 'boxes', r.pws.length ? '| PWS: ' + r.pws.join('; ') : '');
 }
@@ -43,4 +58,11 @@ ok(TCEP.boxes(cases['odd width range']).pws.length === 1, 'odd width should warn
 ok(TCEP.boxes(cases['painted shaker range']).pws.length === 0, 'standard shaker door should not warn');
 ok(TCEP.eggerList().length > 100, 'egger list');
 console.log(fails ? fails + ' FAILED' : 'all passed');
+/* nothing in a carcass overlaps anything else (touching is fine) */
+function overlap(a, b) { const e = 0.5; return a.x < b.x + b.dx - e && b.x < a.x + a.dx - e && a.y < b.y + b.dy - e && b.y < a.y + a.dy - e && a.z < b.z + b.dz - e && b.z < a.z + a.dz - e; }
+for (const [name, c] of Object.entries(cases)) {
+  const bx = TCEP.boxes(c).boxes.filter(b => b.kind !== 'hardware');
+  for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) if (overlap(bx[i], bx[j])) { ok(false, `${name}: ${bx[i].n} overlaps ${bx[j].n}`); }
+}
+console.log(fails ? fails + ' FAILED' : 'no overlaps');
 process.exit(fails ? 1 : 0);
