@@ -15,6 +15,17 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   console.log('place:', pl.name, pl.boxes.length, 'boxes, mats', JSON.stringify(pl.mats));
   const ex = await p.evaluate(() => TCEUI._buildExport([{ name: 'Drawers', c: TCEUI._cur() }, { name: 'Wall 1', c: Object.assign(TCB._blank('wall'), { W: 600, ft: 'door2' }) }], 'Test job'));
   console.log(ex.cabinets, 'cabinets', ex.parts, 'parts'); console.log(ex.csv.split('\r\n').slice(0, 6).join('\n'));
+  /* select a cabinet, change its width: the change should go to SketchUp on its own */
+  await p.evaluate(() => { window.__calls = []; TCEUI.select({ name: 'Base unit', pid: 7, c: Object.assign(TCB._blank('base'), { W: 600, ft: 'door1' }) }); });
+  await p.fill('[data-k="W"]', '800'); await p.waitForTimeout(700);
+  let up = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  console.log('live updates:', up.length, up.length && up[up.length - 1][1].c.W, 'pid', up.length && up[0][1].pid);
+  if (!(up.length === 1 && up[0][1].c.W === 800 && up[0][1].pid === 7)) errs.push('live update');
+  await p.evaluate(() => TCEUI.select({ name: 'Base unit', pid: 7, c: Object.assign(TCB._blank('base'), { W: 600 }) }));
+  if (await p.inputValue('[data-k="W"]') !== '800') errs.push('form reloaded under the user');
+  await p.click('#bRight');
+  const r = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'place').pop();
+  if (!r || r[1].side !== 'right') errs.push('add right');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
   await b.close(); process.exit(errs.length ? 1 : 0);

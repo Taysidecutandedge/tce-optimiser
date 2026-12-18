@@ -119,7 +119,7 @@ module TCE
         if inst
           d = inst.definition
           info = { name: inst.name.to_s.empty? ? d.get_attribute(DICT, 'name') : inst.name,
-                   c: JSON.parse(d.get_attribute(DICT, 'cab')) }
+                   c: JSON.parse(d.get_attribute(DICT, 'cab')), pid: inst.persistent_id }
           js("TCEUI.select(#{JSON.generate(info)})")
         else
           count = Sketchup.active_model ? Sketchup.active_model.selection.size : 0
@@ -130,18 +130,58 @@ module TCE
       # ------------------------------------------------------------- building
       def place(data)
         model = Sketchup.active_model
+        side = data['side']
+        anchor = side ? selected_cabinet : nil
+        if side && !anchor
+          UI.messagebox('Click a TCE unit first, then Add left / Add right puts the new one tight up against it.')
+          return
+        end
         model.start_operation('TCE: new cabinet', true)
         defn = model.definitions.add(data['name'].to_s.empty? ? 'TCE cabinet' : data['name'])
         fill_definition(defn, data)
-        model.commit_operation
-        model.place_component(defn, false) # the cabinet follows the mouse, click to drop it
+        if anchor
+          inst = (anchor.parent.respond_to?(:entities) ? anchor.parent.entities : model.active_entities)
+                 .add_instance(defn, anchor.transformation * Geom::Transformation.translation(beside(anchor, data['c'], side)))
+          model.commit_operation
+          model.selection.clear
+          model.selection.add(inst)
+        else
+          model.commit_operation
+          model.place_component(defn, false) # the cabinet follows the mouse, click to drop it
+        end
       rescue StandardError
         model.abort_operation if model
         raise
       end
 
+      # How far the new cabinet's origin sits from the anchor's, so the two butt up with nothing
+      # overlapping (end panels and fillers count as part of each unit's width).
+      def beside(anchor, newc, side)
+        a = JSON.parse(anchor.definition.get_attribute(DICT, 'cab'))
+        x = if side == 'right'
+              a['W'].to_f + extra(a, 'right') + extra(newc, 'left')
+            else
+              -(extra(a, 'left') + newc['W'].to_f + extra(newc, 'right'))
+            end
+        Geom::Vector3d.new(mm(x), 0, 0)
+      end
+
+      def extra(c, side)
+        on = ->(v) { v == side || v == 'both' }
+        e = 0.0
+        e += (c['t'] || 18).to_f if on.call(c['ep'])
+        e += (c['fw'] || 100).to_f if on.call(c['fil'])
+        e
+      end
+
       def update(data)
-        inst = selected_cabinet
+        inst = nil
+        if data['pid']
+          m = Sketchup.active_model
+          inst = m.find_entity_by_persistent_id(data['pid']) if m.respond_to?(:find_entity_by_persistent_id)
+          inst = nil unless cabinet?(inst)
+        end
+        inst ||= selected_cabinet
         unless inst
           UI.messagebox('Select a TCE cabinet first (click it once).')
           return
@@ -152,9 +192,11 @@ module TCE
         defn = inst.definition
         defn.entities.clear!
         fill_definition(defn, data)
-        defn.name = model.definitions.unique_name(data['name']) if data['name'] && defn.name != data['name']
+        if data['name'] && !data['name'].empty? && defn.get_attribute(DICT, 'name') != data['name']
+          defn.name = model.definitions.unique_name(data['name'])
+        end
+        defn.set_attribute(DICT, 'name', defn.name)
         model.commit_operation
-        send_selection
       rescue StandardError
         model.abort_operation if model
         raise
@@ -162,7 +204,7 @@ module TCE
 
       def fill_definition(defn, data)
         defn.set_attribute(DICT, 'cab', JSON.generate(data['c']))
-        defn.set_attribute(DICT, 'name', data['name'].to_s)
+        defn.set_attribute(DICT, 'name', defn.name.to_s) # SketchUp makes it unique (Base unit#1) so cutlist labels don't clash
         defn.set_attribute(DICT, 'version', VERSION)
         defn.description = 'TCE cabinet — edit it in the TCE Cabinets panel'
         mats = {}
