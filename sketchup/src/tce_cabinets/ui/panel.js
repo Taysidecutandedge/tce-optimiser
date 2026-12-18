@@ -1,7 +1,7 @@
 /* TCE Cabinets panel: the form, preview and the messages to and from SketchUp (Ruby).
    Ruby calls TCEUI.* via execute_script; the panel calls Ruby with sketchup.<callback>(json). */
 (function () {
-  var I = TCB._i, cur = null, selName = null, R = Math.round;
+  var I = TCB._i, cur = null, selName = null, selPid = null, liveT = null, R = Math.round;
   var SU = window.sketchup || null; /* null when the page is opened in a normal browser for testing */
   var EXTRA = { range: '', wz: 1450 }; /* plugin-only fields on top of the website unit */
 
@@ -39,7 +39,7 @@
       var p = I.PRESETS.filter(function (x) { return x.id === id; })[0]; if (!p) return;
       var keepMat = cur ? { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, range: cur.range } : {};
       cur = Object.assign(blank(p.u.type), keepMat, p.u, { name: p.n });
-      toForm(); render();
+      toForm(); render(); changed();
     };
   }
 
@@ -75,7 +75,14 @@
     if (k === 'mat') cur.bmat = v; /* backs match the carcass (Rob) */
     if (k === 't') cur.bt = v;
     if (k === 'W' && !(cur.W > 600)) cur.upr = 0;
-    vis(); render();
+    vis(); render(); changed();
+  }
+  /* v0.2: changes go straight onto the selected cabinet (Rob: clicking a unit loaded it but it looked like it couldn't be edited) */
+  function changed() {
+    if (!selPid) return;
+    clearTimeout(liveT);
+    $('sel').innerHTML = 'Editing <b>' + esc(selName) + '</b>: updating…';
+    liveT = setTimeout(function () { var p = payload(); p.pid = selPid; selName = p.name; call('update', p); }, 450);
   }
 
   /* ---------- preview ---------- */
@@ -128,11 +135,13 @@
     /* selection changed in SketchUp */
     select: function (o) {
       if (o && o.c) {
-        cur = Object.assign(blank(o.c.type || 'base'), o.c); selName = o.name;
-        $('sel').innerHTML = 'Selected: <b>' + esc(o.name) + '</b>. Change it here and press <b>Update selected</b>.';
-        $('bUpdate').disabled = false; toForm(); render();
+        var same = o.pid && o.pid === selPid;
+        selPid = o.pid || null; selName = o.name;
+        $('sel').innerHTML = 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.';
+        $('bLeft').disabled = $('bRight').disabled = false;
+        if (!same) { cur = Object.assign(blank(o.c.type || 'base'), o.c); toForm(); render(); } /* don't reload the form under the user's fingers */
       } else {
-        selName = null; $('bUpdate').disabled = true;
+        clearTimeout(liveT); selPid = null; selName = null; $('bLeft').disabled = $('bRight').disabled = true;
         $('sel').innerHTML = o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.';
       }
     },
@@ -149,17 +158,18 @@
       var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;
       var keep = { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, bt: cur.bt, range: cur.range, ft: cur.ft };
       cur = Object.assign(blank(t), keep, { name: '' }); if (t === 'tall' && cur.ft === 'drawers') cur.ft = 'door2';
-      toForm(); render();
+      toForm(); render(); changed();
     };
     $('fronts').onclick = function (e) {
       var f = e.target.getAttribute && e.target.getAttribute('data-f'); if (!f) return;
       cur.ft = f; if (f === 'drawers') cur.shelves = 0; if (f === 'none') { cur.ep = 'none'; cur.fil = 'none'; }
-      toForm(); render();
+      toForm(); render(); changed();
     };
     var ins = document.querySelectorAll('[data-k]');
     for (var i = 0; i < ins.length; i++) { ins[i].addEventListener('change', function () { fromInput(this); }); ins[i].addEventListener('input', function () { if (this.type === 'number') fromInput(this); }); }
     $('bPlace').onclick = function () { call('place', payload()); };
-    $('bUpdate').onclick = function () { call('update', payload()); };
+    $('bLeft').onclick = function () { var p = payload(); p.side = 'left'; call('place', p); };
+    $('bRight').onclick = function () { var p = payload(); p.side = 'right'; call('place', p); };
     $('bExport').onclick = function () { call('export_request', {}); };
     toForm(); render();
     call('ready', {});

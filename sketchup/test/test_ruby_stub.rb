@@ -19,6 +19,12 @@ module Geom
     def offset(v, d) = Point3d.new(x + v.x * d, y + v.y * d, z + v.z * d)
   end
 end
+module Geom
+  class Transformation
+    def self.translation(v) = ($tr = v; new)
+    def *(o) = o
+  end
+end
 module Sketchup
   def self.platform = :platform_win
   def self.add_observer(_o) = true
@@ -69,6 +75,9 @@ module Sketchup
     attr_accessor :name, :definition
     def initialize(d) = (@definition = d; @name = ''; d.instances << self)
     def make_unique = self
+    def persistent_id = 42
+    def transformation = Geom::Transformation.new
+    def parent = Sketchup.active_model
   end
   class Definitions
     include Enumerable
@@ -77,7 +86,7 @@ module Sketchup
     def each(&b) = @l.each(&b)
     def unique_name(n) = n
   end
-  class Selection; def to_a = $sel || []; def size = to_a.size; def add_observer(_o) = true; def remove_observer(_o) = true; end
+  class Selection; def to_a = $sel || []; def size = to_a.size; def clear = ($sel = []); def add(e) = ($sel = [e]); def add_observer(_o) = true; def remove_observer(_o) = true; end
   class Model
     attr_reader :materials, :definitions, :selection
     def initialize = (@materials = Materials.new; @definitions = Definitions.new; @selection = Selection.new)
@@ -85,6 +94,8 @@ module Sketchup
     def commit_operation = $calls << [:commit]
     def abort_operation = $calls << [:abort]
     def place_component(d, _r) = ($placed = ComponentInstance.new(d))
+    def entities = (@ents ||= Object.new.tap { |e| def e.add_instance(d, _t) = ($added = Sketchup::ComponentInstance.new(d)) })
+    def find_entity_by_persistent_id(_i) = $placed
     def active_path = nil
     def title = 'Test job'
     def path = ''
@@ -117,8 +128,16 @@ raise 'parts not drawn' unless d.entities.items.size == 2
 $sel = [$placed]
 C.update(data.merge('name' => 'Base 600 b'))
 raise 'update did not redraw' unless d.entities.items.size == 2
+C.update(data.merge('name' => 'Base 600 b', 'pid' => 42))
+$sel = [$placed]
+nc = { 'type' => 'base', 'W' => 500, 'ep' => 'left', 't' => 18 }
+C.place(data.merge('c' => nc, 'side' => 'right'))
+raise "right offset #{$tr.x * 25.4}" unless ($tr.x * 25.4 - 618).abs < 0.01 # 600 + 18 end panel on the new unit
+$sel = [$placed]
+C.place(data.merge('c' => nc, 'side' => 'left'))
+raise "left offset #{$tr.x * 25.4}" unless ($tr.x * 25.4 + 500).abs < 0.01
 list = C.all_cabinets
-raise 'export list' unless list.size == 1 && list[0][:name] == 'Base 600 b'
+raise "export list #{list}" unless list.size == 3 && list.any? { |h| h[:name] == 'Base 600 b' }
 C.save_export('csv' => "a,b\r\n", 'json' => '{}', 'cabinets' => 1, 'parts' => 2)
 raise 'csv not written' unless File.exist?('/tmp/tce-test-out.csv') && File.exist?('/tmp/tce-test-out (cabinet job).json')
 puts "ruby stub: ok (#{$calls.count { |c| c[0] == :uv }} textured faces, messages: #{$calls.select { |c| c[0] == :msg }.size})"
