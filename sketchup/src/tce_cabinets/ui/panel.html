@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TCE Cabinets</title>
+<style>
+  :root{--ink:#26332f;--acc:#d4820a;--bg:#f6f5f1;--line:#d9dcd8;--mut:#6f7d79}
+  *{box-sizing:border-box}
+  body{margin:0;font:13px/1.35 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  header{background:var(--ink);color:#fff;padding:8px 12px;display:flex;align-items:center;gap:8px}
+  header b{font-size:14px;letter-spacing:.3px}
+  header span{opacity:.7;font-size:11px;margin-left:auto}
+  main{padding:10px 12px 70px}
+  .row{display:flex;gap:8px;margin-bottom:8px}
+  .row>label{flex:1;min-width:0}
+  label{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.3px}
+  input,select{width:100%;padding:5px 6px;border:1px solid var(--line);border-radius:5px;font:inherit;color:var(--ink);background:#fff;margin-top:2px}
+  input:focus,select:focus{outline:none;border-color:var(--acc)}
+  h3{font-size:12px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--line);padding-bottom:3px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:8px;background:#fff}
+  .seg button{flex:1;border:0;background:none;padding:6px 2px;font:inherit;cursor:pointer;color:var(--ink)}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:var(--ink);color:#fff}
+  .presets{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+  .presets button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .presets button:hover{border-color:var(--acc)}
+  #pv{background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px;text-align:center;margin-bottom:6px}
+  #pv svg{max-width:100%;height:auto}
+  .warn{background:#fff4e0;border:1px solid #f0c27a;border-radius:5px;padding:6px 8px;margin:6px 0;font-size:12px}
+  .note{color:var(--mut);font-size:12px;margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:11.5px;background:#fff}
+  th,td{border-bottom:1px solid #eceeeb;padding:3px 4px;text-align:left;vertical-align:top}
+  th{color:var(--mut);font-weight:600}
+  td.n{text-align:right;white-space:nowrap}
+  footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:6px}
+  footer button{flex:1;padding:8px 4px;border-radius:6px;border:1px solid var(--ink);background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  footer button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+  footer button:disabled{opacity:.4;cursor:default}
+  #sel{font-size:12px;margin-bottom:6px;color:var(--mut)}
+  #sel b{color:var(--ink)}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<header><b>TCE Cabinets</b><span id="ver"></span></header>
+<main>
+  <div id="sel">Nothing selected. Build a cabinet and press <b>Place</b>.</div>
+
+  <div class="seg" id="types">
+    <button data-t="base">Base</button><button data-t="wall">Wall</button><button data-t="tall">Tall</button>
+  </div>
+  <div class="presets" id="presets"></div>
+
+  <div class="row">
+    <label>Name<input data-k="name" placeholder="e.g. Sink base"></label>
+  </div>
+  <div class="row">
+    <label>Width<input data-k="W" type="number" list="stdW"></label>
+    <label>Height<input data-k="H" type="number" list="stdH"></label>
+    <label>Depth<input data-k="D" type="number" list="stdD"></label>
+  </div>
+
+  <h3>Carcass</h3>
+  <div class="row"><label>Board<input data-k="mat" list="boards" placeholder="Type or pick a decor"></label></div>
+  <div class="row">
+    <label>Board thickness<select data-k="t"><option value="18">18mm</option><option value="19">19mm</option></select></label>
+    <label>Back<select data-k="back"><option value="inset">Inset</option><option value="overlay">Overlay</option><option value="none">No back</option></select></label>
+    <label id="fVoid">Void behind back<input data-k="void" type="number"></label>
+  </div>
+  <div class="row">
+    <label>Adjustable shelves<input data-k="shelves" type="number" min="0" max="12"></label>
+    <label id="fSetback">Shelf set back<input data-k="setback" type="number"></label>
+    <label id="fUpr">Mid upright<select data-k="upr"><option value="0">No</option><option value="1">Yes</option></select></label>
+  </div>
+  <div class="row">
+    <label id="fLeg">Legs height<input data-k="leg" type="number"></label>
+    <label id="fPlinth">Plinth<select data-k="plinth"><option value="yes">Yes</option><option value="no">No</option></select></label>
+    <label id="fWz">Bottom off floor<input data-k="wz" type="number"></label>
+    <label id="fSink">Sink unit<select data-k="sink"><option value="no">No</option><option value="yes">Yes</option></select></label>
+  </div>
+
+  <h3>Fronts</h3>
+  <div class="seg" id="fronts">
+    <button data-f="none">None</button><button data-f="door1">1 door</button><button data-f="door2">2 doors</button><button data-f="drawers">Drawers</button>
+  </div>
+  <div class="row" id="fDrawers">
+    <label>Drawers<select data-k="dn"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+    <label id="fDlay">Layout<select data-k="dlay"><option value="std">Standard</option><option value="alt">Alternative</option></select></label>
+    <label>Drawer boxes<select data-k="dsys">
+      <option value="bh">18mm board · Matrix UM A50</option><option value="bb">18mm board · Blum Movento</option>
+      <option value="mh">Häfele Matrix Box Slim</option><option value="mb">Blum Legrabox</option><option value="own">Customer supplies</option></select></label>
+  </div>
+  <div class="row" id="fFront1">
+    <label>Front style<select data-k="fstyle"><option value="mfc">Egger slab</option><option value="painted">Painted slab</option><option value="shaker">Painted shaker</option></select></label>
+    <label id="fHs">Hinge side<select data-k="hs"><option value="left">Left</option><option value="right">Right</option></select></label>
+  </div>
+  <div class="row" id="fFront2">
+    <label>Front board / colour<input data-k="fmat" list="boards" placeholder="Type or pick a decor"></label>
+  </div>
+  <div class="row" id="fFront3">
+    <label>PWS range (checks door sizes)<select data-k="range" id="range"><option value="">None (TCE made)</option></select></label>
+  </div>
+
+  <h3>Ends</h3>
+  <div class="row">
+    <label>End panels<select data-k="ep"><option value="none">None</option><option value="left">Left</option><option value="right">Right</option><option value="both">Both</option></select></label>
+    <label>Fillers<select data-k="fil"><option value="none">None</option><option value="left">Left</option><option value="right">Right</option><option value="both">Both</option></select></label>
+    <label id="fFw">Filler width<input data-k="fw" type="number"></label>
+  </div>
+
+  <h3>Preview</h3>
+  <div id="pv"></div>
+  <div id="warns"></div>
+  <table id="parts"><thead><tr><th>Part</th><th class="n">Qty</th><th class="n">L × W × T</th><th>Edging</th></tr></thead><tbody></tbody></table>
+  <p class="note">Same parts maths as the TCE website cabinet builder. Hardware lines are listed but not drawn.</p>
+</main>
+<footer>
+  <button class="pri" id="bPlace">Place</button>
+  <button id="bUpdate" disabled>Update selected</button>
+  <button id="bExport">Export cutlist</button>
+</footer>
+
+<datalist id="boards"></datalist>
+<datalist id="stdW"></datalist><datalist id="stdH"></datalist><datalist id="stdD"></datalist>
+
+<script src="engine.js"></script>
+<script src="place.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+# ruby test/test_ruby_stub.rb : runs main.rb against a tiny fake SketchUp API to catch typos and
+# wrong method names before Rob installs it. It does not prove the geometry; SketchUp does that.
+require 'json'
+$calls = []
+def file_loaded?(_f) = false
+def file_loaded(_f) = nil
+class Numeric; def mm = self / 25.4; end
+module Geom
+  class Vector3d
+    attr_reader :x, :y, :z
+    def initialize(x, y, z) = (@x, @y, @z = x.to_f, y.to_f, z.to_f)
+    def cross(o) = Vector3d.new(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x)
+    def valid? = (x.abs + y.abs + z.abs) > 1e-9
+    def parallel?(o) = !cross(o).valid?
+  end
+  class Point3d
+    attr_reader :x, :y, :z
+    def initialize(x, y, z) = (@x, @y, @z = x, y, z)
+    def offset(v, d) = Point3d.new(x + v.x * d, y + v.y * d, z + v.z * d)
+  end
+end
+module Sketchup
+  def self.platform = :platform_win
+  def self.add_observer(_o) = true
+  def self.active_model = ($model ||= Model.new)
+  class SelectionObserver; end
+  class AppObserver; end
+  class Color; def initialize(*a) = (@a = a); end
+  class Texture; attr_accessor :size; end
+  class Material
+    attr_accessor :color, :name; attr_reader :texture
+    def initialize(n) = (@name = n)
+    def texture=(_p); @texture = Texture.new; end
+  end
+  class Materials
+    def initialize = (@h = {})
+    def [](n) = @h[n]
+    def add(n) = (@h[n] = Material.new(n))
+  end
+  class Vertex; def position = Geom::Point3d.new(0, 0, 0); end
+  class Face
+    def initialize(n) = (@n = n)
+    def normal = @n
+    def pushpull(d) = $calls << [:pushpull, d]
+    def vertices = [Vertex.new]
+    def position_material(m, pts, f) = ($calls << [:uv, pts.size])
+  end
+  class Entities
+    attr_reader :items
+    def initialize = (@items = [])
+    def add_group = (g = Group.new; @items << g; g)
+    def add_face(pts) = (f = Face.new(Geom::Vector3d.new(0, 0, -1)); @items << f; f)
+    def grep(k) = [Face.new(Geom::Vector3d.new(0, 0, 1)), Face.new(Geom::Vector3d.new(1, 0, 0)), Face.new(Geom::Vector3d.new(0, 1, 0))].select { |x| x.is_a?(k) }
+    def clear! = @items.clear
+  end
+  module Attr
+    def set_attribute(d, k, v) = ((@attrs ||= {})[[d, k]] = v)
+    def get_attribute(d, k) = (@attrs || {})[[d, k]]
+  end
+  class Group; include Attr; attr_accessor :name, :material; def entities = (@e ||= Entities.new); end
+  class ComponentDefinition
+    include Attr; attr_accessor :name, :description; attr_reader :instances
+    def initialize(n) = (@name = n; @instances = [])
+    def entities = (@e ||= Entities.new)
+    def image? = false
+    def count_instances = @instances.size
+  end
+  class ComponentInstance
+    attr_accessor :name, :definition
+    def initialize(d) = (@definition = d; @name = ''; d.instances << self)
+    def make_unique = self
+  end
+  class Definitions
+    include Enumerable
+    def initialize = (@l = [])
+    def add(n) = (d = ComponentDefinition.new(n); @l << d; d)
+    def each(&b) = @l.each(&b)
+    def unique_name(n) = n
+  end
+  class Selection; def to_a = $sel || []; def size = to_a.size; def add_observer(_o) = true; def remove_observer(_o) = true; end
+  class Model
+    attr_reader :materials, :definitions, :selection
+    def initialize = (@materials = Materials.new; @definitions = Definitions.new; @selection = Selection.new)
+    def start_operation(*) = $calls << [:start]
+    def commit_operation = $calls << [:commit]
+    def abort_operation = $calls << [:abort]
+    def place_component(d, _r) = ($placed = ComponentInstance.new(d))
+    def active_path = nil
+    def title = 'Test job'
+    def path = ''
+  end
+end
+module UI
+  class HtmlDialog; STYLE_DIALOG = 1; end
+  class Command
+    attr_accessor :small_icon, :large_icon, :tooltip, :status_bar_text
+    def initialize(_n, &_b); end
+  end
+  class Toolbar; def initialize(_n); end; def add_item(_c); end; def restore; end; end
+  class Menu; def add_submenu(_n) = self; def add_item(_c); end; end
+  def self.menu(_n) = Menu.new
+  def self.messagebox(m) = ($calls << [:msg, m])
+  def self.savepanel(*) = '/tmp/tce-test-out.csv'
+end
+load File.expand_path('../src/tce_cabinets/main.rb', __dir__)
+C = TCE::Cabinets
+C.const_set(:VERSION, 'test') unless C.const_defined?(:VERSION)
+data = { 'name' => 'Base 600', 'c' => { 'type' => 'base', 'W' => 600 },
+         'mats' => { 'Egger H1145 Natural Bardolino Oak' => { 'hex' => 'c2a486', 'code' => 'H1145' }, 'Egger W1000 Premium White' => { 'hex' => 'fbfcf4', 'code' => 'W1000' } },
+         'boxes' => [{ 'n' => 'Side / Gable', 'x' => 0, 'y' => 0, 'z' => 150, 'dx' => 18, 'dy' => 560, 'dz' => 720, 'm' => 'Egger H1145 Natural Bardolino Oak', 'grain' => 'z', 'l' => 720, 'w' => 560, 'th' => 18, 'e' => 'All round' },
+                     { 'n' => 'Door', 'x' => 1.5, 'y' => -18, 'z' => 152.5, 'dx' => 597, 'dy' => 18, 'dz' => 715, 'm' => 'Egger W1000 Premium White', 'grain' => 'z', 'l' => 715, 'w' => 597, 'th' => 18, 'e' => 'All round' }] }
+TCE::Cabinets.const_set(:TEX_DIR, File.expand_path('../build/textures', __dir__)) rescue nil
+C.place(data)
+d = $placed.definition
+raise 'no cab attr' unless d.get_attribute('tce', 'cab')
+raise 'parts not drawn' unless d.entities.items.size == 2
+$sel = [$placed]
+C.update(data.merge('name' => 'Base 600 b'))
+raise 'update did not redraw' unless d.entities.items.size == 2
+list = C.all_cabinets
+raise 'export list' unless list.size == 1 && list[0][:name] == 'Base 600 b'
+C.save_export('csv' => "a,b\r\n", 'json' => '{}', 'cabinets' => 1, 'parts' => 2)
+raise 'csv not written' unless File.exist?('/tmp/tce-test-out.csv') && File.exist?('/tmp/tce-test-out (cabinet job).json')
+puts "ruby stub: ok (#{$calls.count { |c| c[0] == :uv }} textured faces, messages: #{$calls.select { |c| c[0] == :msg }.size})"
