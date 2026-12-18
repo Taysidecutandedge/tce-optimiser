@@ -1,7 +1,7 @@
 /* TCE Cabinets panel: the form, preview and the messages to and from SketchUp (Ruby).
    Ruby calls TCEUI.* via execute_script; the panel calls Ruby with sketchup.<callback>(json). */
 (function () {
-  var I = TCB._i, cur = null, selName = null, selPid = null, liveT = null, R = Math.round;
+  var I = TCB._i, cur = null, selName = null, selPid = null, liveT = null, ackT = null, R = Math.round;
   var SU = window.sketchup || null; /* null when the page is opened in a normal browser for testing */
   var EXTRA = { range: '', wz: 1450 }; /* plugin-only fields on top of the website unit */
 
@@ -51,6 +51,7 @@
     var fb = $('fronts').children; for (i = 0; i < fb.length; i++) fb[i].classList.toggle('on', fb[i].getAttribute('data-f') === (cur.ft || 'none'));
     vis();
   }
+  function status(kind, html) { var el = $('sel'); el.innerHTML = html; el.className = kind || ''; }
   function show(id, on) { $(id).classList.toggle('hide', !on); }
   function vis() {
     var c = cur, fr = c.ft && c.ft !== 'none';
@@ -86,8 +87,12 @@
   function changed() {
     if (!selPid) return;
     clearTimeout(liveT);
-    $('sel').innerHTML = 'Editing <b>' + esc(selName) + '</b>: updating…';
-    liveT = setTimeout(function () { var p = payload(); p.pid = selPid; selName = p.name; call('update', p); }, 450);
+    status('', 'Editing <b>' + esc(selName) + '</b>: updating…');
+    liveT = setTimeout(function () {
+      var p = payload(); p.pid = selPid; selName = p.name; call('update', p);
+      clearTimeout(ackT);
+      ackT = setTimeout(function () { status('warn', 'Didn\'t update. If this keeps happening, restart SketchUp and check Window > Ruby Console.'); }, 4000);
+    }, 450);
   }
 
   /* ---------- preview ---------- */
@@ -142,12 +147,12 @@
       if (o && o.c) {
         var same = o.pid && o.pid === selPid;
         selPid = o.pid || null; selName = o.name;
-        $('sel').innerHTML = 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.';
+        status('', 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.');
         $('bLeft').disabled = $('bRight').disabled = false;
         if (!same) { cur = Object.assign(blank(o.c.type || 'base'), o.c); toForm(); render(); } /* don't reload the form under the user's fingers */
       } else {
         clearTimeout(liveT); selPid = null; selName = null; $('bLeft').disabled = $('bRight').disabled = true;
-        $('sel').innerHTML = o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.';
+        status('', o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.');
       }
     },
     /* toolbar buttons */
@@ -159,6 +164,12 @@
       toForm(); render(); call('place', payload());
     },
     addSide: function (side) { var p = payload(); p.side = side; call('place', p); },
+    /* Ruby says whether the last change went onto the unit */
+    updated: function (ok) {
+      clearTimeout(ackT);
+      if (ok) status('ok', 'Updated ✓ <b>' + esc(selName || '') + '</b>. Keep changing it here, or click another unit.');
+      else status('warn', 'Didn\'t update: see the message box or Window > Ruby Console.');
+    },
     exportJob: function (list, jobName) { call('save_export', buildExport(list, jobName)); },
     version: function (v) { $('ver').textContent = 'v' + v; },
     _buildExport: buildExport, _payload: payload, _cur: function () { return cur; }

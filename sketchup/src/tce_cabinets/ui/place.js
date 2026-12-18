@@ -54,6 +54,9 @@
     function add(p, x, y, z, dx, dy, dz, grain, kind) {
       B.push({ n: p.n, x: x, y: y, z: z, dx: dx, dy: dy, dz: dz, m: p.m, th: p.th, l: p.l, w: p.w, e: p.e, grain: grain, kind: kind || 'carcass' });
     }
+    /* v0.4: what moves with the Interact tool (doors swing, flaps lift, drawers slide) */
+    function mv(o) { B[B.length - 1].mv = o; }
+    var hs1 = c.hs === 'right' ? 'right' : 'left', isFlap = /flap/;
     function hw(n, x, y, z, dx, dy, dz, m) { /* hardware shown in 3D but not cut (hanging rails) */
       B.push({ n: n, x: x, y: y, z: z, dx: dx, dy: dy, dz: dz, m: m || 'Hardware (chrome)', th: '-', l: '-', w: '-', e: '-', grain: 'x', kind: 'hardware' });
     }
@@ -127,12 +130,12 @@
         add(p, drBay.x0 + 1, ys, zc + idr.top - t, l, w, th, 'x'); return;
       }
       if (idr && /^Internal drawer front/.test(n)) {
-        for (var k = 0; k < q; k++) add(p, ix0 + 1.5, isb - th, zc + t + k * idrH + 1.5, w, th, l, 'x', 'front');
+        for (var k = 0; k < q; k++) { add(p, ix0 + 1.5, isb - th, zc + t + k * idrH + 1.5, w, th, l, 'x', 'front'); mv({ t: 'drawer', id: 'i' + k }); }
         return;
       }
 
       /* fronts */
-      if (/corner\)$/.test(n) && /door/i.test(n)) { add(p, cbs === 'right' ? 1.5 : W - 1.5 - w, -th, zc + H - topDrop - l, w, th, l, 'z', 'front'); return; }
+      if (/corner\)$/.test(n) && /door/i.test(n)) { add(p, cbs === 'right' ? 1.5 : W - 1.5 - w, -th, zc + H - topDrop - l, w, th, l, 'z', 'front'); mv({ t: 'door', hinge: cbs === 'right' ? 'left' : 'right' }); return; }
       if (/^Blanking panel/.test(n)) { add(p, cbs === 'right' ? W - 1.5 - w : 1.5, -th, zc + H - topDrop - l, w, th, l, 'z', 'front'); return; }
       if (/^Corner post/.test(n)) {
         var xr = cbs === 'right', y0 = -fth - th;
@@ -142,16 +145,17 @@
       }
       if (/(door|lift-up flap)/i.test(n) && /^(Door|Painted door|Shaker door|Lift-up flap|Painted lift-up flap|Shaker lift-up flap)/.test(n)) {
         var top = (p._td != null) ? zc + H - +p._td : zc + H - topDrop;
-        if (/\(lower\)/.test(n)) { add(p, 1.5, -th, p._td != null ? top - l : zc + 2.5, w, th, l, 'z', 'front'); return; }
-        if (/\(upper\)/.test(n)) { add(p, 1.5, -th, zc + H - 2.5 - l, w, th, l, 'z', 'front'); return; }
-        if (q === 2) { add(p, 1.5, -th, top - l, w, th, l, 'z', 'front'); add(p, W - 1.5 - w, -th, top - l, w, th, l, 'z', 'front'); return; }
-        add(p, 1.5, -th, top - l, w, th, l, 'z', 'front'); return;
+        var one = isFlap.test(n) ? { t: 'flap' } : { t: 'door', hinge: hs1 };
+        if (/\(lower\)/.test(n)) { add(p, 1.5, -th, p._td != null ? top - l : zc + 2.5, w, th, l, 'z', 'front'); mv(one); return; }
+        if (/\(upper\)/.test(n)) { add(p, 1.5, -th, zc + H - 2.5 - l, w, th, l, 'z', 'front'); mv(one); return; }
+        if (q === 2) { add(p, 1.5, -th, top - l, w, th, l, 'z', 'front'); mv({ t: 'door', hinge: 'left' }); add(p, W - 1.5 - w, -th, top - l, w, th, l, 'z', 'front'); mv({ t: 'door', hinge: 'right' }); return; }
+        add(p, 1.5, -th, top - l, w, th, l, 'z', 'front'); mv(one); return;
       }
       if (/drawer front/i.test(n) && !/internal/i.test(n)) {
         for (var k2 = 0; k2 < q; k2++) {
           var j = -1; for (var s2 = 0; s2 < stack.length; s2++) if (!usedF[s2] && stack[s2] === R(l)) { j = s2; break; }
           if (j < 0) j = Math.min(dfIdx, stack.length - 1); usedF[j] = 1; dfIdx++;
-          add(p, 1.5, -th, drawerZ[j] != null ? drawerZ[j] : zc, w, th, l, 'x', 'front');
+          add(p, 1.5, -th, drawerZ[j] != null ? drawerZ[j] : zc, w, th, l, 'x', 'front'); mv({ t: 'drawer', id: 'd' + j });
         }
         return;
       }
@@ -181,20 +185,21 @@
       var bl = +S.side.l, bh = +S.side.w, st = +S.side.th || 18, ibw, x0, y0, zs = [];
       if (key === 'internal') {
         var iw = ix1 - ix0 - 2 * t; ibw = S.base ? +S.base.w : (S.fb ? +S.fb.l : iw - 49); x0 = ix0 + t + (iw - ibw - 2 * st) / 2; y0 = isb + 2;
-        for (var k = 0; k < (idr ? idr.n : 0); k++) zs.push(zc + t + k * idrH + 20);
+        for (var k = 0; k < (idr ? idr.n : 0); k++) zs.push([zc + t + k * idrH + 20, 'i' + k]);
       } else {
         ibw = S.base ? +S.base.w : (S.fb ? +S.fb.l : W - 2 * t - 49); x0 = (W - ibw - 2 * st) / 2; y0 = 2;
-        for (var j = 0; j < stack.length; j++) if (key === 'all' || String(stack[j]) === key) zs.push(drawerZ[j] + 20);
+        for (var j = 0; j < stack.length; j++) if (key === 'all' || String(stack[j]) === key) zs.push([drawerZ[j] + 20, 'd' + j]);
       }
       var ow = ibw + 2 * st;
-      zs.forEach(function (z0) {
-        add(S.side, x0, y0, z0, st, bl, bh, 'y', 'drawer');
-        add(S.side, x0 + ow - st, y0, z0, st, bl, bh, 'y', 'drawer');
-        if (S.base) add(S.base, x0 + st, y0, z0, ibw, bl, st, 'y', 'drawer');
+      zs.forEach(function (zz) {
+        var z0 = zz[0], m2 = { t: 'drawer', id: zz[1] };
+        add(S.side, x0, y0, z0, st, bl, bh, 'y', 'drawer'); mv(m2);
+        add(S.side, x0 + ow - st, y0, z0, st, bl, bh, 'y', 'drawer'); mv(m2);
+        if (S.base) { add(S.base, x0 + st, y0, z0, ibw, bl, st, 'y', 'drawer'); mv(m2); }
         if (S.fb) {
           var fh = +S.fb.w;
-          add(S.fb, x0 + st, y0, z0 + st, ibw, st, fh, 'x', 'drawer');
-          add(S.fb, x0 + st, y0 + bl - st, z0 + st, ibw, st, fh, 'x', 'drawer');
+          add(S.fb, x0 + st, y0, z0 + st, ibw, st, fh, 'x', 'drawer'); mv(m2);
+          add(S.fb, x0 + st, y0 + bl - st, z0 + st, ibw, st, fh, 'x', 'drawer'); mv(m2);
         }
       });
     });

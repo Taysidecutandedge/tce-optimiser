@@ -7,7 +7,8 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   fillers come out exactly as on the website. `ui/place.js` only decides where each part sits in 3D.
 - **Egger boards** as SketchUp materials, with the swatch images the website uses (grain runs along each part's length).
 - **PWS check.** Pick a PWS range and any door or drawer front that isn't a standard PWS size is flagged.
-- **Edit in place.** Click a cabinet and change it in the panel: the change goes straight onto it.
+- **Edit in place.** Click a cabinet and change it in the panel: the change goes straight onto it and the panel says "Updated ✓" (or why not).
+- **Interact tool.** Doors swing open on their hinge side, flaps lift and drawers slide out (Dynamic Components onClick).
 - **Snap together.** With a cabinet selected, *Add left* / *Add right* puts a new unit tight up against it (end panels and fillers allowed for).
 - **Cutlist export.** Extensions > TCE Cabinets > Export cutlist (or the button in the panel) writes:
   - `<model> cutlist.csv` for the optimiser's *Import Spreadsheet* button (Label Description, Length, Width, Qty, Material, Thickness, Grain, L1, L2, W1, W2)

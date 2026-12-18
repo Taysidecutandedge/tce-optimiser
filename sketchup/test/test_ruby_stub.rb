@@ -58,6 +58,7 @@ module Sketchup
     def add_face(pts) = (f = Face.new(Geom::Vector3d.new(0, 0, -1)); @items << f; f)
     def grep(k) = [Face.new(Geom::Vector3d.new(0, 0, 1)), Face.new(Geom::Vector3d.new(1, 0, 0)), Face.new(Geom::Vector3d.new(0, 1, 0))].select { |x| x.is_a?(k) }
     def clear! = @items.clear
+    def add_instance(d, _t) = (i = ComponentInstance.new(d); @items << i; i)
   end
   module Attr
     def set_attribute(d, k, v) = ((@attrs ||= {})[[d, k]] = v)
@@ -75,6 +76,7 @@ module Sketchup
     attr_accessor :name, :definition
     def initialize(d) = (@definition = d; @name = ''; d.instances << self)
     def make_unique = self
+    include Attr
     def persistent_id = 42
     def transformation = Geom::Transformation.new
     def parent = Sketchup.active_model
@@ -85,6 +87,7 @@ module Sketchup
     def add(n) = (d = ComponentDefinition.new(n); @l << d; d)
     def each(&b) = @l.each(&b)
     def unique_name(n) = n
+    def remove(d) = @l.delete(d)
   end
   class Selection; def to_a = $sel || []; def size = to_a.size; def clear = ($sel = []); def add(e) = ($sel = [e]); def add_observer(_o) = true; def remove_observer(_o) = true; end
   class Model
@@ -121,13 +124,23 @@ data = { 'name' => 'Base 600', 'c' => { 'type' => 'base', 'W' => 600 },
          'boxes' => [{ 'n' => 'Side / Gable', 'x' => 0, 'y' => 0, 'z' => 150, 'dx' => 18, 'dy' => 560, 'dz' => 720, 'm' => 'Egger H1145 Natural Bardolino Oak', 'grain' => 'z', 'l' => 720, 'w' => 560, 'th' => 18, 'e' => 'All round' },
                      { 'n' => 'Door', 'x' => 1.5, 'y' => -18, 'z' => 152.5, 'dx' => 597, 'dy' => 18, 'dz' => 715, 'm' => 'Egger W1000 Premium White', 'grain' => 'z', 'l' => 715, 'w' => 597, 'th' => 18, 'e' => 'All round' }] }
 TCE::Cabinets.const_set(:TEX_DIR, File.expand_path('../build/textures', __dir__)) rescue nil
+data['boxes'] << { 'n' => 'Drawer front', 'x' => 1.5, 'y' => -18, 'z' => 500, 'dx' => 597, 'dy' => 18, 'dz' => 139, 'm' => 'Egger W1000 Premium White', 'grain' => 'x', 'l' => 139, 'w' => 597, 'th' => 18, 'e' => 'All round', 'mv' => { 't' => 'drawer', 'id' => 'd0' } }
+data['boxes'] << { 'n' => 'Drawer box side', 'x' => 20, 'y' => 2, 'z' => 520, 'dx' => 18, 'dy' => 450, 'dz' => 99, 'm' => 'Egger W1000 Premium White', 'grain' => 'y', 'l' => 450, 'w' => 99, 'th' => 18, 'e' => 'Top edge', 'mv' => { 't' => 'drawer', 'id' => 'd0' } }
+data['boxes'][1]['mv'] = { 't' => 'door', 'hinge' => 'right' }
 C.place(data)
+movers = $placed.definition.entities.items.grep(Sketchup::ComponentInstance)
+raise "movers #{movers.size}" unless movers.size == 2
+dr = movers.find { |m| m.definition.name == 'TCE drawer' }
+raise 'drawer parts' unless dr.definition.entities.items.size == 2
+oc = dr.definition.get_attribute('dynamic_attributes', 'onclick')
+puts "drawer onclick: #{oc}; door onclick: #{movers.find { |m| m.definition.name == 'TCE door' }.definition.get_attribute('dynamic_attributes', 'onclick')}"
 d = $placed.definition
 raise 'no cab attr' unless d.get_attribute('tce', 'cab')
-raise 'parts not drawn' unless d.entities.items.size == 2
+raise 'parts not drawn' unless d.entities.items.size == 3
 $sel = [$placed]
 C.update(data.merge('name' => 'Base 600 b'))
-raise 'update did not redraw' unless d.entities.items.size == 2
+raise 'update did not redraw' unless d.entities.items.size == 3
+raise 'old doors not tidied' unless C.respond_to?(:tidy_movers)
 C.update(data.merge('name' => 'Base 600 b', 'pid' => 42))
 $sel = [$placed]
 nc = { 'type' => 'base', 'W' => 500, 'ep' => 'left', 't' => 18 }

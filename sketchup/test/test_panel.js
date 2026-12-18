@@ -21,6 +21,8 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   let up = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
   console.log('live updates:', up.length, up.length && up[up.length - 1][1].c.W, 'pid', up.length && up[0][1].pid);
   if (!(up.length === 1 && up[0][1].c.W === 800 && up[0][1].pid === 7)) errs.push('live update');
+  await p.evaluate(() => TCEUI.updated(true));
+  if (await p.getAttribute('#sel', 'class') !== 'ok') errs.push('updated tick');
   await p.evaluate(() => TCEUI.select({ name: 'Base unit', pid: 7, c: Object.assign(TCB._blank('base'), { W: 600 }) }));
   if (await p.inputValue('[data-k="W"]') !== '800') errs.push('form reloaded under the user');
   await p.click('#bRight');

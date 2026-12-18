@@ -55,7 +55,11 @@ module TCE
         @dialog.set_file(File.join(UI_DIR, 'panel.html'))
         @dialog.add_action_callback('ready') { |_c, _j| on_ready }
         @dialog.add_action_callback('place') { |_c, j| guard('Place') { place(JSON.parse(j)) } }
-        @dialog.add_action_callback('update') { |_c, j| guard('Update') { update(JSON.parse(j)) } }
+        @dialog.add_action_callback('update') do |_c, j|
+          ok = false
+          guard('Update') { update(JSON.parse(j)); ok = true }
+          js("TCEUI.updated(#{ok})") # the panel shows Updated / Didn't update
+        end
         @dialog.add_action_callback('export_request') { |_c, _j| guard('Export') { export_request } }
         @dialog.add_action_callback('save_export') { |_c, j| guard('Export') { save_export(JSON.parse(j)) } }
         @dialog.set_on_closed { detach_observer }
@@ -206,14 +210,26 @@ module TCE
         defn = inst.definition
         defn.entities.clear!
         fill_definition(defn, data)
-        if data['name'] && !data['name'].empty? && defn.get_attribute(DICT, 'name') != data['name']
-          defn.name = model.definitions.unique_name(data['name'])
+        want = data['name'].to_s
+        if !want.empty? && defn.get_attribute(DICT, 'label') != want
+          defn.name = model.definitions.unique_name(want)
         end
+        defn.set_attribute(DICT, 'label', want)
         defn.set_attribute(DICT, 'name', defn.name)
+        tidy_movers(model)
         model.commit_operation
       rescue StandardError
         model.abort_operation if model
         raise
+      end
+
+      # Doors and drawers of the old version of an edited cabinet are left unused: remove only those.
+      def tidy_movers(model)
+        return unless model.definitions.respond_to?(:remove)
+        old = model.definitions.select { |d| d.name =~ /\ATCE (door|drawer|flap)/ && d.count_instances.zero? }
+        old.each { |d| model.definitions.remove(d) }
+      rescue StandardError => e
+        puts "TCE Cabinets: tidy skipped (#{e.message})"
       end
 
       def fill_definition(defn, data)
@@ -223,7 +239,77 @@ module TCE
         defn.description = 'TCE cabinet — edit it in the TCE Cabinets panel'
         mats = {}
         (data['mats'] || {}).each { |name, m| mats[name] = material_for(name, m) }
-        (data['boxes'] || []).each { |b| draw_box(defn.entities, b, mats[b['m']]) }
+        defn.set_attribute(DICT, 'label', data['name'].to_s) if defn.get_attribute(DICT, 'label').nil?
+        movers = {}
+        (data['boxes'] || []).each do |b|
+          mv = b['mv']
+          if mv.is_a?(Hash)
+            key = mv['t'] == 'drawer' ? "drawer #{mv['id']}" : "front #{movers.size}"
+            (movers[key] ||= { 'mv' => mv, 'boxes' => [] })['boxes'] << b
+          else
+            draw_box(defn.entities, b, mats[b['m']])
+          end
+        end
+        movers.each_value { |m| draw_mover(defn.entities, m['mv'], m['boxes'], mats) }
+      end
+
+      # v0.4: each door, flap and drawer is its own little component that the Interact tool can
+      # open (Dynamic Components onClick). Its origin is the hinge line / drawer corner.
+      def draw_mover(ents, mv, boxes, mats)
+        b0 = boxes.first
+        x0 = boxes.map { |b| b['x'].to_f }.min
+        y0 = boxes.map { |b| b['y'].to_f }.min
+        z0 = boxes.map { |b| b['z'].to_f }.min
+        x1 = boxes.map { |b| b['x'].to_f + b['dx'].to_f }.max
+        z1 = boxes.map { |b| b['z'].to_f + b['dz'].to_f }.max
+        px, py, pz = x0, y0, z0
+        anim = nil
+        case mv['t']
+        when 'door'
+          px = mv['hinge'] == 'right' ? x1 : x0
+          anim = ['rotz', mv['hinge'] == 'right' ? 95 : -95]
+        when 'flap'
+          pz = z1
+          anim = ['rotx', -100]
+        when 'drawer'
+          ylen = boxes.map { |b| b['y'].to_f + b['dy'].to_f }.max - y0
+          anim = ['y', -[ylen * 0.8, 120].max]
+        end
+        model = Sketchup.active_model
+        name = mv['t'] == 'drawer' ? 'TCE drawer' : (mv['t'] == 'flap' ? 'TCE flap' : 'TCE door')
+        sub = model.definitions.add(name)
+        boxes.each do |b|
+          rb = b.merge('x' => b['x'].to_f - px, 'y' => b['y'].to_f - py, 'z' => b['z'].to_f - pz)
+          draw_box(sub.entities, rb, mats[b['m']])
+        end
+        inst = ents.add_instance(sub, Geom::Transformation.translation([mm(px), mm(py), mm(pz)]))
+        inst.name = b0['n'].to_s
+        make_interactive(sub, inst, anim, py) if anim
+        inst
+      end
+
+      def make_interactive(sub, inst, anim, py)
+        d = 'dynamic_attributes'
+        attr, target = anim
+        if attr == 'y'
+          y0 = mm(py).to_f # inches, the units we tell the DC we use
+          formula = "ANIMATE(\"y\",#{y0.round(4)},#{(y0 + mm(target).to_f).round(4)})"
+          start = y0
+        else
+          formula = "ANIMATE(\"#{attr}\",0,#{target})"
+          start = 0
+        end
+        [sub, inst].each do |e|
+          e.set_attribute(d, '_formatversion', 1.0)
+          e.set_attribute(d, '_has_movetool_behaviors', 0.0)
+          e.set_attribute(d, '_lengthunits', 'INCHES')
+          e.set_attribute(d, 'onclick', formula)
+          e.set_attribute(d, '_onclick_label', 'onClick')
+          e.set_attribute(d, attr, start)
+          e.set_attribute(d, "_#{attr}_label", attr.upcase)
+        end
+      rescue StandardError => e
+        puts "TCE Cabinets: Interact not set on #{inst.name} (#{e.message})"
       end
 
       def mm(v)

@@ -65,4 +65,16 @@ for (const [name, c] of Object.entries(cases)) {
   for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) if (overlap(bx[i], bx[j])) { ok(false, `${name}: ${bx[i].n} overlaps ${bx[j].n}`); }
 }
 console.log(fails ? fails + ' FAILED' : 'no overlaps');
-process.exit(fails ? 1 : 0);
+if (fails) process.exitCode = 1;
+/* v0.4: doors, flaps and drawers carry what the Interact tool does with them */
+{
+  let bad = 0;
+  for (const [name, c] of Object.entries(cases)) {
+    TCEP.boxes(c).boxes.forEach(b => {
+      const moves = b.kind === 'drawer' || (b.kind === 'front' && !/Blanking|Corner post/.test(b.n));
+      if (moves && !b.mv) { bad++; console.log('FAIL no Interact on', name, b.n); }
+    });
+  }
+  console.log(bad ? bad + ' without Interact' : 'every door, flap and drawer moves');
+  if (bad) process.exitCode = 1;
+}
