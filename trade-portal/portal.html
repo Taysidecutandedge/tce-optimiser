@@ -80,7 +80,7 @@ details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summa
 <header class="top">
   <div class="logo">TAYSIDE<small>CUT &amp; EDGE · TRADE</small></div>
   <nav class="nav hide" id="nav"><a href="#order">New order</a><a href="#review">Review</a><a href="#history">Orders</a><a href="#activity" id="navAct" class="hide">Activity</a></nav>
-  <span class="who hide" id="who"><span id="whoName"></span> · <a href="#login" id="out" style="color:#f0a020">Sign out</a></span>
+  <span class="who hide" id="who"><span id="whoName"></span><select id="actAs" class="hide" title="Company you are working for" style="font:inherit;font-size:14px;min-height:0;width:auto;padding:3px 6px;margin:0 6px;border-radius:6px;border:1px solid #4a5a55;background:#1f2b28;color:#fff"></select> · <a href="#login" id="out" style="color:#f0a020">Sign out</a></span>
 </header>
 
 <main>
@@ -203,10 +203,11 @@ const FIRES={40:[1016,341,142],50:[1270,341,142],60:[1524,341,142],70:[1778,341,
 const FIRE_UNIT={40:1200,50:1400,60:1600,70:1850};
 const $=id=>document.getElementById(id);
 const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal';
-const TOKEN_KEY='tce-trade-token';
+const TOKEN_KEY='tce-trade-token',AS_KEY='tce-trade-as';let ACT_AS=localStorage.getItem(AS_KEY)||'';
 async function api(action,data){const t=localStorage.getItem(TOKEN_KEY)||'';
-  const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:t},data||{}))});
+  const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:t},ACT_AS?{as:ACT_AS}:{},data||{}))});
   let j={};try{j=await r.json();}catch(e){}
+  if(r.status===404&&ACT_AS){ACT_AS='';localStorage.removeItem(AS_KEY);}
   if(r.status===401&&action!=='login'){localStorage.removeItem(TOKEN_KEY);S.signed=false;ME=null;route();}
   if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;}
 let ME=null;
@@ -337,11 +338,11 @@ const newWall=()=>({id:Date.now()+Math.floor(Math.random()*1e3),ref:'',size:'s24
 function fr(w){if(!Array.isArray(w.fr))w.fr=[0,1,2].map(()=>w.fronts==='drawers'?'drawers':'doors');return w.fr;}
 
 let S={signed:false,walls:[newWall()],sel:0,orders:[]};let ORDERS=null;let DRAFT_AT=null,draftT=0,DRAFT_OK=false;
-try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&Array.isArray(j.walls)&&j.walls.length){S.walls=j.walls;S.sel=j.sel||0;DRAFT_AT=j.at||null;}}catch(e){}
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&Array.isArray(j.walls)&&j.walls.length&&(j.acct||'')===ACT_AS){S.walls=j.walls;S.sel=j.sel||0;DRAFT_AT=j.at||null;}}catch(e){}
 S.signed=!!localStorage.getItem(TOKEN_KEY);
-const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({walls:S.walls,sel:S.sel,at:DRAFT_AT}));}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({walls:S.walls,sel:S.sel,at:DRAFT_AT,acct:ACT_AS}));}catch(e){}};
 /* the order being built is also kept on TCE's side for the account, so it follows you to another computer or phone */
-const save=()=>{saveLocal();if(!S.signed||!DRAFT_OK)return;clearTimeout(draftT);draftT=setTimeout(()=>api('draft_set',{walls:S.walls}).then(r=>{DRAFT_AT=r.at;saveLocal();}).catch(()=>{}),1200);};
+const save=()=>{saveLocal();if(!S.signed||!DRAFT_OK||(ACT_AS&&!(ME&&ME.prefix===ACT_AS)))return;clearTimeout(draftT);draftT=setTimeout(()=>api('draft_set',{walls:S.walls}).then(r=>{DRAFT_AT=r.at;saveLocal();}).catch(()=>{}),1200);};
 async function pullDraft(){DRAFT_OK=false;try{const d=await api('draft_get');if(d.at&&d.at!==DRAFT_AT&&Array.isArray(d.walls)&&d.walls.length){S.walls=d.walls;S.sel=0;DRAFT_AT=d.at;saveLocal();route();}}catch(e){console.log('draft err',e.message);}DRAFT_OK=true;}
 const cur=()=>S.walls[Math.min(S.sel,S.walls.length-1)];
 
@@ -447,19 +448,27 @@ const VIEWS=['login','order','review','done','history','activity'];
 function route(){
   let v=(location.hash||'').slice(1);const setup=v.startsWith('setup=');$('loginForm').classList.toggle('hide',setup);$('setupForm').classList.toggle('hide',!setup);if(setup)v='login';else if(!S.signed)v='login';else if(!VIEWS.includes(v)||v==='login')v='order';
   VIEWS.forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
-  $('nav').classList.toggle('hide',!S.signed||v==='login');$('who').classList.toggle('hide',!S.signed||v==='login');$('whoName').textContent=ME?ME.company:'';
+  $('nav').classList.toggle('hide',!S.signed||v==='login');$('who').classList.toggle('hide',!S.signed||v==='login');$('whoName').textContent=ME?(ME.accounts&&ME.accounts.length>1?'':ME.company):'';
+    {const sel=$('actAs'),A=(ME&&ME.admin&&ME.accounts||[]).filter(a=>a.range==='media-wall');sel.classList.toggle('hide',A.length<2);
+     if(A.length>1&&sel.dataset.k!==JSON.stringify(A)+ME.prefix){sel.dataset.k=JSON.stringify(A)+ME.prefix;sel.innerHTML=A.map(a=>`<option value="${esc(a.prefix)}"${a.prefix===ME.prefix?' selected':''}>${esc(a.company)}</option>`).join('');}}
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
   if(v==='order')upd();if(v==='review')renderReview();if(v==='history')renderHistory();if(v==='activity')renderActivity();$('navAct').classList.toggle('hide',!(ME&&ME.admin));
   window.scrollTo(0,0);
 }
 const showErr=(id,m)=>{$(id).textContent=m||'';$(id).classList.toggle('hide',!m);};
+async function switchTo(prefix){clearTimeout(draftT);DRAFT_OK=false;
+  ACT_AS=prefix;localStorage.setItem(AS_KEY,prefix);
+  S.walls=[newWall()];S.sel=0;DRAFT_AT=null;ORDERS=null;saveLocal();
+  try{ME=(await api('me')).me;}catch(e){}
+  await pullDraft();location.hash='order';route();}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='actAs')switchTo(e.target.value);});
 function signedIn(r){localStorage.setItem(TOKEN_KEY,r.token);ME=r.me;S.signed=true;location.hash='order';route();pullDraft();}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();showErr('loginErr','');$('loginBtn').disabled=true;
   try{signedIn(await api('login',{email:$('em').value,password:$('pw').value}));$('pw').value='';}catch(x){showErr('loginErr',x.message);}finally{$('loginBtn').disabled=false;}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();showErr('setupErr','');
   if($('pw1').value.length<10)return showErr('setupErr','Use at least 10 characters.');if($('pw1').value!==$('pw2').value)return showErr('setupErr','The two passwords are different.');
   $('setupBtn').disabled=true;try{const tok=location.hash.slice(7);try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}signedIn(await api('setup',{setup:tok,password:$('pw1').value}));$('pw1').value=$('pw2').value='';}catch(x){showErr('setupErr',x.message);}finally{$('setupBtn').disabled=false;}});
-$('out').onclick=async e=>{e.preventDefault();try{await api('logout');}catch(x){}localStorage.removeItem(TOKEN_KEY);S.signed=false;ME=null;location.hash='login';route();};
+$('out').onclick=async e=>{e.preventDefault();try{await api('logout');}catch(x){}localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(AS_KEY);ACT_AS='';S.signed=false;ME=null;location.hash='login';route();};
 $('addWall').onclick=()=>{const w=newWall(),c=cur();w.outside=c.outside;w.inside=c.inside;S.walls.push(w);S.sel=S.walls.length-1;upd();$('ref').focus();};
 $('dupWall').onclick=()=>{const w={...cur(),id:Date.now(),ref:''};S.walls.splice(S.sel+1,0,w);S.sel++;upd();$('ref').focus();};
 $('delWall').onclick=()=>{if(S.walls.length<2)return;S.walls.splice(S.sel,1);S.sel=Math.max(0,S.sel-1);upd();};
