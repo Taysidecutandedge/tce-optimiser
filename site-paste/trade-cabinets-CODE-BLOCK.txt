@@ -1243,8 +1243,8 @@ function ovenLayout(u){const s=S.set,{H}=dims(u),ap=APP[u.cfg]||APP.single,base=
  return {sh:sh.map(v=>v-T+T),ap:ap2,underH:base-T,topY:y,topH:topSpace,adjP,ok:base>T+100&&topSpace>=0}}
 /* unit construction comes from the cabinet / kitchen builder engine (TCBENG.parts), the account's own build settings on top */
 const EBMAP={'All round':'LLWW','Front & back':'LL','Long edges':'LL','Top & bottom':'WW','Front edge':'L','Top edge':'L','None':''};
-function drFronts(u){const n=num(u.dr)||3,g=num(S.set.gap),av=dims(u).H-g*n;
- const giv=String(u.drH||'').split(/[,\s]+/).map(v=>+v).slice(0,n);while(giv.length<n)giv.push(0);
+function drFronts(u){const ov=u.type==='oven',g=num(S.set.gap),n=ov?2:(num(u.dr)||3),av=ov?ovenLayout(u).underH+T-2*g:dims(u).H-g*n;
+ const giv=String(u.drH||'').split(',').map(v=>+v).slice(0,n);while(giv.length<n)giv.push(0);
  let fixed=giv.filter(v=>v>0),free=giv.filter(v=>!(v>0)).length,note='';
  if(!free){giv[n-1]=0;free=1;fixed=giv.filter(v=>v>0)}
  const rest=av-fixed.reduce((a,v)=>a+v,0),each=Math.floor(rest/free);
@@ -1288,7 +1288,7 @@ function parts(u){const s=S.set,{H,D}=dims(u),W=num(u.W),ins=W-2*T,t=u.type,P=[]
   if(sl.fixP.length&&t!=='robe')add(t==='tall'&&!u.fixPos?'Fixed shelf (one at worktop height)':'Fixed shelf',bayW,fd,sl.fixP.length*bq,cb,'LL',fixJ(fd));
   /* fronts: the door gap all round (job setting), arranged the way the builders do it */
   if(t==='drawer'){const F=drFronts(u).h;if(dmB){let i=0;while(i<F.length){let j=i;while(j+1<F.length&&F[j+1]===F[i])j++;add(new Set(F).size>1?`Drawer front ${i+1}${j>i?'-'+(j+1):''}`:'Drawer front',F[i],W-g,j-i+1,dmB.b,dmB.eb?'LLWW':'','handle holes','door');i=j+1}}}
-  else if(t==='oven'){const o=ovenLayout(u),under=o.underH+T-g;if(dmB){if(u.under==='drawers')add('Drawer front under oven',Math.floor((under-g)/2),W-g,2,dmB.b,dmB.eb?'LLWW':'','','door');else door(under,W-g,1,'Door under oven');if(o.topH>100)door(o.topH+T-g,W-g,1,'Door over oven')}}
+  else if(t==='oven'){const o=ovenLayout(u),under=o.underH+T-g;if(dmB){if(u.under==='drawers'){const F=drFronts(u).h;if(F[0]===F[1])add('Drawer front under oven',F[0],W-g,2,dmB.b,dmB.eb?'LLWW':'','handle holes','door');else{add('Drawer front under oven 1',F[0],W-g,1,dmB.b,dmB.eb?'LLWW':'','handle holes','door');add('Drawer front under oven 2',F[1],W-g,1,dmB.b,dmB.eb?'LLWW':'','handle holes','door')}}else door(under,W-g,1,'Door under oven');if(o.topH>100)door(o.topH+T-g,W-g,1,'Door over oven')}}
   else if(FRONTS.includes(t)){const n=nDoors(u),dw=n===1?W-g:Math.floor((W-n*g)/n),dn=n===1?'Door':'Door (pair)';
    if((t==='tall'||t==='robe')&&u.split!=='one'&&H>1400){const lo=s.baseH-g,up=H-g-lo-g;door(lo,dw,n,dn+', lower');door(up,dw,n,dn+', upper')}
    else door(H-g,dw,n,dn)}
@@ -1349,7 +1349,7 @@ function renderDraw(){
    const isCase=!['dw','panel','filler'].includes(u.type);
    if(u.type==='oven'){const o=ovenLayout(u),by=r2.y+T;for(const [ay,ah] of o.ap)g+=`<rect x="${r2.x+20}" y="${Y(by+ay+ah)}" width="${r2.W-40}" height="${ah}" fill="#222"/><text x="${r2.x+r2.W/2}" y="${Y(by+ay+ah/2)+20}" text-anchor="middle" font-size="90" fill="#ddd">${ah}</text>`;
     if(ins){for(const sh of o.sh)g+=hl(by+sh+T/2,false,r2.x+T,r2.x+r2.W-T);for(const p of o.adjP)g+=hl(by+p,true,r2.x+T,r2.x+r2.W-T);if(s.cab)for(const h of [T/2,r2.H-T/2,...o.sh.map(v=>T+v+T/2)])for(const xx of [r2.x+9,r2.x+r2.W-9])g+=`<circle cx="${xx}" cy="${Y(r2.y+h)}" r="22" fill="#f0a020" stroke="#7a4a00" stroke-width="4"/>`}
-    else{if(u.under==='drawers'){g+=dr(r2.x,r2.y,r2.W,(o.underH+T)/2)+dr(r2.x,r2.y+(o.underH+T)/2,r2.W,(o.underH+T)/2)}else g+=dr(r2.x,r2.y,r2.W,o.underH+T);if(o.topH>100)g+=dr(r2.x,by+o.topY-T,r2.W,o.topH+T)}
+    else{if(u.under==='drawers'){const F=drFronts(u).h,gp=num(s.gap);g+=dr(r2.x,r2.y,r2.W,F[1]+gp)+dr(r2.x,r2.y+F[1]+gp,r2.W,o.underH+T-F[1]-gp)}else g+=dr(r2.x,r2.y,r2.W,o.underH+T);if(o.topH>100)g+=dr(r2.x,by+o.topY-T,r2.W,o.topH+T)}
     g+=`<text x="${r2.x+r2.W+30}" y="${Y(num(u.ob))+20}" font-size="90" fill="currentColor">◀ ${num(u.ob)}</text>`}
    else if(ins&&isCase){const sl=shelves(u),upr=num(u.upr)&&r2.W>600,by=r2.y+T,mid=r2.x+r2.W/2;
     if(['base','sink','drawer'].includes(u.type))g+=hl(r2.y+r2.H-T/2,false,r2.x+T,r2.x+r2.W-T);
@@ -1452,7 +1452,7 @@ function model(u){const s=S.set,{H,D}=dims(u),W=num(u.W),t=u.type,ins=W-2*T,B=[]
    for(const [ry,rh] of rows)for(let k=0;k<n;k++)fr('Door',g/2+k*(dw+g),ry,dw,rh,{hinge:n===1?(u.hinge==='right'?'r':'l'):k<n/2?'l':'r'})}
   else if(t==='drawer'){const F=drFronts(u).h.slice().reverse();let yy=L+g/2;for(const fh of F){fr('Drawer front',g/2,yy,W-g,fh,{slide:1});box('Drawer box',T+13,yy+20,0,ins-26,Math.max(40,Math.min(fh-40,180)),D-30,'#c9ccd0',{slide:1,inner:1});yy+=fh+g}}
   else if(t==='dw')fr('Dishwasher door',g/2,L+g/2,W-g,s.baseH-g,{flap:1});
-  else if(t==='oven'){const o=ovenLayout(u),base=num(u.ob)-s.legs;if(u.under==='drawers'){const fh=Math.floor((base-2*g)/2);fr('Drawer front',g/2,L+g/2,W-g,fh,{slide:1});fr('Drawer front',g/2,L+g/2+fh+g,W-g,fh,{slide:1})}else fr('Door under oven',g/2,L+g/2,W-g,base-g,{hinge:'l'});
+  else if(t==='oven'){const o=ovenLayout(u),base=num(u.ob)-s.legs;if(u.under==='drawers'){const F=drFronts(u).h;fr('Drawer front',g/2,L+g/2,W-g,F[1],{slide:1});fr('Drawer front',g/2,L+g/2+F[1]+g,W-g,F[0],{slide:1})}else fr('Door under oven',g/2,L+g/2,W-g,base-g,{hinge:'l'});
    const topY=base+(APP[u.cfg]||APP.single).a.reduce((a,v)=>a+v+T,0);if(H-topY>100)fr('Door over oven',g/2,L+topY+g/2,W-g,H-topY-g,{hinge:'l'})}}
  if(t==='panel')box('End panel',0,0,0,T,H,D,eB.b);
  if(t==='filler'){box('Filler',0,s.legs,0,W,H,T,eB.b);if(s.plinth!=='no'&&s.legs>0)box('Kicker',0,0,-40,W,kickH(),T,s.plinth==='door'?eB.b:car,{end:1})}
@@ -1568,6 +1568,9 @@ function renderRuns(){
  $('space').innerHTML=h;
  const us=S.units.filter(u=>u.run===addRun);
  $('strip').innerHTML=us.map(u=>`<button class="${u.id===S.sel?'on':''}" data-pick="${u.id}">${S.units.indexOf(u)+1} ${esc(u.name)} · ${u.W}</button>`).join('')}
+function drEd(u){const DF=drFronts(u),n=DF.h.length,giv=String(u.drH||'').split(',');
+ const box=k=>{const last=k===n-1,v=last?'':(+giv[k]>0?giv[k]:'');return `<label style="flex:1;min-width:70px;font-size:13px">${k===0?'Top':last?'Bottom':'Drawer '+(k+1)}<input type="number" data-drk="${k}" value="${v}" placeholder="${DF.h[k]}" ${last?'disabled title="The bottom drawer takes what is left"':''} aria-label="Drawer ${k+1} front height"></label>`};
+ return `<div class="f"><span>Drawer front heights</span><div class="row" style="gap:6px;flex-wrap:wrap">${DF.h.map((_,k)=>box(k)).join('')}</div><div class="chips"><button class="${!u.drH?'on':''}" data-set="drH" data-v="">All the same</button>${[140,170,200].map(v=>`<button class="${u.drH===String(v)?'on':''}" data-set="drH" data-v="${v}">Shallow top drawer ${v}</button>`).join('')}</div><div class="mut" style="font-size:13px">Type the heights you want. Any drawer left blank shares what's left, and the bottom one always takes the rest. Now ${DF.h.join(' / ')}${u.type==='oven'?'':`, fronts plus ${num(S.set.gap)} gaps = ${dims(u).H}`}.</div>${DF.ok?'':`<div class="warn">${DF.note}</div>`}</div>`}
 function seg(f,v,opts){return `<div class="seg" role="group">${opts.map(([k,n])=>`<button class="${String(v)===String(k)?'on':''}" data-set="${f}" data-v="${k}">${n}</button>`).join('')}</div>`}
 function step(f,v,min,max){return `<div class="step"><button data-step="${f}" data-d="-1" aria-label="Less">−</button><input type="number" data-f="${f}" value="${v}" min="${min}" max="${max}" aria-label="${f}"><button data-step="${f}" data-d="1" aria-label="More">+</button></div>`}
 function renderEd(){const u=selU();
@@ -1580,11 +1583,11 @@ function renderEd(){const u=selU();
  if(u.type==='oven'){const o=ovenLayout(u);
   h+=`<div class="f"><span>Appliances</span>${seg('cfg',u.cfg,Object.entries(APP).map(([k,a])=>[k,a.n.replace(' (microwave / combi)','').replace('Oven + compact over','Oven + compact')]))}</div>`;
   h+=`<div class="f"><span>Bottom of the oven from the floor</span><div class="row"><div class="step"><button data-step="ob" data-d="-10">−</button><input type="number" data-f="ob" value="${u.ob}"><button data-step="ob" data-d="10">+</button></div></div><div class="chips">${[700,780,850,900,950,1000,1100].map(v=>`<button class="${+u.ob===v?'on':''}" data-set="ob" data-v="${v}">${v}</button>`).join('')}</div></div>`;
-  h+=`<div class="f"><span>Under the oven</span>${seg('under',u.under,[['door','Door'],['drawers','2 drawers']])}</div>`;
+  h+=`<div class="f"><span>Under the oven</span>${seg('under',u.under,[['door','Door'],['drawers','2 drawers']])}</div>`;if(u.under==='drawers')h+=drEd(u);
   h+=`<div class="f"><span>Adjustable shelves over</span>${step('adj',u.adj,0,6)}</div>`;
   if(!o.ok)h+=`<div class="warn">The ovens don't fit at this height. Lower the oven or make the unit taller.</div>`}
- if(u.type==='drawer'){const DF=drFronts(u);h+=`<div class="f"><span>Drawers</span>${seg('dr',u.dr,[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']])}</div>`;
-  if(DF.h.length>1)h+=`<div class="f"><span>Drawer front heights, top to bottom</span><div class="row"><input data-f="drH" value="${esc(u.drH||'')}" placeholder="${DF.h.join(', ')}" style="flex:1" aria-label="Drawer front heights"></div><div class="chips"><button class="${!u.drH?'on':''}" data-set="drH" data-v="">Equal</button>${[140,170,200].map(v=>`<button class="${u.drH===String(v)?'on':''}" data-set="drH" data-v="${v}">Top ${v}</button>`).join('')}</div><div class="mut" style="font-size:13px">Now ${DF.h.join(' / ')}. Leave a height out and it shares what's left. Fronts plus ${num(S.set.gap)} gaps = ${dims(u).H}.</div>${DF.ok?'':`<div class="warn">${DF.note}</div>`}</div>`}
+ if(u.type==='drawer'){h+=`<div class="f"><span>Drawers</span>${seg('dr',u.dr,[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']])}</div>`;
+  h+=drEd(u)}
  if(FRONTS.includes(u.type)){h+=`<div class="f"><span>Doors</span>${seg('doors',u.doors,[['','Auto'],['1','1'],['2','2'],['3','3']])}</div>`;
   h+=`<div class="f"><span>Hinges</span>${nDoors(u)===1?seg('hinge',u.hinge||'left',[['left','Left hand'],['right','Right hand'],['none','No hinges']]):seg('hinge',u.hinge==='none'?'none':'pair',[['pair','Pair, from the middle'],['none','No hinges']])}</div>`}
  if((u.type==='tall'||u.type==='robe')&&dims(u).H>1400)h+=`<div class="f"><span>Door height</span>${seg('split',u.split||'two',[['two','Lower + upper'],['one','One full height']])}</div>`;
@@ -1611,10 +1614,11 @@ document.addEventListener('input',e=>{const el=e.target;if(el!==typing){typing=e
  if(el.id==='ref'){S.ref=el.value;snap();return}
  if(el.id==='runLen'){S.runLen=S.runLen||{};S.runLen[addRun]=+el.value||0;const p=el.selectionStart;renderRuns();const n=$('runLen');n.focus();try{n.setSelectionRange(p,p)}catch(x){}snap();return}
  if(el.id&&el.id.startsWith('s_')){const k=el.id.slice(2);S.set[k]=el.type==='checkbox'?el.checked:(el.type==='number'||k==='fixSet'?+el.value:el.value);renderSet();soft();renderEd();return}
+ if(el.dataset.drk!=null){const u=selU();if(!u)return;const v=[...$('ed').querySelectorAll('[data-drk]')].map(e=>e.disabled?'':(+e.value>0?String(+e.value):''));while(v.length&&!v[v.length-1])v.pop();u.drH=v.join(',');soft();return}
  const f=el.dataset.f,u=selU();if(!f||!u)return;
  u[f]=['name','fixPos','adjPos','drH'].includes(f)?el.value:(el.value===''?'':+el.value);soft();
  if(f!=='name'){const m=$('ed').querySelector('.mut');if(m){const P=parts(u),j=joints(P),d=dims(u);m.innerHTML=`${esc(TYPES[u.type].n)} · ${u.W} × ${d.H} · ${P.reduce((a,p)=>a+p.q,0)} parts${j.cab?` · <span class="fix">${j.cab} Cabineo</span>`:''}`}}});
-document.addEventListener('change',e=>{if(e.target.closest('#ed')&&e.target.dataset.f&&!['name'].includes(e.target.dataset.f))renderEd()});
+document.addEventListener('change',e=>{if(e.target.closest('#ed')&&(e.target.dataset.f||e.target.dataset.drk!=null)&&!['name'].includes(e.target.dataset.f))renderEd()});
 document.addEventListener('click',e=>{const el=e.target;
  if(el.closest('[data-del]')){mine.splice(+el.closest('[data-del]').dataset.del,1);save();renderLib();toast('Removed from your units');return}
  const b=el.closest('button,[data-u]');if(!b)return;const u=selU(),d=b.dataset;
