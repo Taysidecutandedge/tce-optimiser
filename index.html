@@ -29,6 +29,13 @@ header{display:flex;align-items:center;justify-content:space-between;padding:11p
 .app{display:grid;grid-template-columns:clamp(580px,60vw,900px) 1fr;height:calc(100vh - 51px)}
 .app.results{grid-template-columns:430px 1fr}
 .app:not(.results) #partsTbody input[type="text"]{min-width:230px}
+/* Results view: the parts list can open back up to full width so long descriptions can be read,
+   then shrink again — opens when you click into a description or press "Wider list". */
+.app{transition:grid-template-columns .25s ease}
+.app.results.wide{grid-template-columns:clamp(580px,60vw,900px) 1fr}
+.app.results.wide #partsTbody input[type="text"]{min-width:230px}
+.widen-btn{display:none}
+.app.results .widen-btn{display:inline-flex}
 .sidebar{background:var(--surf);border-right:1px solid var(--brd);overflow-y:auto;display:flex;flex-direction:column}
 .main{overflow-y:auto;padding:20px;background:var(--bg)}
 
@@ -419,6 +426,8 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="openScrapPicker()" title="A panel you had already cut is ruined — edgebander, chipped corner, wrong size. Put it back in the job so the next Calculate includes it again." style="border-color:#7a3b3b;color:#e08a8a">⚠ Scrap / Re-cut</button>
     <button class="btn btn-sm" id="cutModeBtn" style="background:var(--ok);color:#000;font-weight:700;display:none" onclick="openCuttingMode()">✂ Cutting Mode</button>
     <button class="btn btn-sm" id="labelBtn" style="background:#9c27b0;color:#fff;font-weight:700;display:none" onclick="openLabelPrint()">🏷 Print Labels</button>
+    <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per item of each wall (units, worktop, end panels, TV panel): their name, no TCE or manufacturing details">📦 Wall labels</button>
+    <button class="btn btn-sm" id="partsListBtn" style="background:#455a64;color:#fff;font-weight:700;display:none" onclick="openPartsLists()" title="One A4 parts list per wall, with tick boxes, to check while packing and put in with the wall">📄 Parts lists</button>
       <a href="tce-admin.html" target="_blank" style="background:#1a2a3a;color:#8ab;border:1px solid #2b4a40;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px">🔒 Admin</a>
       <!-- Which build this device is actually running. Tap to force a fresh copy. -->
       <span id="tceBuildTag" onclick="_tceCheckBuild()" title="The version running on THIS device. Tap to check for a newer one."
@@ -511,8 +520,9 @@ select option{background:var(--surf2)}
   </div>
 
   <div class="sec">
-    <div class="sec-hdr">
+    <div class="sec-hdr" style="flex-wrap:wrap;gap:6px">
       <span class="sec-ttl">Parts to Cut</span>
+      <button class="btn btn-ghost btn-sm widen-btn" id="widenBtn" onclick="toggleWidePinned()" title="Open the parts list out to full width so you can read the descriptions">↔ Wider list</button>
       <button class="btn btn-ghost btn-sm" onclick="bulkSetTape()" title="Set every banded edge on a material to one tape — instead of changing each edge by hand" style="border-color:#2a8a5a;color:#7fe3a8">🎗 Set All Edging</button>
       <button class="btn btn-ghost btn-sm" onclick="addShakerDoor()">✂ Add Shaker Door</button>
       <button class="btn btn-ghost btn-sm" onclick="addPart()">+ Add Part</button>
@@ -707,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-04-c';
+const TCE_BUILD='2026-12-17-a';
 // ── Toast ───────────────────────────────────────────────────────────────────
 // This page never had one. Every message the drag-and-drop was written to show — including
 // the reason a move was refused — was guarded with `typeof toast==='function'` and so showed
@@ -967,6 +977,7 @@ let _jobContact=null;   // {name,email,phone,notes} from a website submission �
 let _jobSource=null;    // 'website' etc. — kept across saves so a job never loses its origin
 let _webJobRef=null;   // the customer's own job name/ref typed on the website ("Your Job / Ref No.")
 let _jobRef=null;       // the TCE-XXXXXX reference the customer was given
+let _jobTrade=null;     // trade portal order (company, order ref, walls) — prints the customer's wall labels
 let _cabinetJob=null;  // the website builder's cabinet job (CNC data) — carried onto revisions so the CNC page still finds it
 let _webDoors=null;     // shaker doors from a website submission, waiting to be reviewed
 // Turn the website's compact door records into the shape the shaker review modal expects,
@@ -1505,6 +1516,7 @@ async function cloudSaveJob(quiet){
   if(_jobContact) jobData.contact=_jobContact;
   if(_webDoors) jobData.doors=_webDoors;   // keep the original door spec with the job
   if(_webJobRef) jobData.jobRef=_webJobRef;   // the customer's own job name from the website — saving dropped it
+  if(_jobTrade) jobData.trade=_jobTrade;      // trade portal order: the wall labels are printed from it
   // Creating a NEW job under a name that already exists is nearly always a slip — a fresh
   // cutlist being filed under the last job's name. That's how Karl's parts got saved as
   // "stephen office". Ask, rather than quietly making a second job with the same name.
@@ -1651,7 +1663,8 @@ function _resetJobState(opts){
   // Quoting basis — belongs to the nest, so it goes with it
   _quoteBasis=null; _sheetEquiv=null; _ebMapFull=null;
   // Where the job came from. cloudLoadJob repopulates these straight after.
-  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; _cabinetJob=null; }
+  if(!o.keepOrigin){ _jobContact=null; _jobSource=null; _jobRef=null; _webDoors=null; _webJobRef=null; _cabinetJob=null; _jobTrade=null; }
+  try{ ['wallLblBtn','partsListBtn'].forEach(id=>{const wb=document.getElementById(id); if(wb) wb.style.display=_jobTrade?'inline-flex':'none';}); }catch(e){}
   if(!o.keepCloudId){ _loadedCloudJobId=null; }
   if(!o.keepPws){ _pwsOrder=[]; }
   try{ clearTimeout(_autoNestTimer); }catch(e){}
@@ -1715,6 +1728,8 @@ async function cloudLoadJob(id){
       // order doors and only the flat panels arrived — the doors vanished without a trace.
       _webDoors=(Array.isArray(d.doors)&&d.doors.length)?d.doors:null;
       _webJobRef=_jobRefTxt||null;
+      _jobTrade=(d.trade&&typeof d.trade==='object'&&Array.isArray(d.trade.walls))?d.trade:null;
+      try{ ['wallLblBtn','partsListBtn'].forEach(id=>{const wb=document.getElementById(id); if(wb) wb.style.display=_jobTrade?'inline-flex':'none';}); }catch(e){}
       _cabinetJob=rows[0].cabinet_job||d.cabinetJob||null;
       if(d.source==='website'){
         pn=_jobRefTxt||_fromRow||note||_pnOwn||company||pn;
@@ -2761,7 +2776,7 @@ function renderParts(){
     }
     tr.dataset.partid=p.id;
     tr.innerHTML=`
-      <td><input type="text" value="${esc(p.label)}" onchange="ps(${p.id},'label',this.value)"></td>
+      <td><input type="text" value="${esc(p.label)}" title="${esc(p.label)}" onchange="ps(${p.id},'label',this.value)"></td>
       <td><input type="number" value="${p.l}" onchange="ps(${p.id},'l',+this.value)" min="1" step="1" style="width:58px"></td>
       <td><input type="number" value="${p.w}" onchange="ps(${p.id},'w',+this.value)" min="1" step="1" style="width:58px"></td>
       <td><input type="number" value="${p.qty}" onchange="ps(${p.id},'qty',+this.value)" min="1" style="width:40px"></td>
@@ -2777,6 +2792,33 @@ function renderParts(){
     tb.appendChild(tr);
   });
 }
+
+// ── Wider parts list on the results view ──
+// After optimising, the parts list shrinks so the cut diagrams get room, which cuts the
+// descriptions off. Clicking into a description opens the list back to full width; clicking
+// anywhere outside the list (the diagrams) or pressing Esc shrinks it again.
+// "Wider list" keeps it open until pressed again.
+let _widePinned=false;
+function _setWide(on){
+  const app=document.querySelector('.app'); if(!app) return;
+  app.classList.toggle('wide',!!on);
+  const b=document.getElementById('widenBtn');
+  if(b){ b.textContent=_widePinned?'⇤ Narrow list':'↔ Wider list';
+    b.title=_widePinned?'Shrink the parts list so the cut diagrams get room again':'Open the parts list out to full width so you can read the descriptions'; }
+}
+function toggleWidePinned(){ _widePinned=!_widePinned; _setWide(_widePinned); }
+document.addEventListener('focusin',e=>{
+  const t=e.target;
+  if(t&&t.matches&&t.matches('#partsTbody input[type="text"]')&&document.querySelector('.app.results')) _setWide(true);
+});
+document.addEventListener('pointerdown',e=>{
+  if(_widePinned||!document.querySelector('.app.results.wide')) return;
+  if(e.target.closest&&e.target.closest('.sidebar')) return;
+  _setWide(false);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!_widePinned&&document.querySelector('.app.results.wide')) _setWide(false);
+});
 
 // ═══════════════════════════════════════════════
 // OPTIMIZER — 2-Level Guillotine (Panel Saw)
@@ -4910,6 +4952,7 @@ function renderResults(sheets,unplaced){
     }
   }catch(e){}
   document.querySelector('.app')?.classList.add('results'); // narrow the input panel so the cut diagrams get room
+  if(!_widePinned) document.querySelector('.app')?.classList.remove('wide');
   // Show cutting mode button now we have results
   document.getElementById('cutModeBtn').style.display='inline-flex';
   const adminBtnEl=document.getElementById('adminBtn');
@@ -9110,6 +9153,112 @@ function cmDrawCanvas(currentPanel){
 
 
 // ═══════════════════════════════════════
+// TRADE WALL LABELS (DYMO, same 57 x 32 labels as the parts)
+// One label per built-up item of a trade portal order (Media Walls Scotland first):
+// each unit, the worktop, end panels, plinth, shelf units and the TV panel, "1 of 5" etc.
+// It carries the TRADE customer's name, never TCE's, and no manufacturing details
+// (no sizes, edges or board codes): it is what their fitter reads on site.
+// The saw labels are unchanged; they already print the trade company as the company.
+// ═══════════════════════════════════════
+function _wallBundles(){
+  // One label per built-up item of a wall: each unit (cupboard / fire unit), the worktop,
+  // the end panels, plinth, shelf units and the TV panel. Parts are grouped from the
+  // portal's names: "W<n> <ref> S<k> …" = unit k, then Worktop, Decor end panel, etc.
+  const t=_jobTrade; if(!t||!Array.isArray(t.walls)) return [];
+  const out=[], nWalls=t.walls.reduce((a,w)=>a+(+w.qty||1),0);
+  const KINDS=[[/^worktop/i,'Worktop'],[/^decor end panel/i,'End panels'],[/^plinth/i,'Plinth'],[/^shelf unit/i,'Shelf unit'],[/^tv board/i,'TV panel']];
+  let wallNo=0;
+  t.walls.forEach(w=>{
+    const q=Math.max(1,+w.qty||1), pre='W'+w.n+' ', ref=String(w.ref||'').trim();
+    const groups=new Map();   // key -> {what, n}
+    const units=[];
+    parts.forEach(p=>{
+      let L=String(p.label||''); if(!L.startsWith(pre)) return;
+      L=L.slice(pre.length); if(ref && L.startsWith(ref+' ')) L=L.slice(ref.length+1);
+      const n=(+p.qty||1)/q;
+      const m=L.match(/^S(\d+)\s+(.*)$/);
+      let key,what;
+      if(m){ key='S'+m[1]; if(!units.includes(+m[1])) units.push(+m[1]); what=null; if(/fire frontal/i.test(m[2])) groups.set(key+'#fire',1); }
+      else { const k=KINDS.find(k=>k[0].test(L)); key=k?k[1]:'Other'; what=key==='Other'?'Other parts':key; }
+      const g=groups.get(key)||{what,n:0,list:[]}; g.n+=n; groups.set(key,g);
+      g.list.push({name:m?m[2]:L, l:Math.round(+p.l||0), w:Math.round(+p.w||0), n:Math.round(n)});
+    });
+    units.sort((a,b)=>a-b);
+    const items=[];
+    units.forEach((u,i)=>{
+      const fire=groups.has('S'+u+'#fire');
+      const side=units.length===1?'':units.length===3?['left','centre','right'][i]:(i===0?'left':i===units.length-1?'right':'middle');
+      const g=groups.get('S'+u);
+      items.push({what:(fire?'Fire unit':'Cupboard')+(side?' ('+side+')':''),n:g.n,list:g.list});
+    });
+    ['Worktop','End panels','Plinth','Shelf unit','TV panel','Other'].forEach(k=>{ const g=groups.get(k); if(g) items.push({what:g.what,n:g.n,list:g.list}); });
+    if(!items.length) items.push({what:'Wall',n:0});
+    for(let c=1;c<=q;c++){
+      wallNo++;
+      items.forEach((it,ii)=>out.push({ref:w.ref||'', desc:w.desc||'', what:it.what, pieces:Math.round(it.n), list:it.list||[],
+        bundle:ii+1, bundles:items.length, copy:c, copies:q, wallNo, nWalls}));
+    }
+  });
+  return out;
+}
+// One A4 parts list per wall (per copy), branded with the trade customer's name, to tick
+// off while packing and put in with the wall. Items in label order, each with its parts.
+function openPartsLists(){
+  const t=_jobTrade; if(!t){ alert('This job did not come from the trade portal.'); return; }
+  const b=_wallBundles(); if(!b.length){ alert('No walls found on this order.'); return; }
+  const co=t.company||'', order=t.orderRef||_jobRef||'';
+  const walls=[]; b.forEach(x=>{ const k=x.wallNo; if(!walls[k]) walls[k]={...x,items:[]}; walls[k].items.push(x); });
+  const page=w=>`<section class="pg">
+    <header><div><div class="co">${esc(co)}</div><div class="sub">Parts list${order?' · order '+esc(order):''}</div></div>
+      <div class="wn">Wall ${w.wallNo} of ${w.nWalls}${w.copies>1?`<span>copy ${w.copy}/${w.copies}</span>`:''}</div></header>
+    <div class="ref">${esc(w.ref||'—')}</div><div class="desc">${esc(w.desc)}</div>
+    ${w.items.map(it=>`<table><thead><tr><th class="ck"></th><th>${esc(it.what)} <span>· item ${it.bundle} of ${it.bundles}</span></th><th class="r">Size (mm)</th><th class="r">Qty</th></tr></thead><tbody>
+      ${it.list.map(p=>`<tr><td class="ck"><i></i></td><td>${esc(p.name)}</td><td class="r">${p.l} × ${p.w}</td><td class="r">${p.n}</td></tr>`).join('')}
+    </tbody></table>`).join('')}
+    <footer>Packed by ______________ &nbsp; Date ________ &nbsp; Checked ______________</footer>
+  </section>`;
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Parts lists ${esc(order)}</title><style>
+    @page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
+    .bar{padding:10px;background:#eee;font-size:14px}.bar button{font-size:14px;padding:6px 14px;margin-right:8px}
+    .pg{max-width:186mm;margin:10px auto;page-break-after:always;break-after:page}
+    header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:6px}
+    .co{font-size:22px;font-weight:900}.sub{font-size:12px;color:#444}.wn{font-size:20px;font-weight:800;text-align:right}.wn span{display:block;font-size:12px;font-weight:400}
+    .ref{font-size:28px;font-weight:900;margin-top:10px}.desc{font-size:14px;margin:2px 0 10px}
+    table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:13px;page-break-inside:avoid;table-layout:fixed}th:nth-child(3){width:120px}th:nth-child(4){width:50px}
+    th{text-align:left;background:#e8e8e8;padding:5px 6px;font-size:14px}th span{font-weight:400;font-size:12px}
+    td{border-bottom:1px solid #ccc;padding:5px 6px}.r{text-align:right;white-space:nowrap}
+    .ck{width:26px}.ck i{display:inline-block;width:14px;height:14px;border:1.5px solid #000}
+    footer{margin-top:14px;font-size:13px}
+    @media print{.bar{display:none}.pg{margin:0 auto}}
+  </style></head><body><div class="bar"><button onclick="print()">Print</button>${walls.filter(Boolean).length} page${walls.filter(Boolean).length===1?'':'s'} · one per wall</div>${walls.filter(Boolean).map(page).join('')}</body></html>`;
+  const w=window.open('','_blank'); if(!w){ alert('Allow pop-ups to print the parts lists.'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+function _wallLabelXml(x,co,order){
+  const T=(nm,t,y,h,sz,bold,al,xx,w)=>_otext(nm,t,xx!=null?xx:0.06,y,w!=null?w:2.13,h,sz,bold,al||'Left');
+  return _odoc(
+    T('WCo',co,0.06,0.18,9,true,'Center')+
+    T('WRef',x.ref||'—',0.25,0.36,16,true,'Center')+
+    T('WDesc',x.desc,0.62,0.17,7,false,'Center')+
+    T('WWhat',x.what+(x.pieces>1?' · '+x.pieces+' pcs':'')+'  ·  '+x.bundle+' of '+x.bundles,0.80,0.21,10,true,'Center')+
+    T('WNo',(order?order+'  ·  ':'')+'Wall '+x.wallNo+' of '+x.nWalls+(x.copies>1?' (copy '+x.copy+'/'+x.copies+')':''),1.02,0.15,7,false,'Center'));
+}
+async function openWallLabels(){
+  const t=_jobTrade; if(!t){ alert('This job did not come from the trade portal.'); return; }
+  const b=_wallBundles(); if(!b.length){ alert('No walls found on this order.'); return; }
+  const co=t.company||'', order=t.orderRef||_jobRef||'';
+  if(!confirm('Print '+b.length+' wall label'+(b.length===1?'':'s')+' on the DYMO?\n\nOne per item (each unit, worktop, end panels, TV panel) with '+(co||'the customer')+'’s name, no TCE name, sizes or edges.')) return;
+  let ok=0;
+  for(let i=0;i<b.length;i++){
+    cmToast('🖨 Wall label '+(i+1)+' of '+b.length+'…');
+    if(!(await _dymoSendRetry(_wallLabelXml(b[i],co,order)))) break;
+    ok++; await new Promise(r=>setTimeout(r,600));   // space jobs so the 550 doesn't drop rapid prints
+  }
+  if(ok===b.length) cmToast('✓ '+ok+' wall label'+(ok===1?'':'s')+' sent to the DYMO');
+  else cmToast('⚠ Printed '+ok+' of '+b.length+'. Open this job on the computer with the DYMO (DYMO Connect running) and try again.',true);
+}
+
+
 // LABEL PRINTING
 // ═══════════════════════════════════════
 function openLabelPrint(){

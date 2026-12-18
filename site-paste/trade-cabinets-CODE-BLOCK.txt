@@ -1,0 +1,1665 @@
+<div id="tceTradeWrap" style="margin:0 auto;max-width:100%"><iframe id="tceTrade" title="TCE trade cabinet orders" style="display:block;width:100%;min-height:80vh;border:0;background:#eef0ed"></iframe><p style="text-align:center;font-size:13px;opacity:.6;margin:8px 0">Tayside Cut &amp; Edge trade orders</p></div>
+<script type="text/plain" id="tceTradeSrc">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade cabinet orders · Tayside Cut &amp; Edge</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0ed,#0f1715);--card:light-dark(#fff,#18231f);--ink:light-dark(#1c2422,#e7ecea);--mut:light-dark(#5f6d68,#9aaaa4);--line:light-dark(#dbe1de,#2c3a35);--teal:#2b3d38;--teal2:#3a5249;--amber:#d4820a;--amber2:#f0a020;--soft:light-dark(#f5f7f5,#121c19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rajdhani,Barlow,sans-serif;line-height:1.05;margin:0}
+h2{font-size:22px;margin-bottom:8px}h3{font-size:17px;margin:14px 0 6px}
+.bar{position:sticky;top:0;z-index:5;background:var(--teal);color:#eef3f1;padding:10px 16px}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.bar h1{font-size:26px;margin-right:auto}
+.bar input{background:#1f2d29;color:#fff;border:1px solid #4d655c;width:200px}
+#sum{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:#b9cbc4}#sum b{color:#fff;font:700 20px Rajdhani,sans-serif}
+.bar button{border-color:#4d655c;background:#1f2d29;color:#fff}
+.bar button.go{background:var(--amber);border-color:var(--amber)}
+.note{background:var(--amber2);color:#231a05;font-size:14px;padding:5px 16px;text-align:center}
+.wrap{max-width:1400px;margin:0 auto}
+main{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr) minmax(0,330px);gap:14px;padding:14px 16px}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,200px) minmax(0,1fr)}#edw{grid-column:1/-1}}
+@media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}#mid{order:1}#edw{order:2}#left{order:3}.bar{position:static}}
+section,details.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:40px;width:100%}
+:focus-visible{outline:3px solid var(--amber2);outline-offset:1px}
+button{font:600 15px Barlow,sans-serif;min-height:40px;padding:6px 12px;border-radius:7px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button.go{background:var(--amber);border-color:var(--amber);color:#fff}
+button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.mut{color:var(--mut);font-size:14px}
+.pal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+@media(max-width:1100px) and (min-width:701px){.pal{grid-template-columns:minmax(0,1fr)}}
+.pal button{display:grid;justify-items:center;gap:2px;padding:6px 4px;font-size:13px;line-height:1.15;min-height:84px}
+.pal svg{width:44px;height:44px;background:none}
+.lib{display:grid;gap:6px}.lib button{text-align:left;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.lib small{color:var(--mut);font-weight:500;display:block}
+.tag{font-size:12px;background:var(--teal2);color:#fff;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sp{justify-content:space-between}
+svg{width:100%;height:auto;display:block;background:var(--soft);border-radius:8px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chips button{min-height:36px;padding:3px 9px;font-size:14px}
+.seg{display:flex;flex-wrap:wrap}.seg button{border-radius:0;margin-left:-1px;min-height:38px;padding:4px 10px;font-size:14px}.seg button:first-child{border-radius:7px 0 0 7px;margin:0}.seg button:last-child{border-radius:0 7px 7px 0}
+.step{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:4px;max-width:170px}.step button{padding:0;min-height:40px;font-size:20px}.step input{text-align:center;padding:4px}
+.f{display:grid;gap:4px;margin-top:10px}.f>span{font-size:13px;color:var(--mut)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.space{margin-top:8px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.meter{flex:1 1 160px;height:10px;background:var(--soft);border:1px solid var(--line);border-radius:6px;overflow:hidden}.meter i{display:block;height:100%;background:var(--teal2)}.meter.over i{background:#c0392b}
+.strip{display:flex;gap:4px;overflow-x:auto;margin-top:8px;padding-bottom:2px}.strip button{flex:none;min-height:34px;padding:2px 9px;font-size:13px}
+.warn{background:light-dark(#fff4dc,#3a2c10);border:1px solid var(--amber2);border-radius:6px;padding:6px 10px;font-size:14px;margin-top:8px}
+.ok{background:light-dark(#e3f2ea,#14301f);border-radius:6px;padding:6px 10px;font-size:14px;margin-top:8px}
+.edh{display:flex;gap:8px;align-items:center}.edh b{font:700 22px Rajdhani,sans-serif;background:var(--teal);color:#fff;border-radius:5px;padding:0 9px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.acts button{font-size:14px;min-height:38px}
+details summary{cursor:pointer;font:700 20px Rajdhani,sans-serif;list-style:none;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+details summary::-webkit-details-marker{display:none}
+#build summary::after{content:'Change';font:600 14px Barlow,sans-serif;color:var(--amber)}#build[open] summary::after{content:'Done'}
+#cutD summary::after{content:'Show'}#cutD[open] summary::after{content:'Hide'}
+.setg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 12px;margin-top:10px}
+.setg h3{grid-column:1/-1;margin:6px 0 0}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink)}.chk input{width:22px;height:22px;min-height:0}
+.below{padding:0 16px 16px;display:grid;gap:14px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px;margin:8px 0}.figs div{font-size:14px;color:var(--mut)}.figs b{display:block;font:700 26px Rajdhani,sans-serif;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}tr.grp td{background:var(--soft);font-weight:600;padding-top:8px}
+.fix{color:var(--amber);font-weight:600}.scroll{overflow-x:auto}
+.empty{padding:28px 12px;text-align:center;color:var(--mut)}
+.cv{position:relative;height:clamp(300px,50vh,480px);margin-top:8px}.cv #d2 svg{height:100%;width:100%}.cv canvas{width:100%;height:100%;display:block;background:radial-gradient(circle at 50% 40%,light-dark(#fff,#22302b),var(--soft));border-radius:8px;touch-action:none;cursor:grab}#r3{position:absolute;right:8px;top:8px;min-height:36px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--teal);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:92vw;z-index:9;box-shadow:0 4px 18px #0004}
+kbd{font:12px monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}.stack td:empty{display:none}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{display:none}.bar h1{font-size:22px}.bar input{width:100%}}
+.dragTag{position:fixed;z-index:60;pointer-events:none;background:#2b3d38;color:#fff;border-radius:6px;padding:4px 9px;font:600 14px Barlow,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.dropBar{position:fixed;z-index:59;pointer-events:none;width:5px;border-radius:3px;background:#f0a020}
+body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
+.hide{display:none!important}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:start center;padding:40px 20px;overflow:auto}
+.gcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;width:min(420px,100%);display:grid;gap:10px}
+.gcard h2{font-size:28px;margin:0}.gcard .brand{font:700 15px Rajdhani,sans-serif;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}
+.err{background:#fde8e4;color:#7a1d0c;border-radius:8px;padding:8px 10px;font-size:14px}
+.dlg{position:fixed;inset:0;z-index:40;background:rgba(10,18,16,.55);display:grid;place-items:center;padding:16px;overflow:auto}
+.dlg>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;width:min(620px,100%);display:grid;gap:10px;max-height:calc(100vh - 32px);overflow:auto}
+.dlg textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%}
+.olist{display:grid;gap:6px}.olist div{display:flex;gap:10px;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;flex-wrap:wrap}
+.who{font-size:14px;color:#b9cbc4}#saved{font-size:13px;color:#b9cbc4;min-width:60px}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})<\/script>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <h1><span id="whoName">Trade</span> · orders</h1>
+  <input id="ref" aria-label="Your job ref" placeholder="Your job ref">
+  <div id="sum"></div>
+  <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+  <span id="saved"></span>
+  <button id="ordersBtn">Orders</button>
+  <button class="go" id="send">Send to TCE</button>
+  <button id="outBtn" title="Sign out">Sign out</button>
+</div></div>
+<div class="wrap" style="padding:14px 16px 0">
+<details class="card" id="build"><summary><span>Your build <span class="mut" id="buildSum" style="font:500 14px Barlow,sans-serif"></span></span></summary>
+  <div class="setg">
+    <h3>Boards</h3>
+    <label>Carcass board (Egger code)<input id="s_carcass"></label>
+    <label>Doors and fronts<select id="s_doors"><option value="same">Same board as the carcass</option><option value="egger">A different Egger board</option><option value="mdf18">18mm MR MDF to paint</option><option value="mdf22">22mm MR MDF to paint</option><option value="none">No doors, I make my own</option></select></label>
+    <label id="w_doorBoard">Door board (Egger code)<input id="s_doorBoard"></label>
+    <label>Door gap (each door)<input id="s_gap" type="number"></label>
+    <h3>Sizes</h3>
+    <label>Base height<input id="s_baseH" type="number"></label><label>Base gable depth<input id="s_baseD" type="number"></label><label>Base unit tops<select id="s_top"><option value="rails">2 rails</option><option value="solid">Solid top</option></select></label><label>Rail width<input id="s_rail" type="number"></label>
+    <label>Tall height<input id="s_tallH" type="number"></label><label>Tall depth<input id="s_tallD" type="number"></label><label>Wardrobe depth<input id="s_robeD" type="number"></label>
+    <label>Wall unit height<input id="s_wallH" type="number"></label><label>Wall unit depth<input id="s_wallD" type="number"></label><label>Wall units up from floor<input id="s_wallUp" type="number"></label>
+    <h3>Backs, fixings, shelves</h3>
+    <label>Back<select id="s_back"><option value="screw">18mm screwed on the back</option><option value="inset">18mm set in between gables</option></select></label>
+    <label class="chk"><input id="s_cab" type="checkbox"> Cabineo fixings drilled on the CNC</label>
+    <label>Fixed shelves fixed with<select id="s_fixWith"><option value="cab">Cabineo</option><option value="dowel">Dowels</option><option value="screw">Screwed through gables</option></select></label>
+    <label>Fixed shelves<select id="s_fixSet"><option value="0">Flush with the front</option><option value="20">Set back 20mm</option></select></label>
+    <label>Shelf pin holes<select id="s_pins"><option value="pos">At each shelf (3 holes)</option><option value="sys32">Full height, 32mm system</option></select></label>
+    <label>Pin rows in from front/back<input id="s_pinIn" type="number"></label>
+    <label>Adjustables short of gable<input id="s_shelfSet" type="number"></label>
+    <h3>Legs, kickers, ends, island</h3>
+    <label>Legs height<input id="s_legs" type="number"></label>
+    <label>Kicker height<input id="s_kickH" type="number" placeholder="legs less 5"></label>
+    <label>Kicker<select id="s_plinth"><option value="door">Cut in the door board</option><option value="carcass">Cut in the carcass board</option><option value="no">No kicker</option></select></label>
+    <label>Decor ends and fillers<select id="s_endBoard"><option value="door">Door board</option><option value="carcass">Carcass board</option></select></label>
+    <label>Scribe allowance on ends<input id="s_scribe" type="number"></label>
+    <label>Island back<select id="s_islBack"><option value="panel">Decor back panel</option><option value="none">No panel</option></select></label>
+    <label>Island ends<select id="s_islEnds"><option value="yes">Decor end both ends</option><option value="no">None</option></select></label>
+  </div>
+</details>
+</div>
+<main class="wrap">
+<aside id="left">
+  <section>
+    <h2>Add</h2>
+    <div class="pal" id="lib"></div>
+    <h3>My units</h3><div class="lib" id="mine"></div>
+    <h3>Copy a past job</h3><div class="lib" id="past"></div>
+  </section>
+</aside>
+<section id="mid">
+  <div class="row sp"><div class="tabs" id="runs"></div><div class="seg"><button id="v_front">Doors on</button><button id="v_inside">Doors off</button></div></div>
+  <div class="space" id="space"></div>
+  <div id="draw" style="margin-top:8px"></div>
+  <div class="strip" id="strip"></div>
+  <p class="mut" id="drawHint" style="margin:6px 0 0"></p>
+  <div class="c3">
+    <div class="row sp" style="margin-top:12px"><h2 style="margin:0">Close-up · <span id="c3t"></span></h2>
+    <div class="row"><div class="seg" role="group" aria-label="2D or 3D"><button data-dim="2d" class="on">2D</button><button data-dim="3d">3D</button></div><div class="seg" role="group" aria-label="Close-up view"><button data-m3="closed" class="on">Closed</button><button data-m3="open">Doors open</button><button data-m3="explode">Exploded</button></div></div></div>
+    <div class="cv"><div id="d2" style="height:100%"></div><canvas id="cv" aria-label="3D view of the selected unit"></canvas><button id="r3" class="sm" title="Reset view">⟲</button></div>
+    <p class="mut" id="cap" style="margin:6px 0 0"></p>
+  </div>
+</section>
+<section id="edw"><div id="ed"></div></section>
+</main>
+<div class="below wrap">
+<details class="card" id="cutD"><summary><span>Check the cutlist <span class="mut" id="cutSum" style="font:500 14px Barlow,sans-serif"></span></span></summary>
+  <div class="figs" id="figs"></div>
+  <div class="row" style="margin-bottom:10px"><button id="copy">Copy cutlist (CSV)</button></div>
+  <div class="scroll"><table class="stack" id="cut"><thead><tr><th>Part</th><th>Length</th><th>Width</th><th>Qty</th><th>Board</th><th>Edges</th><th>Machining</th></tr></thead><tbody></tbody></table></div>
+  <h3>Hardware</h3><div id="hw" class="mut"></div>
+  <p class="mut">Edges: L = long edges, W = short edges, 1mm ABS to match. MDF to paint is left unedged. No worktops.</p>
+</details>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="gate" id="gate">
+  <form class="gcard" id="loginForm">
+    <div class="brand">Tayside Cut &amp; Edge</div><h2>Trade orders</h2>
+    <p class="mut" style="margin:0">For trade accounts set up by TCE. No account? Call us.</p>
+    <label>Email<input id="em" type="email" autocomplete="username" required></label>
+    <label>Password<input id="pw" type="password" autocomplete="current-password" required></label>
+    <div class="err hide" id="loginErr" role="alert"></div>
+    <button class="go" type="submit" id="loginBtn">Sign in</button>
+    <p class="mut" style="margin:0">Forgotten your password? Call TCE and we'll send you a new link.</p>
+  </form>
+  <form class="gcard hide" id="setupForm">
+    <div class="brand">Tayside Cut &amp; Edge</div><h2>Choose your password</h2>
+    <p class="mut" style="margin:0">At least 10 characters.</p>
+    <label>New password<input id="pw1" type="password" autocomplete="new-password" minlength="10" required></label>
+    <label>Type it again<input id="pw2" type="password" autocomplete="new-password" minlength="10" required></label>
+    <div class="err hide" id="setupErr" role="alert"></div>
+    <button class="go" type="submit" id="setupBtn">Save and sign in</button>
+  </form>
+  <div class="gcard hide" id="loading"><div class="brand">Tayside Cut &amp; Edge</div><p class="mut" style="margin:0">Loading your job…</p></div>
+</div>
+<div class="dlg hide" id="sendDlg" role="dialog" aria-modal="true" aria-labelledby="sendT"><div>
+  <h2 id="sendT" style="margin:0">Send to TCE</h2>
+  <label>Your job ref (prints on every label)<input id="sendRef" maxlength="40" required></label>
+  <div id="sendSum" class="mut"></div>
+  <label>Notes for TCE (optional)<textarea id="sendNotes" rows="3" maxlength="2000"></textarea></label>
+  <div class="err hide" id="sendErr" role="alert"></div>
+  <div class="row"><button class="go" id="sendGo">Send order</button><button id="sendNo">Not yet</button></div>
+</div></div>
+<div class="dlg hide" id="ordersDlg" role="dialog" aria-modal="true" aria-labelledby="ordT"><div>
+  <div class="row sp"><h2 id="ordT" style="margin:0">Your orders</h2><button id="ordClose">Close</button></div>
+  <div class="olist" id="olist"></div>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>
+<script>/* TCBENG: unit parts engine, copied verbatim from the TCE kitchen builder v0.16 */
+var TCBENG = function() {
+        var e = Math.round,
+            n = {
+                own: "Customer supplies boxes + runners",
+                bh: "18mm board box · Häfele Matrix UM A50 runners (budget)",
+                bb: "18mm board box · Blum Movento runners (premium)",
+                mh: "Häfele Matrix Box Slim A30 · supplied built (budget)",
+                mb: "Blum Legrabox · supplied built (premium)"
+            },
+            t = [300, 400, 450, 500, 600, 800, 900, 1e3],
+            r = ["01", "03", "04", "05", "07", "08", "09", "10"],
+            a = {
+                89: "03",
+                128: "04",
+                175: "05"
+            };
+        var o = {
+            N: 66.5,
+            M: 90.5,
+            K: 128.5,
+            C: 177,
+            F: 241
+        };
+
+        function l(e) {
+            var n = e.back,
+                t = e.bt || 18;
+            return e.D - ("inset" === n ? (e.void || 0) + t : "overlay" === n ? t : 0)
+        }
+
+        function i(i, s, d, u, c, h) {
+            var p = n[i.dsys] ? i.dsys : "own",
+                f = i.mat || "18mm board",
+                m = "tce" === i.dsup ? "TCE to supply — priced on quote" : "customer to supply",
+                b = function(e) {
+                    for (var n = l(e) - 10, t = [300, 350, 400, 450, 500, 550, 600], r = 0, a = 0; a < t.length; a++) t[a] <= n && (r = t[a]);
+                    return r
+                }(i),
+                w = h ? " (" + h + ")" : "";
+            if ("own" !== p && s)
+                if (b) {
+                    var g = "bh" === p ? "Häfele Matrix UM A" : "bb" === p ? "Blum Movento" : "mh" === p ? "Häfele Matrix Box" : "Blum Tandembox";
+                    if ("bh" === p) {
+                        var k = function(e) {
+                            for (var n = 0, t = [450, 500, 550], r = 0; r < t.length; r++) t[r] + 28 <= l(e) && (n = t[r]);
+                            return n
+                        }(i);
+                        if (!k) return void c.push({
+                            n: "Drawer boxes + runners" + w,
+                            q: s,
+                            l: e(u),
+                            w: "-",
+                            th: "-",
+                            m: "too shallow for Matrix UM A50 (needs 478mm inside) — call us",
+                            e: "-"
+                        });
+                        var B = e(u - 49),
+                            y = Math.max(60, e(d - 40)),
+                            S = "push" === i.rtype,
+                            M = (S ? "433.04.67" : "433.03.57") + (450 === k ? "5" : 500 === k ? "6" : "7");
+                        c.push({
+                            n: "Drawer box side" + w,
+                            q: 2 * s,
+                            l: k,
+                            w: y,
+                            th: 18,
+                            m: f,
+                            e: "Top edge"
+                        }), c.push({
+                            n: "Drawer box front/back" + w,
+                            q: 2 * s,
+                            l: B,
+                            w: y - 18,
+                            th: 18,
+                            m: f,
+                            e: "Top edge"
+                        }), c.push({
+                            n: "Drawer box base" + w,
+                            q: s,
+                            l: k,
+                            w: B,
+                            th: 18,
+                            m: f,
+                            e: "None"
+                        }), c.push({
+                            n: "Runners — Häfele Matrix UM A50 " + k + ", " + (S ? "push-to-open" : "soft close") + " (pair, cat. " + M + ")" + w,
+                            q: s,
+                            l: k,
+                            w: "-",
+                            th: "-",
+                            m: m,
+                            e: "-"
+                        })
+                    } else if ("bb" === p) {
+                        var H = e(u - 10),
+                            v = b - 10,
+                            K = Math.max(60, e(d - 40));
+                        c.push({
+                            n: "Drawer box side" + w,
+                            q: 2 * s,
+                            l: v,
+                            w: K,
+                            th: 18,
+                            m: f,
+                            e: "Top edge"
+                        }), c.push({
+                            n: "Drawer box front/back" + w,
+                            q: 2 * s,
+                            l: e(H - 36),
+                            w: K - 18,
+                            th: 18,
+                            m: f,
+                            e: "Top edge"
+                        }), c.push({
+                            n: "Drawer box base" + w,
+                            q: s,
+                            l: v,
+                            w: e(H - 36),
+                            th: 18,
+                            m: f,
+                            e: "None"
+                        }), c.push({
+                            n: "Runners — " + g + " " + b + " (pair)" + w,
+                            q: s,
+                            l: b,
+                            w: "-",
+                            th: "-",
+                            m: m,
+                            e: "-"
+                        })
+                    } else if ("mh" === p) {
+                        var A = function(n, o, l) {
+                            var i = e(l + 36),
+                                s = t.indexOf(i),
+                                d = parseInt(n.mbH) || 0;
+                            [89, 128, 175].indexOf(d) < 0 && (d = o - 25 >= 175 ? 175 : o - 25 >= 128 ? 128 : 89);
+                            var u = "anthracite" === n.mbC ? "anthracite" : "grey";
+                            return {
+                                cab: i,
+                                ok: s >= 0,
+                                h: d,
+                                col: u,
+                                art: s >= 0 ? "519." + a[d] + "." + ("grey" === u ? "0" : "1") + r[s] : ""
+                            }
+                        }(i, d, u);
+                        c.push({
+                            n: "Matrix Box Slim A30 drawer — " + A.h + " high, " + A.col + (A.ok ? ", for " + A.cab + " cabinet (art. " + A.art + ")" : " — no size for a " + A.cab + " cabinet") + w,
+                            q: s,
+                            l: A.cab,
+                            w: "-",
+                            th: "-",
+                            m: "TCE supply — fully assembled, priced on quote",
+                            e: "-"
+                        })
+                    } else {
+                        var C = function(e, n) {
+                                var t = o[e.lbH] ? e.lbH : n - 30 >= 241 ? "F" : n - 30 >= 177 ? "C" : n - 30 >= 128.5 ? "K" : n - 30 >= 90.5 ? "M" : "N";
+                                return {
+                                    h: t,
+                                    mm: o[t],
+                                    col: e.lbC || "Orion grey matt"
+                                }
+                            }(i, d),
+                            x = e(u);
+                        c.push({
+                            n: "Legrabox drawer — " + C.h + " height (" + C.mm + "mm), " + C.col + ", " + b + " long, " + ("internal" === h ? "internal drawer, " : "") + "internal cabinet width " + x + (x < 164 || x > 1164 ? " (outside Blum range 164–1164)" : "") + w,
+                            q: s,
+                            l: b,
+                            w: "-",
+                            th: "-",
+                            m: "TCE supply — fully assembled, priced on quote",
+                            e: "-"
+                        })
+                    }
+                } else c.push({
+                    n: "Drawer boxes + runners" + w,
+                    q: s,
+                    l: e(u),
+                    w: "-",
+                    th: "-",
+                    m: "carcass too shallow for a 300 runner — call us",
+                    e: "-"
+                });
+            else c.push({
+                n: "Drawer boxes + runners" + w,
+                q: s,
+                l: e(u),
+                w: "-",
+                th: "-",
+                m: "not cut — customer to supply",
+                e: "-"
+            })
+        }
+        var s = {
+                2: {
+                    std: [355, 355],
+                    alt: [139, 570]
+                },
+                3: {
+                    std: [139, 283, 283],
+                    alt: [175, 175, 355]
+                },
+                4: {
+                    std: [139, 139, 139, 283],
+                    alt: [175, 175, 175, 175]
+                },
+                5: {
+                    std: [139, 139, 139, 139, 139],
+                    alt: [139, 139, 139, 139, 139]
+                }
+            },
+            d = {
+                drop: 35,
+                top: {
+                    h: 57.5,
+                    d: 27
+                },
+                mid: {
+                    h: 73,
+                    d: 27
+                },
+                r: 5,
+                wallDrop: 20,
+                len: 4100,
+                tallSet: 20,
+                tallGap: 35,
+                vLen: 2670,
+                fin: {
+                    silver: ["Silver anodised", "126.36.940", "126.36.950", "126.36.972", "#b9bdbf"],
+                    graphite: ["Graphite", "126.36.704", "126.36.714", "126.36.772", "#4a4e50"],
+                    black: ["Matt black", "126.36.942", "126.36.954", "126.36.974", "#2a2c2c"],
+                    white: ["Matt white", "126.36.941", "126.36.953", "126.36.973", "#efefec"],
+                    bronze: ["Bronze", "126.36.104", "126.36.114", "126.36.872", "#7b6a55"],
+                    brass: ["Brushed brass", "126.35.505", "126.36.515", "126.36.573", "#b59a62"],
+                    copper: ["Brushed copper", "126.36.804", "126.36.814", "126.36.172", "#a8705a"],
+                    oak: ["Raw oak veneer", "126.36.150", "126.36.151", "126.36.153", "#c9a77c"]
+                },
+                oven: {
+                    silver: "126.38.910",
+                    graphite: "126.38.710",
+                    black: "126.38.913",
+                    white: "126.38.912",
+                    bronze: "126.38.810",
+                    brass: "126.38.511",
+                    copper: "126.38.110",
+                    oak: ""
+                },
+                ovenLen: 580
+            };
+
+        function u(e) {
+            return d.fin[e.gfin] || d.fin.silver
+        }
+
+        function c(e) {
+            return "gola" === e.hdl && "base" === e.type && e.ft && "none" !== e.ft
+        }
+
+        function h(e) {
+            return "gola" === e.hdl && "tall" === e.type && e.ft && "none" !== e.ft
+        }
+
+        function p(e) {
+            return "right" === e.hs ? "left" : "right"
+        }
+        var f = {
+            2: {
+                std: [325, 325],
+                alt: [160, 490]
+            },
+            3: {
+                std: [160, 160, 325],
+                alt: [160, 160, 325]
+            }
+        };
+
+        function m(e) {
+            var n = Math.max(1, parseInt(e.dn) || 1),
+                t = e.H - d.drop,
+                r = f[n];
+            if (685 === t && r) return ("alt" === e.dlay ? r.alt : r.std).slice();
+            for (var a = Math.floor((t - 35 * (n - 1)) / n), o = [], l = 0; l < n; l++) o.push(a);
+            return o
+        }
+
+        function b(n) {
+            for (var t = m(n), r = t.length, a = t.reduce(function(e, n) {
+                    return e + n
+                }, 0), o = r > 1 ? (n.H - d.drop - a) / (r - 1) : 0, l = d.drop - 2.5, i = [], s = [], u = 0; u < r; u++) i.push({
+                h: t[u],
+                top: l
+            }), l += t[u], u < r - 1 && (s.push(e(10 * (n.H - (l + o / 2))) / 10), l += o);
+            return {
+                fronts: i,
+                gap: e(10 * o) / 10,
+                mids: s
+            }
+        }
+
+        function w(n, t, r, a) {
+            if (c(n)) {
+                var o = u(n),
+                    l = function(n) {
+                        if (!c(n)) return [];
+                        var t = [{
+                            at: "top",
+                            h: d.top.h,
+                            d: d.top.d,
+                            fromBottom: e(10 * (n.H - d.top.h)) / 10
+                        }];
+                        return "drawers" === n.ft && b(n).mids.forEach(function(n) {
+                            t.push({
+                                at: "mid",
+                                h: d.mid.h,
+                                d: d.mid.d,
+                                fromBottom: e(10 * (n - d.mid.h / 2)) / 10
+                            })
+                        }), t
+                    }(n);
+                t.push({
+                    n: "Gola top profile — Häfele System B Plus, " + o[0] + " (cat. " + o[1] + ")",
+                    q: 1,
+                    l: e(r),
+                    w: "-",
+                    th: "-",
+                    m: "cut from 4.1m lengths — priced on quote",
+                    e: "-"
+                }), l.length > 1 && t.push({
+                    n: "Gola mid profile — Häfele System C Plus, " + o[0] + " (cat. " + o[2] + ")",
+                    q: l.length - 1,
+                    l: e(r),
+                    w: "-",
+                    th: "-",
+                    m: "cut from 4.1m lengths — priced on quote",
+                    e: "-"
+                }), t.push({
+                    n: "Gable notches for the Gola rail (both gables, front edge)",
+                    q: 2,
+                    l: l.map(function(e) {
+                        return e.at + " " + e.h + "×" + e.d + ("mid" === e.at ? " @" + e.fromBottom : "")
+                    }).join(", "),
+                    w: "-",
+                    th: "-",
+                    m: "cut on the CNC, R" + d.r + " inside corner",
+                    e: "-"
+                })
+            }
+            if (h(n)) {
+                var i = u(n);
+                t.push({
+                    n: "Gola vertical end profile — Häfele System D, " + i[0] + " (cat. " + i[3] + "), " + p(n) + " side",
+                    q: 1,
+                    l: e(a),
+                    w: "-",
+                    th: "-",
+                    m: "cut from a " + d.vLen + "mm length — priced on quote; needs a " + d.tallGap + "mm gap beside the tall",
+                    e: "-"
+                })
+            }
+        }
+
+        function g(e) {
+            if ("gola" === e.hdl && (!e.type || "base" === e.type)) return m(e);
+            var n = Math.max(1, parseInt(e.dn) || 1),
+                t = e.H - 5,
+                r = s[n];
+            if (715 === t && r) return ("alt" === e.dlay ? r.alt : r.std).slice();
+            for (var a = Math.floor((t - 5 * (n - 1)) / n), o = [], l = 0; l < n; l++) o.push(a);
+            return o
+        }
+
+        function k(e) {
+            return ("base" === e.type || "wall" === e.type) && e.W > 600 && "drawers" !== e.ft && (parseInt(e.upr) || 0) > 0
+        }
+
+        function B(n) {
+            var t = n.W,
+                r = n.cdw > 0 ? n.cdw : e(t / 2);
+            return e(Math.max(150, Math.min(t - 100, r)))
+        }
+        return {
+            parts: function(t) {
+                var r = t.W,
+                    a = t.H,
+                    o = t.D,
+                    l = t.t,
+                    s = t.bt,
+                    u = [];
+                if (!(r > 0 && a > 0 && o > 0 && l > 0)) return u;
+                var f = parseInt(t.shelves) || 0,
+                    m = t.back,
+                    b = t.setback,
+                    y = t.mat || "18mm board",
+                    S = t.bmat || "6mm board",
+                    M = t.void,
+                    H = e("inset" === m ? o - M - s : o),
+                    v = t.type,
+                    K = "yes" === t.sink;
+                if (h(t)) {
+                    var A = p(t);
+                    ["left", "right"].forEach(function(n) {
+                        u.push(n === A ? {
+                            n: "Side / Gable (" + n + ", set back " + d.tallSet + "mm at the front for the Gola profile)",
+                            q: 1,
+                            l: e(a),
+                            w: e(o - d.tallSet),
+                            th: l,
+                            m: y,
+                            e: "All round"
+                        } : {
+                            n: "Side / Gable (" + n + ")",
+                            q: 1,
+                            l: e(a),
+                            w: e(o),
+                            th: l,
+                            m: y,
+                            e: "All round"
+                        })
+                    })
+                } else u.push({
+                    n: "Side / Gable",
+                    q: 2,
+                    l: e(a),
+                    w: e(o),
+                    th: l,
+                    m: y,
+                    e: "All round"
+                });
+                "base" === v ? (u.push({
+                    n: "Top rail (back)",
+                    q: 1,
+                    l: e(r - 2 * l),
+                    w: 100,
+                    th: l,
+                    m: y,
+                    e: "Front & back"
+                }), K ? u.push({
+                    n: "Top rail (front, sink set-down)",
+                    q: 1,
+                    l: e(r - 2 * l),
+                    w: 150,
+                    th: l,
+                    m: y,
+                    e: "Front & back"
+                }) : c(t) || u.push({
+                    n: "Top rail (front)",
+                    q: 1,
+                    l: e(r - 2 * l),
+                    w: 100,
+                    th: l,
+                    m: y,
+                    e: "Front & back"
+                })) : u.push({
+                    n: "Top",
+                    q: 1,
+                    l: e(r - 2 * l),
+                    w: H,
+                    th: l,
+                    m: y,
+                    e: "Front & back"
+                }), u.push({
+                    n: "Bottom",
+                    q: 1,
+                    l: e(r - 2 * l),
+                    w: H,
+                    th: l,
+                    m: y,
+                    e: "Front & back"
+                }), "overlay" === m ? u.push({
+                    n: "Back (overlay)",
+                    q: 1,
+                    l: e(a),
+                    w: e(r),
+                    th: s,
+                    m: S,
+                    e: "None"
+                }) : "inset" === m && u.push({
+                    n: "Back (inset)",
+                    q: 1,
+                    l: e(a),
+                    w: e(r - 2 * l),
+                    th: s,
+                    m: S,
+                    e: "Top & bottom"
+                });
+                var C = t.interior,
+                    x = e(o - b - ("inset" === m ? M + s : "overlay" === m ? s : 0));
+                if ("wardrobe" === v) {
+                    var R, F = e((r - 3 * l) / 2),
+                        T = "double" === C ? 0 : parseInt(t.idr) || 0;
+                    if ("half" === C ? (u.push({
+                            n: "Centre divider",
+                            q: 1,
+                            l: e(a - 2 * l),
+                            w: H,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), f > 0 && u.push({
+                            n: "Shelf (adjustable)",
+                            q: f,
+                            l: F - 2,
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "All round"
+                        }), u.push({
+                            n: "Top shelf",
+                            q: 1,
+                            l: F - 2,
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Hanging rail",
+                            q: 1,
+                            l: F,
+                            w: "-",
+                            th: "-",
+                            m: "rail + 2 end sockets",
+                            e: "-"
+                        }), R = F) : "halfdbl" === C ? (u.push({
+                            n: "Centre divider",
+                            q: 1,
+                            l: e(a - 2 * l),
+                            w: H,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), f > 0 && u.push({
+                            n: "Shelf (adjustable)",
+                            q: f,
+                            l: F - 2,
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "All round"
+                        }), u.push({
+                            n: "Top shelf (hanging bay)",
+                            q: 1,
+                            l: F - 2,
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Middle shelf (double hang)",
+                            q: 1,
+                            l: F - 2,
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Hanging rail",
+                            q: 2,
+                            l: F,
+                            w: "-",
+                            th: "-",
+                            m: "rail + 2 end sockets each",
+                            e: "-"
+                        }), R = F) : "shelf" === C ? (f > 0 && u.push({
+                            n: "Shelf (adjustable)",
+                            q: f,
+                            l: e(r - 2 * l - 2),
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "All round"
+                        }), R = e(r - 2 * l)) : "double" === C ? (u.push({
+                            n: "Top shelf",
+                            q: 1,
+                            l: e(r - 2 * l - 2),
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Middle shelf (double hang)",
+                            q: 1,
+                            l: e(r - 2 * l - 2),
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Hanging rail",
+                            q: 2,
+                            l: e(r - 2 * l),
+                            w: "-",
+                            th: "-",
+                            m: "rail + 2 end sockets each",
+                            e: "-"
+                        }), R = e(r - 2 * l)) : (u.push({
+                            n: "Top shelf",
+                            q: 1,
+                            l: e(r - 2 * l - 2),
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Hanging rail",
+                            q: 1,
+                            l: e(r - 2 * l),
+                            w: "-",
+                            th: "-",
+                            m: "rail + 2 end sockets",
+                            e: "-"
+                        }), R = e(r - 2 * l)), T > 0) {
+                        var P = t.idrH || 200,
+                            W = t.gap || 3,
+                            G = T * P;
+                        u.push({
+                            n: "Internal drawer packer",
+                            q: 2,
+                            l: e(G),
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), u.push({
+                            n: "Internal drawer front",
+                            q: T,
+                            l: e(P - W),
+                            w: e(R - 2 * l - 2 * W),
+                            th: l,
+                            m: y,
+                            e: "All round"
+                        }), u.push({
+                            n: "Shelf over drawers",
+                            q: 1,
+                            l: e(R - 2),
+                            w: x,
+                            th: l,
+                            m: y,
+                            e: "Front & back"
+                        }), n[t.dsys] && "own" !== t.dsys ? i(t, T, P - W, R - 2 * l, u, "internal") : u.push({
+                            n: "Drawer boxes + runners",
+                            q: T,
+                            l: e(R - 2 * l),
+                            w: "-",
+                            th: "-",
+                            m: "not cut — supply to suit (e.g. Blum)",
+                            e: "-"
+                        })
+                    }
+                    if (t.led && "none" !== t.led) {
+                        var L = "left" === t.led || "right" === t.led ? t.led : "both";
+                        if (u.push({
+                                n: "both" === L ? "LED strip + profile (gables)" : "LED strip + profile (" + L + " gable)",
+                                q: "both" === L ? 2 : 1,
+                                l: e(a - 2 * l),
+                                w: "-",
+                                th: "-",
+                                m: ("both" === L ? "down both gables" : "down the " + L + " gable") + " — supply TBC; cable to driver via service void",
+                                e: "-"
+                            }), "gables_shelves" === t.led) {
+                            for (var N = 0, D = 0; D < u.length; D++) /shelf/i.test(u[D].n) && "-" !== u[D].w && (N += u[D].q);
+                            N && u.push({
+                                n: "LED strip + profile (shelves)",
+                                q: N,
+                                l: e(R - 2),
+                                w: "-",
+                                th: "-",
+                                m: "front edge of shelves — supply TBC",
+                                e: "-"
+                            })
+                        }
+                    }
+                } else if (k(t)) {
+                    u.push({
+                        n: "Mid upright (support)",
+                        q: 1,
+                        l: e(a - 2 * l),
+                        w: H,
+                        th: l,
+                        m: y,
+                        e: "Front & back"
+                    });
+                    var O = function(n) {
+                            var t = n.W,
+                                r = n.t || 18,
+                                a = r + 100 + r / 2,
+                                o = n.uprX > 0 ? n.uprX : "corner" !== n.ft || "base" !== n.type && "wall" !== n.type ? t / 2 : "left" === n.cbs ? t - B(n) : B(n);
+                            return e(Math.max(a, Math.min(t - a, o)))
+                        }(t),
+                        q = e(O - l / 2 - l) - 2,
+                        I = e(r - O - l / 2 - l) - 2;
+                    f > 0 && (Math.abs(O - r / 2) < 1 ? u.push({
+                        n: "Shelf (adjustable)",
+                        q: 2 * f,
+                        l: e((r - 3 * l) / 2) - 2,
+                        w: x,
+                        th: l,
+                        m: y,
+                        e: "All round"
+                    }) : (u.push({
+                        n: "Shelf (adjustable, left bay)",
+                        q: f,
+                        l: q,
+                        w: x,
+                        th: l,
+                        m: y,
+                        e: "All round"
+                    }), u.push({
+                        n: "Shelf (adjustable, right bay)",
+                        q: f,
+                        l: I,
+                        w: x,
+                        th: l,
+                        m: y,
+                        e: "All round"
+                    })))
+                } else f > 0 && u.push({
+                    n: "Shelf (adjustable)",
+                    q: f,
+                    l: e(r - 2 * l - 2),
+                    w: x,
+                    th: l,
+                    m: y,
+                    e: "All round"
+                });
+                var E = t.ft,
+                    U = (t.gap, t.fstyle || "mfc"),
+                    _ = t.shRw > 0 ? e(t.shRw) : 70,
+                    j = Math.max(1, Math.min(3, parseInt(t.shP) || 1)),
+                    V = 2 === j && t.shRc > 0 ? e(t.shRc) : 0,
+                    $ = "shaker" === U ? "5-pc MR MDF shaker (22/9, " + _ + "mm)" : "painted" === U ? "18mm MR MDF slab — painted" + (t.fmat && !/mfc|egger/i.test(t.fmat) ? ", " + t.fmat : ", colour TBC") : t.fmat || "18mm MFC",
+                    z = "shaker" === U && j > 1 ? "MR MDF shaker (22/9, " + _ + "mm) · " + j + " panels" + (V ? " · mid-rail c/l " + V + " from bottom" : "") : $;
+
+                function X(e) {
+                    return "shaker" === U && (e.pn = j, e.rw = _, e.rc = V, e.m = z), e
+                }
+
+                function Y(e) {
+                    return "shaker" === U && (e.pn = 1, e.rw = _, e.rc = 0), e
+                }
+                var J = "shaker" === U ? 22 : 18,
+                    Z = "shaker" === U || "painted" === U ? "-" : "All round",
+                    Q = "shaker" === U ? "Shaker door" : "painted" === U ? "Painted door" : "Door",
+                    ee = "shaker" === U ? "Shaker drawer front" : "painted" === U ? "Painted drawer front" : "Drawer front",
+                    ne = c(t) ? e(a - d.drop) : function(e) {
+                        return "gola" === e.hdl && "wall" === e.type && e.ft && "none" !== e.ft
+                    }(t) && t.gwl ? e(a - 5 + d.wallDrop) : e(a - 5),
+                    te = e(r - 3),
+                    re = e((r - 6) / 2);
+                if ("door1" === E) u.push(X({
+                    n: Q,
+                    q: 1,
+                    l: ne,
+                    w: te,
+                    th: J,
+                    m: $,
+                    e: Z
+                }));
+                else if ("door2" === E)
+                    if ("tall" === v) {
+                        var ae = a - 5 >= 1020 ? 715 : e((a - 10) / 2),
+                            oe = e(a - 10 - ae);
+                        u.push(X({
+                            n: Q + " (lower)",
+                            q: 1,
+                            l: ae,
+                            w: te,
+                            th: J,
+                            m: $,
+                            e: Z
+                        })), u.push(X({
+                            n: Q + " (upper)",
+                            q: 1,
+                            l: oe,
+                            w: te,
+                            th: J,
+                            m: $,
+                            e: Z
+                        }))
+                    } else u.push(X({
+                        n: Q,
+                        q: 2,
+                        l: ne,
+                        w: re,
+                        th: J,
+                        m: $,
+                        e: Z
+                    }));
+                else if ("drawers" === E) {
+                    for (var le = g(t), ie = {}, se = [], de = 0; de < le.length; de++) {
+                        var ue = le[de];
+                        ie[ue] || (ie[ue] = 0, se.push(ue)), ie[ue]++
+                    }
+                    for (var ce = 0; ce < se.length; ce++) u.push(Y({
+                        n: ee + (se.length > 1 ? " (" + se[ce] + ")" : ""),
+                        q: ie[se[ce]],
+                        l: se[ce],
+                        w: te,
+                        th: J,
+                        m: $,
+                        e: Z
+                    }));
+                    if ("wardrobe" !== v)
+                        if (n[t.dsys] && "own" !== t.dsys)
+                            for (var he = 0; he < se.length; he++) i(t, ie[se[he]], se[he], r - 2 * l, u, se.length > 1 ? "for " + se[he] + " front" : "");
+                        else i(t, le.length, le[0], r - 2 * l, u, "")
+                } else if ("corner" === E && ("base" === v || "wall" === v)) {
+                    var pe = B(t),
+                        fe = "left" === t.cbs ? "left" : "right";
+                    u.push(X({
+                        n: Q + " (corner)",
+                        q: 1,
+                        l: ne,
+                        w: e(pe - 3),
+                        th: J,
+                        m: $,
+                        e: Z
+                    })), "yes" === t.cpost && u.push({
+                        n: "Corner post (L-shape: face + return)",
+                        q: 2,
+                        l: e(a),
+                        w: e(t.cpw > 0 ? t.cpw : 70),
+                        th: l,
+                        m: "finish TBC",
+                        e: "Front edge"
+                    }), u.push({
+                        n: "Blanking panel (" + fe + ", corner)",
+                        q: 1,
+                        l: ne,
+                        w: e(r - pe - 3),
+                        th: "shaker" === U ? 18 : J,
+                        m: "shaker" === U ? "18mm MR MDF (plain, to paint)" : $,
+                        e: "shaker" === U || "painted" === U ? "-" : Z
+                    })
+                }
+                var me = t.leg;
+                me > 0 && "wall" !== v && "no" !== t.plinth && u.push({
+                    n: "Kicker / plinth",
+                    q: 1,
+                    l: e(r),
+                    w: e(me),
+                    th: l,
+                    m: y,
+                    e: "Long edges"
+                });
+                var be = me > 0 && "wall" !== v ? me : 0,
+                    we = t.ep,
+                    ge = "both" === we ? 2 : "left" === we || "right" === we ? 1 : 0;
+                ge > 0 && u.push({
+                    n: "End panel (decor)",
+                    q: ge,
+                    l: e(a + be + (be > 0 ? 20 : 0)),
+                    w: e(o + 40),
+                    th: l,
+                    m: "finish TBC",
+                    e: "All round"
+                }), w(t, u, r, a);
+                var ke = t.fil,
+                    Be = "both" === ke ? 2 : "left" === ke || "right" === ke ? 1 : 0,
+                    ye = t.fw || 100;
+                return Be > 0 && u.push({
+                    n: "Filler (L-shape: face + return)",
+                    q: 2 * Be,
+                    l: e(a + be),
+                    w: e(ye),
+                    th: l,
+                    m: "finish TBC",
+                    e: "Front edge"
+                }), u
+            },
+            DSYS: n,
+            drStack: g,
+            hasUpr: k,
+            GOLA: d,
+            golaFronts: b,
+            golaFin: u
+        }
+    }();
+
+<\/script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T=18,SHEET=2800;
+const DEF={carcass:'H1367 ST40',baseH:780,baseD:520,rail:100,tallH:2130,tallD:530,robeD:560,wallH:720,wallD:350,wallUp:1450,back:'screw',cab:true,fixWith:'cab',fixSet:0,pins:'pos',pinIn:37,shelfSet:40,gap:4,doors:'same',doorBoard:'U767 PM',legs:150,kickH:'',plinth:'door',top:'rails',endBoard:'door',scribe:20,islBack:'panel',islEnds:'yes'};
+const RUNS={wall:'Wall run',isl:'Island',islb:'Island back side'};
+const APP={single:{n:'Single oven',a:[600]},compact:{n:'Oven + compact over (microwave / combi)',a:[600,455]},double:{n:'Double oven',a:[890]},two:{n:'Two single ovens',a:[600,600]},micro:{n:'Compact only',a:[455]}};
+const TYPES={
+ base:{n:'Base unit',d:'Doors, shelves',W:600,adj:1,row:'floor'},
+ sink:{n:'Sink base',d:'No shelf, half back',W:1000,row:'floor'},
+ drawer:{n:'Drawer base',d:'Drawer fronts',W:800,dr:3,row:'floor'},
+ dw:{n:'Appliance space',d:'Dishwasher door, top or rails',W:600,row:'floor'},
+ tall:{n:'Tall larder',d:'Fixed shelf at worktop height',W:600,adj:4,fix:1,row:'floor'},
+ oven:{n:'Tall oven housing',d:'Oven height and size to suit',W:600,adj:1,row:'floor'},
+ robe:{n:'Wardrobe',d:'Top shelf and hanging rail',W:1000,fix:1,row:'floor'},
+ wall:{n:'Wall unit',d:'Doors, shelves',W:600,adj:1,row:'wall'},
+ open:{n:'Open shelf unit',d:'Bookcase, no doors',W:800,adj:4,row:'floor'},
+ panel:{n:'End panel',d:'Decor end on its own, to the floor',W:560,row:'floor'},
+ filler:{n:'Filler',d:'Face piece between units',W:100,row:'floor'}
+};
+const FRONTS=['base','sink','wall','tall','robe'];
+const SHELVED=['base','wall','tall','oven','robe','open'];
+let S=null,mine=[],view='front',addRun='wall';
+
+const fresh=()=>({ref:'',set:{...DEF},units:[],sel:-1,nid:1});
+const save=()=>queueSave();
+function inView(e,dlg){let f=null;try{f=window.frameElement}catch(x){}if(!f)return;const r=f.getBoundingClientRect(),vh=parent.innerHeight,top=Math.max(0,-r.top);e.style.position='absolute';if(dlg){e.style.inset='auto 0 auto 0';e.style.top=top+'px';e.style.height=vh+'px'}else{e.style.bottom='auto';e.style.top=(top+vh-80)+'px'}}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';inView(e);clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3400)}
+function mk(type,W,name,extra){const t=TYPES[type];return {id:S.nid++,type,name:name||t.n,W:W||t.W,H:'',D:'',adj:t.adj??0,fix:t.fix??0,adjPos:'',fixPos:'',dr:t.dr??0,doors:'',dm:'job',ends:'none',fl:'none',fw:50,upr:0,run:addRun,cfg:'single',ob:850,under:'door',...(extra||{})}}
+const num=v=>+v||0;
+/* ---------- server: logins, the job being built, orders ---------- */
+const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK='tce-trade-cab-token';
+let ME=null,ORDERS=[],saveT=0,loaded=false,sending=false;
+async function api(action,data){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:localStorage.getItem(TK)||''},data||{}))});
+ let j={};try{j=await r.json()}catch(e){}
+ if(r.status===401&&action!=='login'&&action!=='setup'){localStorage.removeItem(TK);loaded=false;showGate()}
+ if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
+function showGate(setup){$('gate').classList.remove('hide');$('loading').classList.add('hide');$('loginForm').classList.toggle('hide',!!setup);$('setupForm').classList.toggle('hide',!setup)}
+function udesc(u){const d=dims(u),t=TYPES[u.type];return `${u.name} (${t?t.n:u.type}) ${u.W}${['dw','panel','filler'].includes(u.type)?' x '+d.H:' x '+d.H+' x '+d.D}, ${RUNS[u.run]||''}`}
+function unitsOut(){return S.units.map((u,i)=>({...u,ref:'U'+(i+1),desc:udesc(u),qty:1}))}
+const unitIn=w=>{const {ref,desc,qty,...k}=w;return k};
+function queueSave(){if(!loaded)return;clearTimeout(saveT);$('saved').textContent='Saving…';saveT=setTimeout(saveNow,1200)}
+async function saveNow(){clearTimeout(saveT);if(!loaded)return;try{await api('draft_set',{walls:unitsOut(),extra:{v:1,ref:S.ref||'',set:S.set,nid:S.nid,runLen:S.runLen||null,mine}});$('saved').textContent='Saved'}catch(e){$('saved').textContent='Not saved'}}
+async function enter(me){if(!me||(me.range&&me.range!=='cabinets')){loaded=false;localStorage.removeItem(TK);showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
+ let d=null;try{d=await api('draft_get')}catch(e){if(!localStorage.getItem(TK))return}
+ const x=d&&d.extra;
+ if(x&&x.set){S={ref:x.ref||'',set:{...DEF,...x.set},units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
+ else{S=fresh();mine=[]}
+ S.nid=Math.max(S.nid||1,1+Math.max(0,...S.units.map(u=>+u.id||0)));S.sel=S.units[0]?S.units[0].id:-1;
+ hist=[];$('undo').disabled=true;init3d();render();loaded=true;$('saved').textContent=d&&d.at?'Saved':'';$('gate').classList.add('hide');loadOrders()}
+async function loadOrders(){try{ORDERS=(await api('orders')).orders||[]}catch(e){ORDERS=[]}renderLib()}
+const fdate=s=>{try{return new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(e){return ''}};
+function showOrders(){$('olist').innerHTML=ORDERS.length?ORDERS.map((o,i)=>`<div><span><b>${esc(o.ref)}</b> · ${fdate(o.date)} · ${o.walls} unit${o.walls===1?'':'s'}</span><span class="row"><span class="tag">${esc(o.st)}</span>${Array.isArray(o.w)&&o.w.length?`<button data-copyorder="${i}">Copy into a new job</button>`:''}</span></div>`).join(''):'<p class="mut">No orders yet.</p>';$('ordersDlg').classList.remove('hide');inView($('ordersDlg'),1)}
+function copyOrder(i){const o=ORDERS[i];if(!o||!Array.isArray(o.w))return;push();S.units=o.w.map(w=>({...mk(w.type||'base'),...unitIn(w),id:S.nid++}));S.sel=S.units[0]?S.units[0].id:-1;S.ref='';addRun='wall';render();toast(`Copied ${o.ref}. Change what's different and send. Undo puts your job back.`)}
+/* ---------- the order: cutlist for the saw + CNC data (tce-cabinet-job) ---------- */
+const ebOf=e=>{e=e||'';const l=(e.match(/L/g)||[]).length,w=(e.match(/W/g)||[]).length;return {L1:l>0,L2:l>1,W1:w>0,W2:w>1}};
+function matOf(b){b=String(b||'');const m=/^(\d+)mm MR MDF/.exec(b);if(m)return `MR MDF ${m[1]}mm`;return /^egger\b/i.test(b)?b:`Egger ${b} 18mm`}
+const grainOf=b=>/MDF/i.test(b)||/^(W|U)\d/i.test(String(b).replace(/^egger\s+/i,''))?'N':'L';
+const CJTYPE={base:'base',sink:'base',drawer:'drawer base',wall:'wall',tall:'tall',oven:'tall',robe:'tall',open:'open'};
+function roleOf(n){if(n==='Gable')return 'end';if(/^Top rail \(back/.test(n))return 'top back rail';if(/^Top rail \(front/.test(n))return 'top front rail';if(n==='Top')return 'top';if(n==='Bottom')return 'bottom';if(/^Back \(/.test(n))return 'back';
+ if(/^Mid upright|^Centre divider/.test(n))return 'divider';if(/^Door|^Dishwasher door/.test(n))return 'door';if(/^Drawer front/.test(n))return 'drawer front';if(/shelf|shelves/i.test(n))return 'shelf';return 'other'}
+function buildOrder(){const s=S.set,parts=[],cabs=[],cp=[];let pid=0;const R=Math.round;
+ S.units.forEach((u,i)=>{const n=i+1,P=parts_(u),{H,D}=dims(u),cid='U'+n,std=!!CJTYPE[u.type]&&u.type!=='oven',sl=SHELVED.includes(u.type)&&u.type!=='oven'?shelves(u):{fixP:[],adjP:[]};
+  for(const p of P)parts.push({label:`U${n} ${p.n}`,l:p.l,w:p.w,qty:p.q,mat:matOf(p.b),grain:grainOf(p.b),eb:ebOf(p.eb)});
+  if(!CJTYPE[u.type]||!s.cab)return;
+  let nd=0,ndr=0,adj=0,fx=0;P.forEach(p=>{const r=roleOf(p.n);if(r==='door')nd+=p.q;if(r==='drawer front')ndr+=p.q;if(r==='shelf'){if(/adjustable/i.test(p.n))adj+=p.q;else fx+=p.q}});
+  const cab={cabinetId:cid,name:`U${n} ${u.name}`,type:CJTYPE[u.type],subtype:u.type,width:num(u.W),height:H,depth:D,carcass:{material:matOf(s.carcass),thickness:T},
+   back:s.back==='screw'?{fit:'overlay',thickness:T}:{fit:'inset',thickness:T,setIn:0},adjustableShelves:ndr?0:sl.adjP.length,fixedShelves:fx,
+   doors:nd?{count:nd,hinge:nd>1?'pair':(u.hinge||'left'),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
+   drawers:ndr?{count:ndr,runner:null,supplied:'customer'}:{count:0,runner:null},mounting:u.type==='wall'?'hanging':'legs',handle:'not specified'};
+  if(sl.adjP.length&&!ndr)cab.shelfPositions=sl.adjP;
+  if(s.pins==='sys32')cab.shelfPins='32mm system full height (drill by hand for now)';
+  if(!std)cab.machining='manual — appliance housing, parts listed for cutting only';
+  cabs.push(cab);
+  let fixI=0;
+  for(const p of P){const role=std?roleOf(p.n):'other',q=Math.max(1,p.q);
+   for(let k=0;k<q;k++){let r=role;if(role==='end')r=k===0?'left end':'right end';
+    const o={partId:'P'+(++pid),cabinetId:cid,role:r,name:`U${n} ${p.n}`,length:R(p.l),width:R(p.w),thickness:/22mm/.test(p.b)?22:T,material:matOf(p.b),grain:'length',edging:{...ebOf(p.eb),type:/MDF/.test(p.b)?'none':'1mm ABS'}};
+    if(r==='shelf'){o.shelfType=/adjustable/i.test(p.n)?'adjustable':'fixed';if(o.shelfType==='fixed'&&p.n.startsWith('Fixed shelf')){const at=sl.fixP[Math.floor(fixI/(q/Math.max(1,sl.fixP.length)))];fixI++;if(at>0)o.position=at}}
+    if(r==='divider'){o.position=R((num(u.W)-2*T)/2);o.fixing=u.type==='base'||u.type==='sink'||u.type==='drawer'?'screw':'tenso'}
+    if(r==='door')o.hinge=nd>1?(k%2===0?'left':'right'):(u.hinge||'left');
+    cp.push(o)}}});
+ runParts().forEach(p=>parts.push({label:p.n.replace(/ \(.*$/,''),l:p.l,w:p.w,qty:p.q,mat:matOf(p.b),grain:grainOf(p.b),eb:ebOf(p.eb)}));
+ const cabinetJob=cabs.length?{format:'tce-cabinet-job',version:1,construction:'Cabineo',source:'trade-portal-cabinets',job:'',customer:'',date:new Date().toISOString().slice(0,10),cabinets:cabs,parts:cp}:null;
+ return {parts:parts.filter(p=>p.l>0&&p.w>0),cabinetJob}}
+function openSend(){if(!S.units.length){toast('Add some units first');return}const o=buildOrder();$('sendRef').value=S.ref||'';$('sendErr').classList.add('hide');
+ const pc=o.parts.reduce((a,p)=>a+p.qty,0);$('sendSum').innerHTML=`${S.units.length} units, ${pc} parts to cut${o.cabinetJob?', Cabineo and shelf pin holes drilled on the CNC':''}. It goes straight to TCE and you get an email with the order number.`;
+ $('sendDlg').classList.remove('hide');inView($('sendDlg'),1);$('sendRef').focus({preventScroll:true})}
+async function doSend(){if(sending)return;const ref=$('sendRef').value.trim();if(!ref){$('sendErr').textContent='Give it your job ref first.';$('sendErr').classList.remove('hide');return}
+ S.ref=ref;$('ref').value=ref;const o=buildOrder();sending=true;$('sendGo').disabled=true;$('sendGo').textContent='Sending…';
+ try{const r=await api('order',{walls:unitsOut(),parts:o.parts,cabinetJob:o.cabinetJob,jobRef:ref,notes:$('sendNotes').value,build:S.set});
+  $('sendDlg').classList.add('hide');$('sendNotes').value='';S.units=[];S.sel=-1;S.ref='';hist=[];$('undo').disabled=true;render();await saveNow();loadOrders();
+  toast(`Sent. Order ${r.ref} is with TCE${r.mail&&r.mail.you==='sent'?', and we\'ve emailed you':''}.`)}
+ catch(e){$('sendErr').textContent=e.message||'Could not send. Try again or call TCE.';$('sendErr').classList.remove('hide')}
+ finally{sending=false;$('sendGo').disabled=false;$('sendGo').textContent='Send order'}}
+function dims(u){const s=S.set,t=u.type;let H,D;
+ if(['base','sink','drawer','dw'].includes(t)){H=s.baseH;D=s.baseD}
+ else if(t==='wall'){H=s.wallH;D=s.wallD}
+ else if(t==='robe'){H=s.tallH;D=s.robeD}
+ else if(t==='open'){H=s.tallH;D=300}
+ else if(t==='panel'){H=s.baseH+num(s.legs)+num(s.scribe);D=num(u.W)}
+ else if(t==='filler'){H=s.baseH;D=T}
+ else {H=s.tallH;D=s.tallD}
+ return {H:num(u.H)||H,D:num(u.D)||D}}
+function onLegs(u){return u.type!=='wall'}
+/* kicker (plinth) height: its own setting, e.g. 160 legs with a 150 kicker; blank = legs less 5 */
+function kickH(){const s=S.set;return num(s.kickH)||Math.max(0,num(s.legs)-5)}
+/* solid top or 2 rails: job setting, each base / drawer base / appliance space can change it; sinks keep rails */
+function topOf(u){if(u.type==='sink')return 'rails';const v=u.top&&u.top!=='job'?u.top:S.set.top;return v||'rails'}
+function board(kind,u){const s=S.set,m=u&&u.dm!=='job'?u.dm:s.doors;
+ if(kind==='end'&&s.endBoard==='carcass')return {b:s.carcass,eb:1,c:'#d6c09a'};
+ if(m==='same'||(m==='none'&&kind!=='door'))return {b:s.carcass,eb:1,c:'#d6c09a'};
+ if(m==='egger')return {b:s.doorBoard,eb:1,c:'#8e9c8e'};
+ if(m==='mdf18')return {b:'18mm MR MDF (paint)',eb:0,c:'#ece9e2'};
+ if(m==='mdf22')return {b:'22mm MR MDF (paint)',eb:0,c:'#ece9e2'};
+ return null}
+function nDoors(u){return num(u.doors)||(u.W>600?2:1)}
+function cabN(w){return w<=160?1:w<=450?2:3}
+/* inside height of a unit (top of bottom panel to underside of top / rails) */
+function inside(u){const {H}=dims(u);return H-2*T}
+function spread(n,h){const a=[];for(let k=1;k<=n;k++)a.push(Math.round(h*k/(n+1)));return a}
+function posList(str,n,h){const p=String(str||'').split(/[ ,;]+/).map(Number).filter(x=>x>0&&x<h);return p.length?p.slice(0,n).concat(spread(n,h).slice(p.length)).slice(0,n):spread(n,h)}
+/* shelf layout: fixed and adjustable positions measured from top of bottom panel to top of shelf */
+function shelves(u){const ih=inside(u),s=S.set;let fixP=[],adjP=[];
+ if(u.type==='oven'){const o=ovenLayout(u);return {fixP:[],adjP:posList(u.adjPos,num(u.adj),ih).filter(()=>false).concat(o.adjP),ih}}
+ const nf=num(u.fix),na=num(u.adj);
+ if(u.type==='tall'&&nf>0&&!u.fixPos){fixP=[s.baseH-T].concat(spread(nf-1,ih).slice(0,0));if(nf>1)fixP=fixP.concat(spread(nf-1,ih-s.baseH).map(v=>v+s.baseH))}
+ else if(u.type==='robe'&&nf>0&&!u.fixPos)fixP=[ih-300].concat(nf>1?spread(nf-1,ih-300):[]);
+ else fixP=posList(u.fixPos,nf,ih);
+ const fs=[0,...fixP.slice().sort((a,b)=>a-b),ih];
+ if(u.adjPos)adjP=posList(u.adjPos,na,ih);else{let left=na;const gaps=[];for(let i=0;i<fs.length-1;i++)gaps.push([fs[i],fs[i+1]]);const tot=gaps.reduce((a,g)=>a+g[1]-g[0],0);gaps.forEach((g,i)=>{const k=i===gaps.length-1?left:Math.min(left,Math.round(na*(g[1]-g[0])/tot));left-=k;adjP.push(...spread(k,g[1]-g[0]-(i?T:0)).map(v=>v+g[0]+(i?T:0)))})}
+ return {fixP,adjP,ih}}
+/* oven housing: appliance apertures, bottom of the lowest one measured from the floor */
+function ovenLayout(u){const s=S.set,{H}=dims(u),ap=APP[u.cfg]||APP.single,base=num(u.ob)-s.legs,ih=H-2*T;
+ const sh=[];let y=base-T;const ap2=[];
+ sh.push(y);y+=T;for(const a of ap.a){ap2.push([y,a]);y+=a;sh.push(y);y+=T}
+ const topSpace=H-T-y;const adjP=spread(num(u.adj),topSpace).map(v=>v+y-T);
+ return {sh:sh.map(v=>v-T+T),ap:ap2,underH:base-T,topY:y,topH:topSpace,adjP,ok:base>T+100&&topSpace>=0}}
+/* unit construction comes from the cabinet / kitchen builder engine (TCBENG.parts), the account's own build settings on top */
+const EBMAP={'All round':'LLWW','Front & back':'LL','Long edges':'LL','Top & bottom':'WW','Front edge':'L','Top edge':'L','None':''};
+function engType(t){return ['base','sink','drawer'].includes(t)?'base':t==='wall'?'wall':t==='robe'?'wardrobe':'tall'}
+function engCfg(u){const s=S.set,{H,D}=dims(u),t=u.type,ov=s.back==='screw';
+ const sl=SHELVED.includes(t)&&t!=='oven'?shelves(u):{adjP:[]};
+ return {type:engType(t),W:num(u.W),H,D,t:T,bt:T,back:ov?'overlay':'inset',void:0,setback:Math.max(0,num(s.shelfSet)-T),
+  shelves:t==='robe'&&u.inside!=='shelf'&&u.inside!=='half'&&u.inside!=='halfdbl'?0:sl.adjP.length,sink:t==='sink'?'yes':'no',interior:u.inside||'rail',
+  ft:'none',upr:num(u.upr)?1:0,leg:onLegs(u)?s.legs:0,plinth:'no',ep:u.ends,fil:u.fl,fw:num(u.fw)||50,mat:s.carcass,bmat:s.carcass,dsys:'own'}}
+function innerD(u){const {D}=dims(u);return S.set.back==='screw'?D:D-T}
+function parts(u){const s=S.set,{H,D}=dims(u),W=num(u.W),ins=W-2*T,t=u.type,P=[],cb=s.carcass,dmB=board('door',u),eB=board('end',u),g=num(s.gap);
+ const add=(n,l,w,q,b,eb,fx,k)=>{if(q>0&&l>0&&w>0)P.push({n,l:Math.round(l),w:Math.round(w),q,b,eb,fx:fx||'',k:k||'part'})};
+ const jn=w=>s.cab?`${cabN(w)*2} Cabineo`:'screws';
+ const fixJ=w=>s.fixWith==='cab'&&s.cab?`${cabN(w)*2} Cabineo`:s.fixWith==='dowel'?`${cabN(w)*2+2} dowels`:'screwed through gables';
+ const door=(h,w,q,n,ex)=>{if(dmB)add(n||'Door',h,w,q,dmB.b,dmB.eb?'LLWW':'',ex||'hinge cups','door')};
+ const isCase=!['dw','panel','filler'].includes(t);
+ if(isCase){
+  let botW=innerD(u);const c=engCfg(u),E=TCBENG.parts(c),sl=SHELVED.includes(t)&&t!=='oven'?shelves(u):{fixP:[],adjP:[]};
+  const myUpr=num(u.upr)&&W>600&&['tall','open'].includes(t);
+  for(const p of E){if(!(+p.l>0)||!(+p.w>0))continue;
+   let n=p.n,l=+p.l,w=+p.w,q=p.q,b=p.m,eb=EBMAP[p.e]??'LLWW',fx='',k='part';
+   if(n==='Bottom')botW=w;
+   if(/^Top rail/.test(n)&&topOf(u)==='solid')continue;
+   if(/^Side \/ Gable/.test(n)){n='Gable';fx=[s.cab?'Cabineo holes':'',sl.adjP.length?(s.pins==='sys32'?'pin holes 32mm system, 2 rows':`pin holes at ${sl.adjP.length} shel${sl.adjP.length>1?'ves':'f'}, 2 rows`):''].filter(Boolean).join(', ');k='gable'}
+   else if(/^Top rail/.test(n)){if(!/sink/.test(n))w=num(s.rail)||w;fx=jn(w)}
+   else if(n==='Top'||n==='Bottom'||/^Top shelf|^Middle shelf|^Shelf over/.test(n))fx=jn(w);
+   else if(/^Back/.test(n)){n=c.back==='overlay'?'Back (screwed on)':'Back (set in)';b=cb;fx=c.back==='overlay'?'screws':(s.cab?'2 Cabineo':'');eb=c.back==='overlay'?'':'WW'}
+   else if(/^Mid upright|^Centre divider/.test(n))fx=jn(w)+(sl.adjP.length?', pin holes both faces':'');
+   else if(/^Shelf \(adjustable/.test(n)){fx='sits on 4 pins';if(myUpr){q*=2;l=Math.round((W-3*T)/2)-2}}
+   else if(/^End panel/.test(n)){n=`Decor end (${u.ends==='both'?'both sides':u.ends})`;b=eB.b;eb=eB.eb?'LLWW':'';fx='screwed from inside';k='end'}
+   else if(/^Filler/.test(n)){n=`Filler to wall (${u.fl}), face + return`;b=eB.b;eb=eB.eb?'L':'';fx='L-shape, screwed together';k='end'}
+   else if(/rail$|Hanging rail|Drawer boxes/.test(n)||p.w==='-'){continue}
+   add(n,l,w,q,b,eb,fx,k)}
+  if(['base','drawer'].includes(t)&&topOf(u)==='solid')add('Top',ins,botW,1,cb,'LL',jn(botW));
+  if(myUpr)add('Mid upright',H-2*T,innerD(u),1,cb,'LL',jn(D)+(sl.adjP.length?', pin holes both faces':''));
+  const fd=innerD(u)-num(s.fixSet),bayW=(myUpr||(num(u.upr)&&W>600&&['base','wall'].includes(t)))?Math.round((W-3*T)/2):ins,bq=bayW<ins?2:1;
+  if(t==='oven'){const o=ovenLayout(u);add('Oven shelves (fixed)',ins,innerD(u),o.sh.length,cb,'LL',fixJ(D));if(o.adjP.length)add('Shelf (adjustable)',ins-2,innerD(u)-num(s.shelfSet)+(s.back==='screw'?0:T),o.adjP.length,cb,'LLWW','sits on 4 pins')}
+  if(sl.fixP.length&&t!=='robe')add(t==='tall'&&!u.fixPos?'Fixed shelf (one at worktop height)':'Fixed shelf',bayW,fd,sl.fixP.length*bq,cb,'LL',fixJ(fd));
+  /* fronts: the door gap all round (job setting), arranged the way the builders do it */
+  if(t==='drawer'){const n=num(u.dr)||3,fh=Math.floor((H-g*n)/n);if(dmB)add('Drawer front',fh,W-g,n,dmB.b,dmB.eb?'LLWW':'','handle holes','door')}
+  else if(t==='oven'){const o=ovenLayout(u),under=o.underH+T-g;if(dmB){if(u.under==='drawers')add('Drawer front under oven',Math.floor((under-g)/2),W-g,2,dmB.b,dmB.eb?'LLWW':'','','door');else door(under,W-g,1,'Door under oven');if(o.topH>100)door(o.topH+T-g,W-g,1,'Door over oven')}}
+  else if(FRONTS.includes(t)){const n=nDoors(u),dw=n===1?W-g:Math.floor((W-n*g)/n),dn=n===1?'Door':'Door (pair)';
+   if((t==='tall'||t==='robe')&&u.split!=='one'&&H>1400){const lo=s.baseH-g,up=H-g-lo-g;door(lo,dw,n,dn+', lower');door(up,dw,n,dn+', upper')}
+   else door(H-g,dw,n,dn)}
+ }
+ if(t==='dw'&&dmB)add('Dishwasher door',H-g,W-g,1,dmB.b,dmB.eb?'LLWW':'','','door');
+ if(t==='dw'){const tp=topOf(u),dd=innerD(u);if(tp==='solid')add('Top over appliance space',W,dd,1,cb,'LL','fixed to the units either side');else if(tp==='rails')add('Rail over appliance space',W,num(s.rail),2,cb,'LL','fixed to the units either side')}
+ if(t==='panel')add('End panel',H,D,1,eB.b,eB.eb?'LLWW':'','screwed to the unit beside it','end');
+ if(t==='filler')add('Filler',H,W,1,eB.b,eB.eb?'LL':'','','end');
+ return P}
+const parts_=u=>parts(u);
+function runParts(){const s=S.set,P=[],add=(n,l,w,q,b,eb,fx)=>P.push({n,l:Math.round(l),w:Math.round(w),q,b,eb,fx,k:'run'});
+ const kb=s.plinth==='door'?(board('end',{dm:'job'})||{b:s.carcass,eb:1}):{b:s.carcass,eb:1};
+ const split=(len)=>{const n=Math.ceil(len/SHEET);return {n,l:Math.ceil(len/n)}};
+ for(const r of Object.keys(RUNS)){const us=S.units.filter(u=>u.run===r&&TYPES[u.type].row==='floor'&&u.type!=='panel');if(!us.length)continue;
+  let len=us.reduce((a,u)=>a+num(u.W)+(u.fl!=='none'?num(u.fw):0)+(u.ends==='both'?2*T:u.ends!=='none'?T:0),0);
+  if(r==='isl'&&s.islEnds==='yes')len+=2*T;
+  if(s.plinth!=='no'&&s.legs>0){let kl=len;if(r==='isl'){const d=islDepth();kl=len*(s.islBack==='panel'||hasBack()?2:1)+2*d}const k=split(kl);add(`Kicker, ${RUNS[r].toLowerCase()} (${Math.round(kl)} total, cut to fit)`,k.l,kickH(),k.n,kb.b,kb.eb?'LL':'','')}
+  if(r==='isl'){const d=islDepth(),eb=board('end',{dm:'job'});const hh=s.baseH+s.legs;
+   if(s.islEnds==='yes')add('Island decor end (both ends)',hh,d,2,eb.b,eb.eb?'LLWW':'','screwed from inside');
+   if(s.islBack==='panel'&&!hasBack()){const k=split(len);add('Island back panel'+(k.n>1?` (${k.n} pieces, joint on a gable)`:''),k.l,hh-(s.plinth!=='no'?s.legs:0),k.n,eb.b,eb.eb?'LLWW':'','screwed through the backs')}}}
+ return P}
+function hasBack(){return S.units.some(u=>u.run==='islb')}
+function islDepth(){const s=S.set,f=S.units.filter(u=>u.run==='isl'),b=S.units.filter(u=>u.run==='islb');const d=a=>a.length?Math.max(...a.map(u=>dims(u).D+(s.back==='screw'?T:0)+T)):0;return d(f)+(b.length?d(b):(s.islBack==='panel'?T:0))}
+function joints(P){return P.reduce((a,p)=>{const m=/(\d+) Cabineo/.exec(p.fx);if(m)a.cab+=+m[1]*p.q;const d=/(\d+) dowels/.exec(p.fx);if(d)a.dow+=+d[1]*p.q;if(/4 pins/.test(p.fx))a.pins+=4*p.q;if(/hinge cups/.test(p.fx))a.hinge+=(p.l>1500?4:p.l>900?3:2)*p.q;return a},{cab:0,dow:0,pins:0,hinge:0})}
+
+function renderDraw(){
+ const s=S.set;$('v_front').classList.toggle('on',view==='front');$('v_inside').classList.toggle('on',view==='inside');
+ $('drawHint').textContent=view==='front'?'Click a unit to edit it, drag it to move it. End panels and fillers are drawn darker, the kicker as a strip under the units.':'Doors off. Solid lines are fixed shelves, dashed are adjustable, dots are pin holes and amber dots are Cabineo joints.';
+ if(!S.units.length){$('draw').innerHTML='<div class="empty">The drawing appears when you add units.</div>';return}
+ const rows=[{r:addRun,us:S.units.filter(u=>u.run===addRun)}].filter(x=>x.us.length);
+ if(!rows.length){$('draw').innerHTML=`<div class="empty">Nothing on the ${RUNS[addRun].toLowerCase()} yet. Pick a unit on the left and it drops in here.</div>`;return}
+ let out='';
+ for(const {r,us} of rows){const items=[];let x=0,xw=0;
+  {let c=0;for(const u of us){if(['base','sink','drawer','dw'].includes(u.type)){xw=c;break}if(TYPES[u.type].row!=='wall')c+=num(u.W)+(u.ends==='left'||u.ends==='both'?T:0)+(u.fl==='left'?num(u.fw):0)}}
+  if(r==='isl'&&s.islEnds==='yes')x=T;
+  for(const u of us){const d=dims(u),W=num(u.W),wall=TYPES[u.type].row==='wall';let cx=wall?xw:x;
+   const lE=u.ends==='left'||u.ends==='both',rE=u.ends==='right'||u.ends==='both',lF=u.fl==='left',rF=u.fl==='right';
+   if(lF){items.push({k:'fill',x:cx,W:num(u.fw),y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=num(u.fw)}
+   if(lE){items.push({k:'end',x:cx,W:T,y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=T}
+   const y=wall?s.wallUp:(u.type==='panel'?0:s.legs),iw=u.type==='panel'?T:W;
+   items.push({k:'u',u,x:cx,W:iw,y,H:u.type==='dw'?s.baseH:d.H});cx+=iw;
+   if(rE){items.push({k:'end',x:cx,W:T,y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=T}
+   if(rF){items.push({k:'fill',x:cx,W:num(u.fw),y:onLegs(u)?0:s.wallUp,H:d.H+(onLegs(u)?s.legs:0)});cx+=num(u.fw)}
+   if(wall)xw=cx;else x=cx}
+  if(r==='isl'&&s.islEnds==='yes'){items.push({k:'end',x:0,W:T,y:0,H:s.baseH+s.legs});items.push({k:'end',x,W:T,y:0,H:s.baseH+s.legs});x+=T}
+  const totW=Math.max(x,xw,600),top=Math.max(...items.map(r=>r.y+r.H),r==='wall'?2400:1000)+120,pad=80,Y=v=>top-v;let g='';
+  g+=`<line x1="${-pad}" x2="${totW+pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-width="6" opacity=".5"/>`;
+  if(s.plinth!=='no'&&s.legs>0){const fl=items.filter(it=>it.k==='u'&&onLegs(it.u)&&it.u.type!=='panel');if(fl.length){const x0=Math.min(...fl.map(i=>i.x)),x1=Math.max(...fl.map(i=>i.x+i.W));g+=`<rect x="${x0}" y="${Y(kickH())}" width="${x1-x0}" height="${kickH()}" fill="${(board('end',{dm:'job'})||{c:'#999'}).c}" stroke="#2b3d38" stroke-width="3" opacity=".9"/>`}}
+  for(const it of items){if(it.k!=='u'){g+=`<rect x="${it.x}" y="${Y(it.y+it.H)}" width="${it.W}" height="${it.H}" fill="${it.k==='end'?'#5b4a32':'#7d6a4c'}" stroke="#2b3d38" stroke-width="3"/>`;continue}
+   const u=it.u,r2=it;
+   if(r2.W<120||r2.H<150){const sel=S.sel===u.id,ec=u.type==='panel'?'#5b4a32':'#7d6a4c';g+=`<g data-u="${u.id}" style="cursor:pointer"><rect x="${r2.x-30}" y="${Y(r2.y+r2.H)}" width="${r2.W+60}" height="${r2.H}" fill="transparent"/><rect x="${r2.x}" y="${Y(r2.y+r2.H)}" width="${r2.W}" height="${r2.H}" fill="${ec}" stroke="${sel?'#f0a020':'#2b3d38'}" stroke-width="${sel?14:3}"/><text x="${r2.x+r2.W/2}" y="${Y(r2.y+r2.H)-24}" text-anchor="middle" font-size="110" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">${S.units.indexOf(u)+1}</text></g>`;continue}
+   const sel=S.sel===u.id,dm=board('door',u),cc='#e9dcc2',fc=dm?dm.c:cc,ins=view==='inside';
+   g+=`<g data-u="${u.id}" style="cursor:pointer">`;
+   if(s.plinth==='no'&&onLegs(u)&&!['panel','filler'].includes(u.type))g+=`<rect x="${r2.x+40}" y="${Y(r2.y)}" width="${r2.W-80}" height="${r2.y}" fill="currentColor" opacity=".18"/>`;
+   g+=`<rect x="${r2.x}" y="${Y(r2.y+r2.H)}" width="${r2.W}" height="${r2.H}" fill="${ins||u.type==='open'?cc:fc}" stroke="${sel?'#f0a020':'#2b3d38'}" stroke-width="${sel?14:4}"/>`;
+   const dr=(x0,y0,w,h,f)=>`<rect x="${x0+2}" y="${Y(y0+h)+2}" width="${Math.max(0,w-4)}" height="${Math.max(0,h-4)}" fill="${f||fc}" stroke="#2b3d38" stroke-width="3"/>`;
+   const hl=(yy,dash,x0,x1)=>`<line x1="${x0}" x2="${x1}" y1="${Y(yy)}" y2="${Y(yy)}" stroke="#2b3d38" stroke-width="${dash?6:14}" ${dash?'stroke-dasharray="30 18"':''}/>`;
+   const isCase=!['dw','panel','filler'].includes(u.type);
+   if(u.type==='oven'){const o=ovenLayout(u),by=r2.y+T;for(const [ay,ah] of o.ap)g+=`<rect x="${r2.x+20}" y="${Y(by+ay+ah)}" width="${r2.W-40}" height="${ah}" fill="#222"/><text x="${r2.x+r2.W/2}" y="${Y(by+ay+ah/2)+20}" text-anchor="middle" font-size="90" fill="#ddd">${ah}</text>`;
+    if(ins){for(const sh of o.sh)g+=hl(by+sh+T/2,false,r2.x+T,r2.x+r2.W-T);for(const p of o.adjP)g+=hl(by+p,true,r2.x+T,r2.x+r2.W-T);if(s.cab)for(const h of [T/2,r2.H-T/2,...o.sh.map(v=>T+v+T/2)])for(const xx of [r2.x+9,r2.x+r2.W-9])g+=`<circle cx="${xx}" cy="${Y(r2.y+h)}" r="22" fill="#f0a020" stroke="#7a4a00" stroke-width="4"/>`}
+    else{if(u.under==='drawers'){g+=dr(r2.x,r2.y,r2.W,(o.underH+T)/2)+dr(r2.x,r2.y+(o.underH+T)/2,r2.W,(o.underH+T)/2)}else g+=dr(r2.x,r2.y,r2.W,o.underH+T);if(o.topH>100)g+=dr(r2.x,by+o.topY-T,r2.W,o.topH+T)}
+    g+=`<text x="${r2.x+r2.W+30}" y="${Y(num(u.ob))+20}" font-size="90" fill="currentColor">◀ ${num(u.ob)}</text>`}
+   else if(ins&&isCase){const sl=shelves(u),upr=num(u.upr)&&r2.W>600,by=r2.y+T,mid=r2.x+r2.W/2;
+    if(['base','sink','drawer'].includes(u.type))g+=hl(r2.y+r2.H-T/2,false,r2.x+T,r2.x+r2.W-T);
+    if(upr)g+=`<rect x="${mid-T/2}" y="${Y(r2.y+r2.H-T)}" width="${T}" height="${r2.H-2*T}" fill="#2b3d38"/>`;
+    for(const p of sl.fixP)g+=hl(by+p-T/2,false,r2.x+T,r2.x+r2.W-T);
+    for(const p of sl.adjP)g+=hl(by+p-T/2,true,r2.x+T,r2.x+r2.W-T);
+    const holes=s.pins==='sys32'?(()=>{const a=[];for(let h=100;h<sl.ih-60;h+=32)a.push(h);return a})():sl.adjP.flatMap(p=>[p-T-32,p-T,p-T+32]);
+    const cols=[r2.x+T+8,r2.x+r2.W-T-8].concat(upr?[mid-T/2-8,mid+T/2+8]:[]);
+    if(sl.adjP.length)for(const cx of cols)for(const h of holes)g+=`<circle cx="${cx}" cy="${Y(by+h)}" r="6" fill="#2b3d38"/>`;
+    if(u.type==='drawer'){const n=num(u.dr)||3;for(let k=1;k<n;k++)g+=hl(r2.y+k*r2.H/n,true,r2.x+T,r2.x+r2.W-T)}
+    if(u.type==='robe')g+=`<line x1="${r2.x+40}" x2="${r2.x+r2.W-40}" y1="${Y(by+(sl.fixP[0]||sl.ih)-70)}" y2="${Y(by+(sl.fixP[0]||sl.ih)-70)}" stroke="#888" stroke-width="16" stroke-linecap="round"/>`;
+    if(s.cab){const hs=[T/2,r2.H-T/2].concat(sl.fixP.map(p=>T+p-T/2));if(['base','sink','drawer'].includes(u.type))hs[1]=r2.H-50;for(const h of hs)for(const xx of [r2.x+9,r2.x+r2.W-9])g+=`<circle cx="${xx}" cy="${Y(r2.y+h)}" r="22" fill="#f0a020" stroke="#7a4a00" stroke-width="4"/>`}}
+   else if(u.type==='drawer'){const n=num(u.dr)||3;for(let k=0;k<n;k++)g+=dr(r2.x,r2.y+k*r2.H/n,r2.W,r2.H/n)}
+   else if(u.type==='open'){const sl=shelves(u);for(const p of sl.fixP.concat(sl.adjP))g+=hl(r2.y+T+p-T/2,false,r2.x+T,r2.x+r2.W-T);g+=`<rect x="${r2.x+T}" y="${Y(r2.y+r2.H-T)}" width="${r2.W-2*T}" height="${r2.H-2*T}" fill="none" stroke="#2b3d38" stroke-width="3"/>`}
+   else if(FRONTS.includes(u.type)&&dm){const n=nDoors(u),st=(u.type==='tall'||u.type==='robe')&&u.split!=='one'&&r2.H>1400,lo=S.set.baseH;for(let k=0;k<n;k++){if(st){g+=dr(r2.x+k*r2.W/n,r2.y,r2.W/n,lo);g+=dr(r2.x+k*r2.W/n,r2.y+lo,r2.W/n,r2.H-lo)}else g+=dr(r2.x+k*r2.W/n,r2.y,r2.W/n,r2.H)}}
+   g+=`<text x="${r2.x+r2.W/2}" y="${Y(r2.y+r2.H)-24}" text-anchor="middle" font-size="110" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">${S.units.indexOf(u)+1}</text>`;
+   g+=`<text x="${r2.x+r2.W/2}" y="${u.type==='wall'?Y(r2.y)+70:Y(0)+80}" text-anchor="middle" font-size="90" fill="currentColor" opacity=".8">${r2.W}</text>`;
+   g+='</g>'}
+  out+=`${r==='isl'&&!hasBack()&&s.islBack==='panel'?'<p class="mut" style="margin:0 0 4px">Decor back panel on the far side.</p>':''}<svg viewBox="${-pad} 0 ${totW+2*pad+(us.some(u=>u.type==='oven')?400:0)} ${top+130}" role="img" aria-label="${RUNS[r]} drawing" style="color:var(--ink);max-height:${r==='wall'?340:230}px">${g}</svg>`}
+ $('draw').innerHTML=out}
+
+function renderCut(){
+ const s=S.set,rows=[],tot={parts:0,eb:0,area:{}},J={cab:0,dow:0,pins:0,hinge:0};let csv='Unit,Part,Length,Width,Qty,Board,Edges,Machining\n';
+ const put=(title,P,lab)=>{rows.push(`<tr class="grp"><td colspan="7">${title}</td></tr>`);const j=joints(P);for(const k in J)J[k]+=j[k];
+  for(const p of P){tot.parts+=p.q;const e=p.eb||'';tot.eb+=p.q*((e.split('L').length-1)*p.l+(e.split('W').length-1)*p.w)/1000;tot.area[p.b]=(tot.area[p.b]||0)+p.q*p.l*p.w;
+   rows.push(`<tr><td>${esc(p.n)}</td><td class="n">${p.l}</td><td class="n">${p.w}</td><td class="n">${p.q}</td><td>${esc(p.b)}</td><td>${esc(e.replace(/(.)\1/g,'$1 $1').trim()||'none')}</td><td class="${/Cabineo/.test(p.fx)?'fix':''}">${esc(p.fx)}</td></tr>`);
+   csv+=[lab,p.n,p.l,p.w,p.q,p.b,e,p.fx].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')+'\n'}};
+ S.units.forEach((u,i)=>{const d=dims(u);put(`${i+1}. ${esc(u.name)} <span class="mut">${u.W} × ${d.H}${u.type!=='dw'&&u.type!=='filler'&&u.type!=='panel'?' × '+d.D:''} · ${RUNS[u.run]}</span>`,parts(u),`${i+1} ${u.name}`)});
+ const RP=runParts();if(RP.length)put('Kickers, island ends and back',RP,'Runs');
+ $('cut').tBodies[0].innerHTML=rows.join('')||'<tr><td colspan="7" class="empty">Nothing to cut yet.</td></tr>';
+ const sheets=Object.entries(tot.area).map(([b,a])=>`${Math.ceil(a/(2800*2070*0.85))} × ${esc(b)}`).join('<br>')||'0';
+ $('figs').innerHTML=`<div><b>${S.units.length}</b>units</div><div><b>${tot.parts}</b>parts to cut</div><div><b>${Math.round(tot.eb)} m</b>edging</div>${J.cab?`<div><b class="fix">${J.cab}</b>Cabineos</div>`:''}<div><b style="font-size:18px;line-height:1.3">${sheets}</b>sheets, rough</div>`;
+ const legs=S.units.filter(u=>onLegs(u)&&!['panel','filler','dw'].includes(u.type)).reduce((a,u)=>a+(num(u.W)>900?6:4),0);
+ $('hw').innerHTML=[J.cab&&`${J.cab} Cabineo connectors`,J.dow&&`${J.dow} dowels`,J.pins&&`${J.pins} shelf pins (5mm)`,J.hinge&&`${J.hinge} hinges`,legs&&s.legs>0&&`${legs} legs, ${s.legs}mm`,s.plinth!=='no'&&legs&&`kicker clips`].filter(Boolean).join(' · ')||'None yet.';
+ $('sum').innerHTML=`<span><b>${S.units.length}</b> units</span><span><b>${tot.parts}</b> parts</span>${J.cab?`<span><b>${J.cab}</b> Cabineos</span>`:''}<span><b>${Object.values(tot.area).reduce((a,v)=>a+Math.ceil(v/(2800*2070*0.85)),0)}</b> sheets</span>`;$('cutSum').textContent=`${tot.parts} parts, ${Math.round(tot.eb)} m edging`;
+ renderCut.csv=csv}
+
+/* ---------- 3D close-up of the selected unit ---------- */
+const V3={dim:'2d',mode:'closed',yaw:-0.55,pitch:0.28,zoom:1,ok:false,pick:null};
+const COL={H1367:'#c9a679',H1386:'#b9a68c',H3157:'#b98e5e',H1313:'#8a7560',U767:'#6f7577',U702:'#cbc3b4',U665:'#8a958e',U638:'#c9b9a0',U708:'#b9b9b4',W1000:'#f2f1ec',F637:'#e4e2dc'};
+function colOf(b){b=String(b||'');const k=Object.keys(COL).find(k=>b.includes(k));if(k)return COL[k];if(/MDF/i.test(b))return '#dcd8cf';if(/^W/.test(b))return '#f1f0ea';if(/^U/.test(b))return '#aaa59b';if(/^H/.test(b))return '#c49a6c';if(/^F/.test(b))return '#bdb8ae';return '#d6c09a'}
+const isWood=b=>/^H\d/.test(String(b||''))||/oak|veneer/i.test(String(b||''));
+let R3=null;
+function grainTex(vert){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,256,256);
+ for(let i=0;i<90;i++){const y0=Math.random()*256,a=.04+Math.random()*.10,amp=2+Math.random()*5,f=.01+Math.random()*.03;x.strokeStyle=`rgba(90,60,30,${a})`;x.lineWidth=.6+Math.random()*1.8;x.beginPath();for(let k=0;k<=256;k+=8){const yy=y0+Math.sin(k*f+i)*amp;k?x.lineTo(k,yy):x.moveTo(k,yy)}x.stroke()}
+ let src=c;if(vert){const c2=document.createElement('canvas');c2.width=c2.height=256;const x2=c2.getContext('2d');x2.translate(256,0);x2.rotate(Math.PI/2);x2.drawImage(c,0,0);src=c2}
+ const t=new THREE.CanvasTexture(src);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
+function init3d(){const cv=$('cv');if(!cv)return;if(!window.THREE){$('cap').textContent='The 3D view needs a connection to load. The drawing and cutlist still work.';return}
+ try{const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,0.01,50);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x8a8070,0.85));const dl=new THREE.DirectionalLight(0xffffff,0.75);dl.position.set(2,4,3);sc.add(dl);const dl2=new THREE.DirectionalLight(0xffffff,0.25);dl2.position.set(-3,1,-2);sc.add(dl2);
+  const root=new THREE.Group();sc.add(root);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(2.2,48),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.07}));floor.rotation.x=-Math.PI/2;sc.add(floor);
+  R3={r,sc,cam,root,floor,tex:grainTex(false),texV:grainTex(true),meshes:[],c:new THREE.Vector3(),size:1};V3.ok=true;
+  new ResizeObserver(()=>draw3d()).observe(cv);
+  let drag=null,moved=0;
+  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};moved=0;cv.setPointerCapture(e.pointerId)});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved+=Math.abs(dx)+Math.abs(dy);drag={x:e.clientX,y:e.clientY};V3.yaw-=dx*0.01;V3.pitch=Math.max(-0.2,Math.min(1.3,V3.pitch+dy*0.006));draw3d()});
+  cv.addEventListener('pointerup',e=>{if(drag&&moved<6)pick3d(e);drag=null});
+  cv.addEventListener('wheel',e=>{e.preventDefault();V3.zoom=Math.max(.5,Math.min(3,V3.zoom*(e.deltaY>0?.9:1.1)));draw3d()},{passive:false});
+ }catch(err){$('cap').textContent='3D is not available on this device. The drawing and cutlist still work.';V3.ok=false}}
+/* positioned model of one unit, mm, x left to right, y up from floor, z: front of carcass = 0, back negative */
+function model(u){const s=S.set,{H,D}=dims(u),W=num(u.W),t=u.type,ins=W-2*T,B=[],g=num(s.gap);
+ const leg=onLegs(u)&&!['panel','filler'].includes(t)?s.legs:0,L=leg;
+ const dB=board('door',u),eB=board('end',u),car=s.carcass,dt=dB&&/22mm/.test(dB.b)?22:T;
+ const box=(name,x,y,zf,w,h,d,b,ex)=>{if(w>0&&h>0&&d>0)B.push({name,x,y,z:zf-d,w,h,d,b,...(ex||{})})};
+ const isCase=!['dw','panel','filler'].includes(t);
+ if(isCase){
+  box('Gable',0,L,0,T,H,D,car);box('Gable',W-T,L,0,T,H,D,car);
+  if(['base','sink','drawer'].includes(t)){box('Bottom',T,L,0,ins,T,D,car);if(topOf(u)==='solid')box('Top',T,L+H-T,0,ins,T,D,car);else{const fr0=t==='sink'?150:num(s.rail);box('Top rail',T,L+H-T,0,ins,T,fr0,car);box('Top rail',T,L+H-T,-(D-num(s.rail)),ins,T,num(s.rail),car)}}
+  else{box('Bottom',T,L,0,ins,T,D,car);box('Top',T,L+H-T,0,ins,T,D,car)}
+  if(s.back==='screw')box('Back (screwed on)',0,L,-D,W,H,T,car);else box('Back (set in)',T,L,-(D-T),ins,H,T,car);
+  const upr=num(u.upr)&&W>600&&t!=='oven';
+  if(upr)box('Mid upright',W/2-T/2,L+T,0,T,H-2*T,D,car);
+  const fd=D-num(s.fixSet),sd=D-num(s.shelfSet);
+  if(t==='oven'){const o=ovenLayout(u),base=num(u.ob)-s.legs;let y=base-T;box('Oven shelf',T,L+y,0,ins,T,D,car);y=base;
+   for(const a of (APP[u.cfg]||APP.single).a){box(a>=880?'Double oven':a<500?'Compact oven / microwave':'Oven',T+4,L+y+3,dt,ins-8,a-6,Math.min(560,D),'#1d1f21',{app:1});y+=a;box('Oven shelf',T,L+y,0,ins,T,D,car);y+=T}
+   for(const p of o.adjP)box('Adjustable shelf',T+.5,L+T+p-T,-(D-sd),ins-1,T,sd,car)}
+  else if(SHELVED.includes(t)){const sl=shelves(u),bw=upr?(ins-T)/2-1:ins-1;
+   const xs=upr?[T+.5,W/2+T/2+.5]:[T+.5];
+   for(const p of sl.fixP)for(const x of upr?[T,W/2+T/2]:[T])box('Fixed shelf',x,L+p,-num(s.fixSet),upr?bw+1:ins,T,fd,car);
+   for(const p of sl.adjP)for(const x of xs)box('Adjustable shelf',x,L+p,-(D-sd),bw,T,sd,car);
+   if(t==='robe'){const top=sl.fixP[0]||sl.ih;B.push({name:'Hanging rail',x:T,y:L+top-60,z:-D/2-10,w:ins,h:20,d:20,b:'#b8bcc0',rail:1})}}
+  if(t==='drawer')box('Back stretcher',T,L+H-T-150,-(D-T),ins,150,T,car);
+ }
+ /* fronts */
+ if(dB){const fr=(name,x,y,w,h,ex)=>box(name,x,y,dt,w,h,dt,dB.b,{front:1,...ex});
+  if(FRONTS.includes(t)){const n=nDoors(u),dw=n===1?W-g:Math.floor((W-n*g)/n),st=(t==='tall'||t==='robe')&&u.split!=='one'&&H>1400,lo=s.baseH-g;
+   const rows=st?[[L+g/2,lo],[L+g/2+lo+g,H-g-lo-g]]:[[L+g/2,H-g]];
+   for(const [ry,rh] of rows)for(let k=0;k<n;k++)fr('Door',g/2+k*(dw+g),ry,dw,rh,{hinge:n===1?'l':k<n/2?'l':'r'})}
+  else if(t==='drawer'){const n=num(u.dr)||3,fh=Math.floor((H-g*n)/n);for(let k=0;k<n;k++){fr('Drawer front',g/2,L+g/2+k*(fh+g),W-g,fh,{slide:1});if(k<n)box('Drawer box',T+13,L+g/2+k*(fh+g)+20,0,ins-26,Math.min(fh-40,180),D-30,'#c9ccd0',{slide:1,inner:1})}}
+  else if(t==='dw')fr('Dishwasher door',g/2,L+g/2,W-g,s.baseH-g,{flap:1});
+  else if(t==='oven'){const o=ovenLayout(u),base=num(u.ob)-s.legs;if(u.under==='drawers'){const fh=Math.floor((base-2*g)/2);fr('Drawer front',g/2,L+g/2,W-g,fh,{slide:1});fr('Drawer front',g/2,L+g/2+fh+g,W-g,fh,{slide:1})}else fr('Door under oven',g/2,L+g/2,W-g,base-g,{hinge:'l'});
+   const topY=base+(APP[u.cfg]||APP.single).a.reduce((a,v)=>a+v+T,0);if(H-topY>100)fr('Door over oven',g/2,L+topY+g/2,W-g,H-topY-g,{hinge:'l'})}}
+ if(t==='panel')box('End panel',0,0,0,T,H,D,eB.b);
+ if(t==='filler'){box('Filler',0,s.legs,0,W,H,T,eB.b);if(s.plinth!=='no'&&s.legs>0)box('Kicker',0,0,-40,W,kickH(),T,s.plinth==='door'?eB.b:car,{end:1})}
+ if(t==='dw'){const tp=topOf(u),dd=innerD(u);if(tp==='solid')box('Top over appliance',0,L+H-T,0,W,T,dd,car);else if(tp==='rails'){box('Rail over appliance',0,L+H-T,0,W,T,num(s.rail),car);box('Rail over appliance',0,L+H-T,-(dd-num(s.rail)),W,T,num(s.rail),car)}}
+ /* decor ends, fillers, legs, kicker */
+ if(isCase||t==='dw'){const sc=num(s.scribe),ed=D+40,ey=leg?0:L,eh=H+leg+(leg?20:0);
+  if(u.ends==='left'||u.ends==='both')box('Decor end',-T,ey,dt,T,eh,ed,eB.b,{end:1});
+  if(u.ends==='right'||u.ends==='both')box('Decor end',W,ey,dt,T,eh,ed,eB.b,{end:1});
+  const lo=u.ends==='left'||u.ends==='both'?T:0,ro=u.ends==='right'||u.ends==='both'?T:0,fw=num(u.fw);
+  if(u.fl==='left'){box('Filler face',-lo-fw,ey,dt,fw,eh,T,eB.b,{end:1});box('Filler return',-lo-T,ey,dt-T,T,eh,80,eB.b,{end:1})}
+  if(u.fl==='right'){box('Filler face',W+ro,ey,dt,fw,eh,T,eB.b,{end:1});box('Filler return',W+ro,ey,dt-T,T,eh,80,eB.b,{end:1})}
+  if(leg&&isCase){for(const x of [40,W-80])for(const z of [-150,-(D-30)])B.push({name:'Leg',x,y:0,z,w:40,h:leg,d:40,b:'#3a3a3a',leg:1});
+   if(s.plinth!=='no')box('Kicker',0,0,-40,W,kickH(),T,s.plinth==='door'?eB.b:car,{end:1})}
+  if(leg&&t==='dw'&&s.plinth!=='no')box('Kicker',0,0,-40,W,kickH(),T,s.plinth==='door'?eB.b:car,{end:1})}
+ return {B,W,H:H+leg,D,L}}
+function mat3(b,hl,vert){const m=new THREE.MeshStandardMaterial({color:new THREE.Color(colOf(b)),roughness:.75,metalness:0});if(isWood(b)){m.map=vert?R3.texV:R3.tex}if(/^#/.test(b)){m.color=new THREE.Color(b);m.map=null;m.roughness=.4}if(hl){m.emissive=new THREE.Color(0xf0a020);m.emissiveIntensity=.45}return m}
+function build3d(){if(!V3.ok||!R3)return;const u=selU();const root=R3.root;while(root.children.length){const c=root.children.pop();c.traverse(o=>{o.geometry&&o.geometry.dispose()})}R3.meshes=[];
+ $('c3t').textContent=u?`${S.units.indexOf(u)+1}. ${u.name}`:'pick a unit';
+ if(!u){$('cap').textContent='Click a unit in the drawing to see it here.';draw3d();return}
+ const M=model(u),k=0.001,cx=M.W/2,cy=M.H/2,cz=-M.D/2,ex=V3.mode==='explode',op=V3.mode==='open';
+ const edgeM=new THREE.LineBasicMaterial({color:0x2b3d38,transparent:true,opacity:.35});
+ for(const p of M.B){if(ex&&(p.leg||p.inner))continue;
+  const geo=new THREE.BoxGeometry(p.w*k,p.h*k,p.d*k);
+  const mesh=new THREE.Mesh(geo,mat3(p.b,V3.pick&&V3.pick.name===p.name&&V3.pick.x===p.x&&V3.pick.y===p.y&&V3.pick.z===p.z,p.h>=Math.max(p.w,p.d)));
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeM));
+  let px=p.x+p.w/2,py=p.y+p.h/2,pz=p.z+p.d/2;
+  if(ex){const dx=px-cx,dy=py-cy,dz=pz-cz;const f=p.front?0:0.55;px+=dx*f;py+=dy*f*.8;pz+=dz*f;if(p.front)pz+=380;if(/Back/.test(p.name))pz-=300;if(p.end)px+=Math.sign(dx)*220}
+  mesh.userData=p;R3.meshes.push(mesh);
+  if(op&&p.hinge){const piv=new THREE.Group();const hx=p.hinge==='l'?p.x:p.x+p.w;piv.position.set((hx-cx)*k,(py-cy)*k,(p.z+p.d-cz)*k);mesh.position.set((px-hx)*k,0,-p.d/2*k);piv.rotation.y=(p.hinge==='l'?-1:1)*1.75;piv.add(mesh);root.add(piv);continue}
+  if(op&&p.flap){const piv=new THREE.Group();piv.position.set((px-cx)*k,(p.y-cy)*k,(p.z+p.d-cz)*k);mesh.position.set(0,p.h/2*k,-p.d/2*k);piv.rotation.x=1.35;piv.add(mesh);root.add(piv);continue}
+  if(op&&p.slide)pz+=380;
+  mesh.position.set((px-cx)*k,(py-cy)*k,(pz-cz)*k);root.add(mesh)}
+ R3.size=Math.max(M.W,M.H,M.D)*k*(ex?1.6:1);R3.floor.position.y=-cy*k-0.001;R3.floor.scale.setScalar(Math.max(.5,R3.size));
+ const d=dims(u);$('cap').textContent=V3.pick?`${V3.pick.name}: ${[V3.pick.w,V3.pick.h,V3.pick.d].map(Math.round).sort((a,b)=>b-a).join(' × ')} mm`:`${u.W} wide × ${d.H} high × ${d.D} deep${M.L?` on ${M.L}mm legs`:''}. Tap a part to see its size.`;
+ draw3d()}
+function draw3d(){if(!V3.ok||!R3)return;const cv=$('cv'),w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R3.r.setSize(w,h,false);R3.cam.aspect=w/h;
+ const dist=R3.size*2.3/V3.zoom;R3.cam.position.set(Math.sin(V3.yaw)*Math.cos(V3.pitch)*dist,Math.sin(V3.pitch)*dist,Math.cos(V3.yaw)*Math.cos(V3.pitch)*dist);R3.cam.lookAt(0,0,0);R3.cam.near=dist/50;R3.cam.far=dist*10;R3.cam.updateProjectionMatrix();R3.r.render(R3.sc,R3.cam)}
+function pick3d(e){const cv=$('cv'),r=cv.getBoundingClientRect(),m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),ray=new THREE.Raycaster();ray.setFromCamera(m,R3.cam);const hit=ray.intersectObjects(R3.meshes,false)[0];V3.pick=hit?hit.object.userData:null;build3d()}
+
+/* ---------- 2D close-up: front and side of the selected unit, with sizes ---------- */
+function draw2d(){const box=$('d2');const u=selU();
+ if(!u){box.innerHTML='<div class="empty">Click a unit in the drawing to see it here.</div>';return}
+ const M=model(u),inside=V3.mode!=='closed',s=S.set;
+ const B=M.B.filter(p=>!p.inner&&!(inside&&p.front));
+ const minX=Math.min(...B.map(p=>p.x)),maxX=Math.max(...B.map(p=>p.x+p.w)),maxY=Math.max(...B.map(p=>p.y+p.h)),zF=Math.max(...B.map(p=>p.z+p.d)),zB=Math.min(...B.map(p=>p.z));
+ const fw=maxX-minX,sd=zF-zB,gap=Math.max(420,fw*.3),pad=150,top=maxY+120,Y=v=>top-v,sx0=fw+gap;
+ const fill=p=>p.app?'#1d1f21':p.leg?'#3a3a3a':p.rail?'#b8bcc0':colOf(p.b);
+ let g='';const st='stroke="#2b3d38" stroke-width="3"';
+ /* front view: back to front */
+ for(const p of [...B].sort((a,b)=>(a.z+a.d)-(b.z+b.d))){g+=`<rect x="${p.x-minX}" y="${Y(p.y+p.h)}" width="${p.w}" height="${p.h}" fill="${fill(p)}" ${st} ${p.name==='Back (screwed on)'||p.name==='Sink back'?'opacity=".55"':''}><title>${esc(p.name)} ${Math.round(p.w)} × ${Math.round(p.h)}</title></rect>`;
+  if(p.app)g+=`<text x="${p.x-minX+p.w/2}" y="${Y(p.y+p.h/2)+30}" text-anchor="middle" font-size="80" fill="#ddd">${esc(p.name)}</text>`}
+ /* side section through the middle */
+ const sx=p=>sx0+(zF-(p.z+p.d));
+ const gab=B.find(p=>p.name==='Gable'),endP=B.filter(p=>p.end&&p.name==='Decor end');
+ if(gab)g+=`<rect x="${sx(gab)}" y="${Y(gab.y+gab.h)}" width="${gab.d}" height="${gab.h}" fill="${colOf(gab.b)}" opacity=".35" stroke="#2b3d38" stroke-width="3" stroke-dasharray="20 12"/>`;
+ for(const p of B){if(p.name==='Gable'||p.name==='Decor end'||/^Filler (face|return)/.test(p.name))continue;g+=`<rect x="${sx(p)}" y="${Y(p.y+p.h)}" width="${p.d}" height="${p.h}" fill="${fill(p)}" ${st}/>`}
+ /* sizes */
+ const dim=(x1,y1,x2,y2,t,vert)=>{const tx=(x1+x2)/2,ty=(y1+y2)/2;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#d4820a" stroke-width="4"/>`+[[x1,y1],[x2,y2]].map(([a,b])=>vert?`<line x1="${a-25}" y1="${b}" x2="${a+25}" y2="${b}" stroke="#d4820a" stroke-width="4"/>`:`<line x1="${a}" y1="${b-25}" x2="${a}" y2="${b+25}" stroke="#d4820a" stroke-width="4"/>`).join('')+(vert?`<text x="${tx+30}" y="${ty+28}" font-size="84" font-weight="700" fill="currentColor">${t}</text>`:`<text x="${tx}" y="${ty+95}" text-anchor="middle" font-size="84" font-weight="700" fill="currentColor">${t}</text>`)};
+ const d=dims(u),W=num(u.W),L=M.L;
+ const fwid=u.type==='panel'?T:W,y0=u.type==='filler'?s.legs:L;
+ g+=dim(-minX,Y(0)+20,-minX+fwid,Y(0)+20,fwid,false);
+ g+=dim(fw+60,Y(y0),fw+60,Y(y0+d.H),d.H,true);
+ if(u.type==='panel'){const pp=B.find(p=>p.name==='End panel');if(pp)g+=dim(sx(pp),Y(0)+20,sx(pp)+pp.d,Y(0)+20,d.D,false)}
+ if(L)g+=`<text x="${-minX+W/2}" y="${Y(L/2)+28}" text-anchor="middle" font-size="64" fill="currentColor" opacity=".8">${u.type==='dw'?(s.plinth!=='no'?kickH()+' kicker':''):L+' legs'+(s.plinth!=='no'?', '+kickH()+' kicker':'')}</text>`;
+ if(gab)g+=dim(sx(gab),Y(0)+20,sx(gab)+gab.d,Y(0)+20,d.D,false);
+ /* shelf heights on the side */
+ const sh=B.filter(p=>/shelf/i.test(p.name)).sort((a,b)=>a.y-b.y);
+ for(const p of sh){const v=Math.round(p.y-L);g+=`<text x="${sx0+sd+30}" y="${Y(p.y+T/2)+24}" font-size="64" fill="currentColor">${/Fixed|Oven shelf/.test(p.name)?'fixed':'adj.'} ${v}</text>`}
+ const W2=sx0+sd+(sh.length?420:60);
+ box.innerHTML=`<svg viewBox="${-pad} 0 ${W2+pad*1.4} ${top+170}" role="img" aria-label="Front and side of the selected unit" style="color:var(--ink);background:var(--soft);max-height:100%"><text x="0" y="70" font-size="70" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">Front${inside?', doors off':''}</text><text x="${sx0}" y="70" font-size="70" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">Side section</text>${g}</svg>`;
+ $('cap').textContent=u.type==='panel'?`End panel ${d.H} high × ${d.D} deep, standing side on to the floor like a decor end. Shown from the front (18 thick) and from the side.`:u.type==='dw'?`Appliance space ${W} wide × ${d.H} high, ${({solid:'solid top',rails:'2 rails',none:'nothing'})[topOf(u)]} over it, fixed to the units either side.`:u.type==='filler'?`Filler ${W} wide × ${d.H} high, a face piece between units, sitting on the kicker line.`:`${u.W} wide × ${d.H} high × ${d.D} deep${L?` on ${L}mm legs, ${s.plinth!=='no'?kickH()+' kicker':'no kicker'}`:''}. Shelf heights are measured up from the top of the bottom panel to the top of the shelf.`}
+function close3(){const two=V3.dim==='2d';{const u=selU();$('c3t').textContent=u?`${S.units.indexOf(u)+1}. ${u.name}`:'pick a unit';if(!u)$('cap').textContent=''}$('d2').style.display=two?'':'none';$('cv').style.display=two?'none':'';$('r3').style.display=two?'none':'';
+ document.querySelectorAll('[data-dim]').forEach(b=>b.classList.toggle('on',b.dataset.dim===V3.dim));
+ const ex=document.querySelector('[data-m3=explode]');if(ex)ex.style.display=two?'none':'';if(two&&V3.mode==='explode')V3.mode='open';
+ document.querySelectorAll('[data-m3]').forEach(b=>b.classList.toggle('on',b.dataset.m3===V3.mode));
+ if(two)draw2d();else build3d()}
+
+/* ---------- easy-mode UI ---------- */
+const WIDTHS=[300,400,450,500,600,800,900,1000,1200];
+let hist=[],typing=null;
+function push(){typing=null;hist.push(JSON.stringify(S));if(hist.length>60)hist.shift();$('undo').disabled=false}
+function undo(){if(!hist.length)return;S=JSON.parse(hist.pop());render();toast('Undone');$('undo').disabled=!hist.length}
+const selU=()=>S.units.find(u=>u.id===S.sel);
+function icon(t){const r=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f||'#d6c09a'}" stroke="#2b3d38" stroke-width="1.6"/>`;let g='';
+ if(t==='base'||t==='sink')g=r(8,20,28,22)+`<line x1="22" y1="20" x2="22" y2="42" stroke="#2b3d38" stroke-width="1.6"/>`+(t==='sink'?`<path d="M14 14h16v6H14z" fill="#9db" stroke="#2b3d38" stroke-width="1.4"/>`:'');
+ else if(t==='drawer')g=r(8,20,28,22)+[27,34].map(y=>`<line x1="8" y1="${y}" x2="36" y2="${y}" stroke="#2b3d38" stroke-width="1.6"/>`).join('');
+ else if(t==='dw')g=r(8,20,28,22)+`<line x1="12" y1="24" x2="32" y2="24" stroke="#2b3d38" stroke-width="2"/>`;
+ else if(t==='tall')g=r(12,3,20,39)+`<line x1="12" y1="22" x2="32" y2="22" stroke="#2b3d38" stroke-width="1.6"/>`;
+ else if(t==='oven')g=r(12,3,20,39)+`<rect x="14" y="16" width="16" height="11" fill="#222"/>`;
+ else if(t==='robe')g=r(6,3,32,39)+`<line x1="22" y1="3" x2="22" y2="42" stroke="#2b3d38" stroke-width="1.6"/>`;
+ else if(t==='wall')g=r(8,6,28,18)+`<line x1="22" y1="6" x2="22" y2="24" stroke="#2b3d38" stroke-width="1.6"/>`;
+ else if(t==='open')g=r(10,3,24,39,'#e9dcc2')+[13,23,33].map(y=>`<line x1="10" y1="${y}" x2="34" y2="${y}" stroke="#2b3d38" stroke-width="2"/>`).join('');
+ else if(t==='panel')g=r(18,3,7,39,'#5b4a32');
+ else g=r(19,20,5,22,'#7d6a4c');
+ return `<svg viewBox="0 0 44 44" aria-hidden="true">${g}<line x1="2" y1="42.5" x2="42" y2="42.5" stroke="currentColor" stroke-width="1" opacity=".4"/></svg>`}
+function runUse(r){const s=S.set;let fl=0,wl=0;for(const u of S.units.filter(u=>u.run===r)){const w=(u.type==='panel'?T:num(u.W))+(u.ends==='both'?2*T:u.ends!=='none'?T:0)+(u.fl!=='none'?num(u.fw):0);if(TYPES[u.type].row==='wall')wl+=w;else fl+=w}if(r==='isl'&&s.islEnds==='yes'&&fl)fl+=2*T;return {fl,wl}}
+function renderSet(){for(const k in DEF){const e=$('s_'+k);if(!e)continue;if(e.type==='checkbox')e.checked=!!S.set[k];else e.value=S.set[k]}
+ const s=S.set;$('w_doorBoard').style.display=s.doors==='egger'?'':'none';$('ref').value=S.ref;
+ $('buildSum').textContent=` · ${s.carcass} · bases ${s.baseH} × ${s.baseD} · back ${s.back==='screw'?'screwed on':'set in'} · ${s.cab?'Cabineo':'no Cabineo'} · doors ${({same:'carcass board',egger:s.doorBoard,mdf18:'18 MDF paint',mdf22:'22 MDF paint',none:'none'})[s.doors]}`}
+function renderLib(){
+ const hide=addRun!=='wall'?['wall','tall','oven','robe']:[];
+ $('lib').innerHTML=Object.entries(TYPES).filter(([k])=>!hide.includes(k)).map(([k,t])=>`<button data-add="${k}" title="${esc(t.d)}">${icon(k)}<span>${esc(t.n)}</span></button>`).join('');
+ $('mine').innerHTML=mine.length?mine.map((m,i)=>`<button data-mine="${i}"><span>${esc(m.name)}<small>${esc(TYPES[m.type].n)} · ${m.W}</small></span><span class="tag" data-del="${i}" role="button" aria-label="Remove">✕</span></button>`).join(''):'<p class="mut" style="margin:0">Save any unit you like with ★ and it lives here.</p>';
+ $('past').innerHTML=ORDERS.filter(o=>Array.isArray(o.w)&&o.w.length).slice(0,8).map(o=>`<button data-copyorder="${ORDERS.indexOf(o)}"><span>${esc(o.ref)}<small>${fdate(o.date)} · ${esc(o.st)}</small></span><span class="tag">${o.w.length}</span></button>`).join('')||'<p class="mut" style="margin:0">Your sent orders show here, to copy.</p>'}
+function renderRuns(){
+ $('runs').innerHTML=Object.entries(RUNS).map(([k,n])=>{const c=S.units.filter(u=>u.run===k).length;return `<button class="${addRun===k?'on':''}" data-run="${k}">${n}${c?` (${c})`:''}</button>`}).join('');
+ const L=num((S.runLen||{})[addRun]),use=runUse(addRun);let h=`<label style="display:flex;gap:6px;align-items:center;font-size:14px">${addRun==='wall'?'Wall length':'Length wanted'}<input type="number" id="runLen" value="${L||''}" placeholder="optional" style="width:110px"></label>`;
+ if(L){const left=L-use.fl,pct=Math.min(100,use.fl/L*100);h+=`<div class="meter${left<0?' over':''}"><i style="width:${pct}%"></i></div>`;
+  if(left<0)h+=`<span class="fix" style="color:#c0392b">${-left}mm too long</span>`;
+  else if(left===0)h+=`<span>Fits exactly</span>`;
+  else h+=`<span><b>${left}</b>mm left</span>`+(left<=150?`<button class="sm" data-fill="${left}">Fill with a ${left} filler</button>`:`<button data-addw="${left}">Add a ${left} base</button>`)}
+ else h+=`<span class="mut">${use.fl}mm of units on the floor${use.wl?`, ${use.wl}mm of wall units`:''}</span>`;
+ $('space').innerHTML=h;
+ const us=S.units.filter(u=>u.run===addRun);
+ $('strip').innerHTML=us.map(u=>`<button class="${u.id===S.sel?'on':''}" data-pick="${u.id}">${S.units.indexOf(u)+1} ${esc(u.name)} · ${u.W}</button>`).join('')}
+function seg(f,v,opts){return `<div class="seg" role="group">${opts.map(([k,n])=>`<button class="${String(v)===String(k)?'on':''}" data-set="${f}" data-v="${k}">${n}</button>`).join('')}</div>`}
+function step(f,v,min,max){return `<div class="step"><button data-step="${f}" data-d="-1" aria-label="Less">−</button><input type="number" data-f="${f}" value="${v}" min="${min}" max="${max}" aria-label="${f}"><button data-step="${f}" data-d="1" aria-label="More">+</button></div>`}
+function renderEd(){const u=selU();
+ if(!u){$('ed').innerHTML=`<h2>Change a unit</h2><p class="mut">Click any unit in the drawing to change it here.</p><p class="mut">Add units from the pictures on the left. They drop in after the one you've selected.</p><p class="mut">Shortcuts: <kbd>←</kbd> <kbd>→</kbd> pick the next unit, <kbd>Del</kbd> removes it, <kbd>Ctrl</kbd>+<kbd>D</kbd> copies it, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</p>`;return}
+ const t=TYPES[u.type],d=dims(u),P=parts(u),j=joints(P),i=S.units.indexOf(u),isCase=!['dw','panel','filler'].includes(u.type);
+ let h=`<div class="edh"><b>${i+1}</b><input data-f="name" value="${esc(u.name)}" aria-label="Unit name"></div><div class="mut" style="margin-top:4px">${esc(t.n)} · ${u.W} × ${d.H}${isCase?' × '+d.D:''} · ${P.reduce((a,p)=>a+p.q,0)} parts${j.cab?` · <span class="fix">${j.cab} Cabineo</span>`:''}</div>`;
+ {const pn=u.type==='panel',ch=pn?[...new Set([S.set.baseD+40,S.set.tallD+40,S.set.robeD+40,S.set.wallD+40])]:WIDTHS;
+ h+=`<div class="f"><span>${pn?'Depth, front to back':'Width'}</span><div class="row"><div class="step"><button data-nudge="-${pn?10:50}" aria-label="Smaller">−</button><input type="number" data-f="W" value="${u.W}" aria-label="${pn?'Depth':'Width'}"><button data-nudge="${pn?10:50}" aria-label="Bigger">+</button></div></div><div class="chips">${ch.map(w=>`<button class="${+u.W===w?'on':''}" data-w="${w}">${w}</button>`).join('')}</div>${pn?'<p class="mut" style="margin:4px 0 0">Stands side on like a decor end. Height goes to the floor (base + legs + scribe), change it under Odd sizes.</p>':''}</div>`}
+ if(['base','drawer','dw'].includes(u.type)){const jt=S.set.top==='solid'?'solid':'rails';h+=`<div class="f"><span>${u.type==='dw'?'Over the appliance':'Top'}</span>${seg('top',u.top||'job',[['job',`Job (${jt==='solid'?'solid':'rails'})`],['rails','2 rails'],['solid','Solid top']].concat(u.type==='dw'?[['none','Nothing']]:[]))}</div>`}
+ if(u.type==='oven'){const o=ovenLayout(u);
+  h+=`<div class="f"><span>Appliances</span>${seg('cfg',u.cfg,Object.entries(APP).map(([k,a])=>[k,a.n.replace(' (microwave / combi)','').replace('Oven + compact over','Oven + compact')]))}</div>`;
+  h+=`<div class="f"><span>Bottom of the oven from the floor</span><div class="row"><div class="step"><button data-step="ob" data-d="-10">−</button><input type="number" data-f="ob" value="${u.ob}"><button data-step="ob" data-d="10">+</button></div></div><div class="chips">${[700,780,850,900,950,1000,1100].map(v=>`<button class="${+u.ob===v?'on':''}" data-set="ob" data-v="${v}">${v}</button>`).join('')}</div></div>`;
+  h+=`<div class="f"><span>Under the oven</span>${seg('under',u.under,[['door','Door'],['drawers','2 drawers']])}</div>`;
+  h+=`<div class="f"><span>Adjustable shelves over</span>${step('adj',u.adj,0,6)}</div>`;
+  if(!o.ok)h+=`<div class="warn">The ovens don't fit at this height. Lower the oven or make the unit taller.</div>`}
+ if(u.type==='drawer')h+=`<div class="f"><span>Drawers</span>${seg('dr',u.dr,[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']])}</div>`;
+ if(FRONTS.includes(u.type))h+=`<div class="f"><span>Doors</span>${seg('doors',u.doors,[['','Auto'],['1','1'],['2','2'],['3','3']])}</div>`;
+ if((u.type==='tall'||u.type==='robe')&&dims(u).H>1400)h+=`<div class="f"><span>Door height</span>${seg('split',u.split||'two',[['two','Lower + upper'],['one','One full height']])}</div>`;
+ if(u.type==='robe')h+=`<div class="f"><span>Inside</span>${seg('inside',u.inside||'rail',[['rail','Top shelf + rail'],['double','Double hang'],['half','Half hang + shelves'],['halfdbl','Half double + shelves'],['shelf','Shelves only']])}</div>`;
+ if(SHELVED.includes(u.type)&&u.type!=='oven'){const sl=shelves(u);
+  h+=`<div class="two" style="margin-top:10px">${u.type==='robe'?'<div></div>':`<div class="f" style="margin:0"><span>Fixed shelves</span>${step('fix',u.fix,0,6)}</div>`}<div class="f" style="margin:0"><span>Adjustable shelves</span>${step('adj',u.adj,0,8)}</div></div>`;
+  h+=`<details style="margin-top:6px"><summary class="mut" style="font:500 14px Barlow,sans-serif">Shelf heights${sl.fixP.length||sl.adjP.length?`: ${[...sl.fixP.map(p=>p+' fixed'),...sl.adjP].join(', ')}`:''}</summary><div class="two" style="margin-top:6px"><label>Fixed at (mm up)<input data-f="fixPos" value="${esc(u.fixPos)}" placeholder="${sl.fixP.join(', ')||'none'}"></label><label>Adjustables at (mm up)<input data-f="adjPos" value="${esc(u.adjPos)}" placeholder="${sl.adjP.join(', ')||'none'}"></label></div><p class="mut" style="margin:4px 0 0">Measured from the top of the bottom panel to the top of the shelf. Leave blank to space them evenly.</p></details>`;
+  if(num(u.W)>600)h+=`<div class="f"><span>Centre upright</span>${seg('upr',u.upr,[[0,'None'],[1,'Yes']])}</div>`}
+ if(isCase||u.type==='dw'){h+=`<div class="f"><span>Decor ends</span>${seg('ends',u.ends,[['none','None'],['left','Left'],['right','Right'],['both','Both']])}</div>`;
+  h+=`<div class="f"><span>Filler to wall</span><div class="row">${seg('fl',u.fl,[['none','None'],['left','Left'],['right','Right']])}${u.fl!=='none'?`<input type="number" data-f="fw" value="${u.fw}" style="width:80px" aria-label="Filler width">`:''}</div></div>`}
+ if(u.type!=='open')h+=`<div class="f"><span>Door board</span>${seg('dm',u.dm,[['job','Job'],['same','Carcass'],['egger','Other Egger'],['mdf18','MDF paint'],['none','None']])}</div>`;
+ h+=`<details style="margin-top:10px"><summary class="mut" style="font:500 14px Barlow,sans-serif">Odd sizes: height ${d.H}${isCase?`, depth ${d.D}`:''}</summary><div class="two" style="margin-top:6px"><label>Height<input type="number" data-f="H" value="${u.H}" placeholder="${d.H}"></label>${isCase?`<label>Gable depth<input type="number" data-f="D" value="${u.D}" placeholder="${d.D}"></label>`:''}</div></details>`;
+ h+=`<div class="f"><span>Move to</span>${seg('run',u.run,Object.entries(RUNS).map(([k,n])=>[k,n.replace('Island back side','Island back')]))}</div>`;
+ h+=`<div class="acts"><button data-a="up" aria-label="Move left">◀</button><button data-a="dn" aria-label="Move right">▶</button><button data-a="dup">Copy</button><button data-a="keep">★ Save</button><button data-a="del">Remove</button></div>`;
+ $('ed').innerHTML=h}
+function render(){renderSet();renderLib();renderAll()}
+let lastSel=null;
+function renderAll(){if(lastSel!==S.sel){V3.pick=null;lastSel=S.sel}renderRuns();renderDraw();renderEd();renderCut();close3();snap()}
+function soft(){renderRuns();renderDraw();renderCut();close3();snap()}
+function snap(){queueSave()}
+function addUnit(u){const sel=selU();let i=S.units.length;if(sel&&sel.run===u.run)i=S.units.indexOf(sel)+1;S.units.splice(i,0,u);S.sel=u.id}
+/* events */
+document.addEventListener('input',e=>{const el=e.target;if(el!==typing){typing=el;push()}
+ if(el.id==='ref'){S.ref=el.value;snap();return}
+ if(el.id==='runLen'){S.runLen=S.runLen||{};S.runLen[addRun]=+el.value||0;const p=el.selectionStart;renderRuns();const n=$('runLen');n.focus();try{n.setSelectionRange(p,p)}catch(x){}snap();return}
+ if(el.id&&el.id.startsWith('s_')){const k=el.id.slice(2);S.set[k]=el.type==='checkbox'?el.checked:(el.type==='number'||k==='fixSet'?+el.value:el.value);renderSet();soft();renderEd();return}
+ const f=el.dataset.f,u=selU();if(!f||!u)return;
+ u[f]=['name','fixPos','adjPos'].includes(f)?el.value:(el.value===''?'':+el.value);soft();
+ if(f!=='name'){const m=$('ed').querySelector('.mut');if(m){const P=parts(u),j=joints(P),d=dims(u);m.innerHTML=`${esc(TYPES[u.type].n)} · ${u.W} × ${d.H} · ${P.reduce((a,p)=>a+p.q,0)} parts${j.cab?` · <span class="fix">${j.cab} Cabineo</span>`:''}`}}});
+document.addEventListener('change',e=>{if(e.target.closest('#ed')&&e.target.dataset.f&&!['name'].includes(e.target.dataset.f))renderEd()});
+document.addEventListener('click',e=>{const el=e.target;
+ if(el.closest('[data-del]')){mine.splice(+el.closest('[data-del]').dataset.del,1);save();renderLib();toast('Removed from your units');return}
+ const b=el.closest('button,[data-u]');if(!b)return;const u=selU(),d=b.dataset;
+ if(b.id==='undo')return undo();
+ if(d.m3){V3.mode=d.m3;V3.pick=null;close3();return}
+ if(d.dim){V3.dim=d.dim;V3.pick=null;close3();return}
+ if(b.id==='r3'){V3.yaw=-0.55;V3.pitch=0.28;V3.zoom=1;draw3d();return}
+ if(b.id==='send'){openSend();return}
+ if(b.id==='sendGo'){doSend();return}
+ if(b.id==='sendNo'){$('sendDlg').classList.add('hide');return}
+ if(b.id==='ordersBtn'){showOrders();loadOrders().then(()=>{if(!$('ordersDlg').classList.contains('hide'))showOrders()});return}
+ if(b.id==='ordClose'){$('ordersDlg').classList.add('hide');return}
+ if(b.id==='outBtn'){saveNow().finally(()=>{api('logout').catch(()=>{});localStorage.removeItem(TK);loaded=false;location.hash='';showGate()});return}
+ if(b.id==='copy'){navigator.clipboard?.writeText(renderCut.csv).then(()=>toast('Cutlist copied'),()=>toast('Copy was blocked here'));return}
+ if(b.id==='v_front'||b.id==='v_inside'){view=b.id==='v_front'?'front':'inside';renderDraw();snap();return}
+ if(d.run){addRun=d.run;const f=S.units.find(x=>x.run===addRun);if(!selU()||selU().run!==addRun)S.sel=f?f.id:-1;renderLib();renderAll();return}
+ if(d.add){push();const n=mk(d.add);addUnit(n);renderAll();toast(`${TYPES[n.type].n} added. Pick a width on the right.`);return}
+ if(d.mine!=null){push();const m=mine[+d.mine];const n={...mk(m.type),...m,id:S.nid++,run:addRun};addUnit(n);renderAll();toast(`${m.name} dropped in`);return}
+ if(d.copyorder!=null){$('ordersDlg').classList.add('hide');copyOrder(+d.copyorder);return}
+ if(d.pick||d.u&&!b.closest('#ed')){S.sel=+(d.pick||d.u);renderAll();return}
+ if(d.fill){push();const fl=[...S.units].reverse().find(x=>x.run===addRun&&TYPES[x.type].row==='floor');if(fl){fl.fl='right';fl.fw=+d.fill;S.sel=fl.id}renderAll();toast(`${d.fill} filler added on the right of ${fl?fl.name:'the run'}`);return}
+ if(d.addw){push();const n=mk('base',+d.addw);const last=[...S.units].reverse().find(x=>x.run===addRun);if(last)S.sel=last.id;addUnit(n);renderAll();return}
+ if(!u)return;
+ if(d.w){push();u.W=+d.w;renderAll();return}
+ if(d.nudge){push();u.W=Math.max(u.type==='filler'?10:100,num(u.W)+ +d.nudge);renderAll();return}
+ if(d.step){push();const k=d.step;u[k]=Math.max(0,num(u[k])+ +d.d);renderAll();return}
+ if(d.set){push();const k=d.set,v=d.v;u[k]=['dr','upr','ob'].includes(k)?+v:v;if(k==='run'){addRun=v;renderLib()}renderAll();return}
+ const a=d.a;if(a){const i=S.units.indexOf(u);push();
+  if(a==='del'){S.units.splice(i,1);const n=S.units.filter(x=>x.run===u.run);S.sel=n.length?(n[Math.min(i,n.length-1)]||n[0]).id:-1;toast(`${u.name} removed. Undo brings it back.`)}
+  if(a==='dup'){const c={...u,id:S.nid++};S.units.splice(i+1,0,c);S.sel=c.id}
+  const sib=S.units.map((x,k)=>[x,k]).filter(([x])=>x.run===u.run).map(([,k])=>k),p=sib.indexOf(i);
+  if(a==='up'&&p>0){const k=sib[p-1];[S.units[k],S.units[i]]=[S.units[i],S.units[k]]}
+  if(a==='dn'&&p<sib.length-1){const k=sib[p+1];[S.units[k],S.units[i]]=[S.units[i],S.units[k]]}
+  if(a==='keep'){hist.pop();const {id,run,...k}=u;mine.push(k);save();renderLib();toast(`"${u.name}" saved to My units`)}
+  renderAll()}});
+/* drag a unit (in the drawing or the strip) onto another to move it there */
+{let dg=null,skipClick=false;
+ const spot=(x,y)=>{const el=document.elementFromPoint(x,y);const t=el&&el.closest('#draw [data-u],#strip [data-pick]');if(!t)return null;const id=+(t.dataset.u||t.dataset.pick),r=t.getBoundingClientRect();return {id,r,after:x>r.left+r.width/2}};
+ document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const t=e.target.closest('#draw [data-u],#strip [data-pick]');if(!t)return;dg={id:+(t.dataset.u||t.dataset.pick),x:e.clientX,y:e.clientY,on:false}});
+ document.addEventListener('pointermove',e=>{if(!dg)return;
+  if(!dg.on){if(Math.abs(e.clientX-dg.x)<10||e.pointerType==='touch')return;dg.on=true;document.body.classList.add('dragging');const u=S.units.find(x=>x.id===dg.id);
+   dg.tag=document.createElement('div');dg.tag.className='dragTag';dg.tag.textContent=`Moving ${S.units.indexOf(u)+1} ${u?u.name:''}`;dg.bar=document.createElement('div');dg.bar.className='dropBar';document.body.append(dg.tag,dg.bar)}
+  dg.tag.style.left=e.clientX+14+'px';dg.tag.style.top=e.clientY+14+'px';
+  const sp=spot(e.clientX,e.clientY);if(sp&&sp.id!==dg.id){dg.bar.style.display='';dg.bar.style.left=(sp.after?sp.r.right:sp.r.left)-2+'px';dg.bar.style.top=sp.r.top+'px';dg.bar.style.height=sp.r.height+'px'}else dg.bar.style.display='none'});
+ const end=e=>{if(!dg)return;const d=dg;dg=null;if(!d.on)return;d.tag.remove();d.bar.remove();document.body.classList.remove('dragging');skipClick=true;setTimeout(()=>skipClick=false,50);
+  const sp=e.type==='pointerup'?spot(e.clientX,e.clientY):null;if(!sp||sp.id===d.id)return;
+  const u=S.units.find(x=>x.id===d.id),tg=S.units.find(x=>x.id===sp.id);if(!u||!tg)return;push();
+  S.units.splice(S.units.indexOf(u),1);let k=S.units.indexOf(tg)+(sp.after?1:0);u.run=tg.run;S.units.splice(k,0,u);S.sel=u.id;renderAll();toast(`${u.name} moved. Undo puts it back.`)};
+ document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+ document.addEventListener('click',e=>{if(skipClick){e.stopPropagation();e.preventDefault()}},true);
+ document.addEventListener('dragstart',e=>{if(e.target.closest&&e.target.closest('#draw,#strip'))e.preventDefault()})}
+document.addEventListener('keydown',e=>{const tag=e.target.tagName,typingIn=tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA';
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typingIn){e.preventDefault();undo();return}
+ if(typingIn)return;const u=selU();
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&u){e.preventDefault();push();const c={...u,id:S.nid++};S.units.splice(S.units.indexOf(u)+1,0,c);S.sel=c.id;renderAll();return}
+ if((e.key==='Delete'||e.key==='Backspace')&&u){e.preventDefault();$('ed').querySelector('[data-a=del]')?.click();return}
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const us=S.units.filter(x=>x.run===addRun);if(!us.length)return;let k=us.indexOf(u);k=k<0?0:Math.max(0,Math.min(us.length-1,k+(e.key==='ArrowRight'?1:-1)));S.sel=us[k].id;renderAll()}});
+function start(d){if(d&&d.S&&d.S.units){S=d.S;view=d.view||'front';addRun=d.addRun||'wall';S.set={...DEF,...S.set}}else{S=fresh();loadPast(0);S.sel=S.units[2].id}$('undo').disabled=true;init3d();render()}
+S=fresh();
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginErr').classList.add('hide');$('loginBtn').disabled=true;
+ try{const r=await api('login',{email:$('em').value.trim(),password:$('pw').value});localStorage.setItem(TK,r.token);$('pw').value='';await enter(r.me)}
+ catch(x){$('loginErr').textContent=x.message;$('loginErr').classList.remove('hide')}finally{$('loginBtn').disabled=false}});
+$('setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('setupErr').classList.add('hide');
+ if(a!==b){$('setupErr').textContent="The two passwords don't match.";$('setupErr').classList.remove('hide');return}
+ $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
+ catch(x){$('setupErr').textContent=x.message;$('setupErr').classList.remove('hide')}finally{$('setupBtn').disabled=false}});
+window.addEventListener('beforeunload',()=>{if(saveT&&loaded)saveNow()});
+addEventListener('hashchange',()=>{if(/setup=/.test(location.hash)){loaded=false;showGate(true)}});
+(async()=>{if(/setup=/.test(location.hash)){showGate(true);return}
+ if(localStorage.getItem(TK)){$('loginForm').classList.add('hide');$('loading').classList.remove('hide');try{const r=await api('me');await enter(r.me);return}catch(e){}}
+ showGate()})();
+}
+<\/script>
+</body>
+</html>
+</script>
+<script>(function(){var w=document.getElementById('tceTradeWrap'),sec=w.closest('section.page-section,section');
+/* Squarespace's block grid is too narrow for the portal: move it out under the section, full width, and hide the empty section */
+if(sec&&sec.parentNode){sec.parentNode.insertBefore(w,sec.nextSibling);sec.style.display='none';w.style.padding='0';}
+/* the site menu is fixed over the top of the page: start the portal below it */
+var clear=function(){var n=[].slice.call(document.querySelectorAll('nav,header')).filter(function(e){return getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().height>0;})[0];w.style.paddingTop='0';if(!n)return;var g=n.getBoundingClientRect().bottom-(w.getBoundingClientRect().top+window.scrollY);if(g>0)w.style.paddingTop=(g+4)+'px';};clear();addEventListener('resize',clear);
+var f=document.getElementById('tceTrade'),s=document.getElementById('tceTradeSrc').textContent.replace(/<\\\/script/g,'</'+'script');
+f.srcdoc=s;f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;
+/* set-password links (#setup=...) arrive on this page's address: hand them to the portal */
+if(location.hash.indexOf('#setup=')===0){var h=location.hash;history.replaceState(null,'',location.pathname+location.search);f.contentWindow.location.hash=h;}var fit=function(){f.style.height=Math.max(d.documentElement.scrollHeight,600)+'px';};fit();new ResizeObserver(fit).observe(d.documentElement);
+d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)setTimeout(function(){window.scrollTo(0,f.getBoundingClientRect().top+window.scrollY-80);},0);});});})();</script>
+<div style="display:none"></div>

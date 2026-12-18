@@ -1,4 +1,4 @@
-// tce-trade-portal: logins + orders for trade customers (Media Walls Scotland first).
+// tce-trade-portal: logins + orders for trade customers (media wall range and the cabinet range). v11: admin company switcher (b.as)
 // Trade users are kept OUT of Supabase Auth on purpose: most TCE tables let any signed-in Supabase user
 // read everything. Here a trade user only ever gets what this function hands back for their own account.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -42,7 +42,16 @@ async function startSession(userId: string) {
   await db.from("tce_trade_sessions").delete().lt("expires_at", new Date().toISOString());
   return token;
 }
-const pub = (s: any) => ({ email: s.user.email, name: s.user.name, company: s.account.company, range: s.account.range_key, admin: !!s.user.is_admin });
+const pub = (s: any) => ({ email: s.user.email, name: s.user.name, company: s.account.company, prefix: s.account.ref_prefix, range: s.account.range_key, admin: !!s.user.is_admin });
+// TCE admins also get the list of trade companies, for the company switcher
+async function meOf(s: any) {
+  const me: any = pub(s);
+  if (s.user.is_admin) {
+    const { data } = await db.from("tce_trade_accounts").select("company, ref_prefix, range_key").eq("active", true).order("company");
+    me.accounts = (data ?? []).map((a: any) => ({ company: a.company, prefix: a.ref_prefix, range: a.range_key }));
+  }
+  return me;
+}
 // activity log for TCE: sign-ins, draft edits (one row per editing spell, with the draft before and after) and orders
 async function logEvent(s: any, kind: string, extra: Record<string, unknown> = {}) {
   try { await db.from("tce_trade_events").insert({ account_id: s.account.id, user_id: s.user.id, kind, ...extra }); } catch (e) { console.error("log", e); }
@@ -89,7 +98,7 @@ Deno.serve(async (req) => {
       const token = await startSession(id as string), s = await session(token);
       if (!s) return j({ error: "This account is switched off. Call TCE." }, 403);
       await logEvent(s, "login");
-      return j({ token, me: pub(s) });
+      return j({ token, me: await meOf(s) });
     }
 
     if (act === "setup") {   // one-time link from TCE: choose a password (also the reset)
@@ -101,20 +110,27 @@ Deno.serve(async (req) => {
       await db.from("tce_trade_sessions").delete().eq("user_id", u.id);
       const token = await startSession(u.id), s = await session(token);
       if (s) await logEvent(s, "login", { note: "set password" });
-      return j({ token, me: s ? pub(s) : null });
+      return j({ token, me: s ? await meOf(s) : null });
     }
 
-    const s = await session(b?.token);
+    const s: any = await session(b?.token);
     if (!s) return j({ error: "signed out" }, 401);
+    // company switcher (TCE admins only): act for another trade company's account; drafts, orders and the log go to that account
+    if (s.user.is_admin && b.as) {
+      const { data: a } = await db.from("tce_trade_accounts").select("id, company, ref_prefix, range_key, active").eq("ref_prefix", clip(b.as, 20)).maybeSingle();
+      if (!a || !a.active) return j({ error: "That company isn't on the portal." }, 404);
+      s.account = a;
+    }
 
-    if (act === "me") return j({ me: pub(s) });
+    if (act === "me") return j({ me: await meOf(s) });
 
     if (act === "logout") { await db.from("tce_trade_sessions").delete().eq("token_hash", await sha(b.token)); return j({ ok: true }); }
 
     // the order being built, kept per account so it follows the user between devices (and TCE can load walls in for them)
     if (act === "draft_get") {
       const { data: d } = await db.from("tce_trade_accounts").select("draft, draft_at").eq("id", s.account.id).maybeSingle();
-      return j({ walls: Array.isArray((d as any)?.draft?.walls) ? (d as any).draft.walls : [], at: (d as any)?.draft_at ?? null });
+      const ex = (d as any)?.draft?.extra;
+      return j({ walls: Array.isArray((d as any)?.draft?.walls) ? (d as any).draft.walls : [], extra: ex && typeof ex === "object" ? ex : null, at: (d as any)?.draft_at ?? null });
     }
     if (act === "draft_set") {
       const walls = Array.isArray(b.walls) ? b.walls.slice(0, MAX_WALLS) : [];
@@ -122,7 +138,10 @@ Deno.serve(async (req) => {
       const at = new Date().toISOString();
       const { data: old } = await db.from("tce_trade_accounts").select("draft").eq("id", s.account.id).maybeSingle();
       const before = Array.isArray((old as any)?.draft?.walls) ? (old as any).draft.walls : [];
-      await db.from("tce_trade_accounts").update({ draft: { walls }, draft_at: at }).eq("id", s.account.id);
+      // extra: anything else the page keeps with the draft (cabinet portal: build settings, saved units). Kept as it was when a page sends none.
+      let extra = (old as any)?.draft?.extra ?? null;
+      if (b.extra && typeof b.extra === "object") { if (JSON.stringify(b.extra).length > 300000) return j({ error: "Too much to save." }, 413); extra = b.extra; }
+      await db.from("tce_trade_accounts").update({ draft: extra ? { walls, extra } : { walls }, draft_at: at }).eq("id", s.account.id);
       if (JSON.stringify(before) !== JSON.stringify(walls)) {
         // same person still editing (last save under 20 minutes ago): extend that row, keeping the draft as it was before they started
         const { data: last } = await db.from("tce_trade_events").select("id, at").eq("user_id", s.user.id).eq("kind", "draft").order("at", { ascending: false }).limit(1).maybeSingle();
@@ -165,6 +184,8 @@ Deno.serve(async (req) => {
       if (!walls.length || !partsIn.length) return j({ error: "Nothing to order." }, 400);
       if (partsIn.length > MAX_PARTS) return j({ error: "Too many parts in one order. Split it or call TCE." }, 413);
       const company = s.account.company;
+      const cabs = s.account.range_key === "cabinets", word = cabs ? "unit" : "wall", W1 = word[0].toUpperCase();
+      const jobRef = clip(b.jobRef, 60);
       let pid = 1, ci = 0;
       const parts = partsIn.map((p: any) => {
         const mat = clip(p?.mat, 120), g = p?.grain === "N" ? "N" : p?.grain === "W" ? "W" : "L";
@@ -180,7 +201,7 @@ Deno.serve(async (req) => {
           color: COLORS[jsid % COLORS.length], grainLen: true, qty: 1, trimT: 15, trimB: 15, trimL: 15, trimR: 15 }); }
       const wallCount = walls.reduce((a: number, w: any) => a + qtyOf(w?.qty), 0);
       const notes = clipML(b.notes, 4000);
-      // CNC data for the optimiser's CNC page (tce-fixings): the portal's units as a tce-cabinet-job. Optional; the cutlist goes either way.
+      // CNC data for the optimiser's CNC page (tce-fixings). Stored in the tce_jobs.cabinet_job COLUMN (the optimiser's save rewrites job_data and drops job_data.cabinetJob; the column is what it and cnc.html read): the portal's units as a tce-cabinet-job. Optional; the cutlist goes either way.
       const cj = b.cabinetJob;
       const cabinetJob = cj && typeof cj === "object" && cj.format === "tce-cabinet-job" && Array.isArray(cj.cabinets) && Array.isArray(cj.parts)
         && cj.parts.length <= MAX_PARTS * 4 && JSON.stringify(cj).length < 900000 ? { ...cj, customer: company } : null;
@@ -190,24 +211,24 @@ Deno.serve(async (req) => {
       const ref = `${s.account.ref_prefix}-${String(ord.id).padStart(4, "0")}`;
       const now = new Date().toISOString();
       const job_data = {
-        version: 2, saved: now, projectName: `${ref} ${company}`, jobRef: ref, library: [], jobSheets, parts,
-        doors: [], pwsOrder: [], cabinetJob: cabinetJob ? { ...cabinetJob, job: `${ref} ${company}` } : null, ids: { libId: 1, jsid, pid, ci }, lastResult: null,
+        version: 2, saved: now, projectName: `${ref} ${company}${jobRef ? " " + jobRef : ""}`, jobRef: ref, library: [], jobSheets, parts,
+        doors: [], pwsOrder: [], cabinetJob: cabinetJob ? { ...cabinetJob, job: `${ref} ${company}${jobRef ? " " + jobRef : ""}` } : null, ids: { libId: 1, jsid, pid, ci }, lastResult: null,
         customer: company, customerTier: "trade", status: "new", source: "trade-portal", ref,
-        trade: { company, orderRef: ref, range: s.account.range_key, walls: walls.map((w: any, i: number) => ({ n: i + 1, ref: clip(w?.ref, 30), desc: clip(w?.desc, 200), qty: qtyOf(w?.qty) })) },
+        trade: { company, orderRef: ref, jobRef, range: s.account.range_key, build: b.build && typeof b.build === "object" && JSON.stringify(b.build).length < 20000 ? b.build : undefined, walls: walls.map((w: any, i: number) => ({ n: i + 1, ref: clip(w?.ref, 30), desc: clip(w?.desc, 200), qty: qtyOf(w?.qty) })) },
         contact: { name: clip(s.user.name, 120), email: s.user.email, phone: "", notes },
       };
-      const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company} (${wallCount} wall${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data }).select("id").single();
+      const { data: job, error: je } = await db.from("tce_jobs").insert({ user_id: ROB_USER_ID, job_name: `${ref} — ${company}${jobRef ? " " + jobRef : ""} (${wallCount} ${word}${wallCount === 1 ? "" : "s"})`, client_name: company, saved_at: now, job_data, cabinet_job: job_data.cabinetJob }).select("id").single();
       if (je || !job) { console.error(je); await db.from("tce_trade_orders").delete().eq("id", ord.id); return j({ error: "Could not send the order to TCE." }, 500); }
       await db.from("tce_trade_orders").update({ ref, tce_job_id: job.id }).eq("id", ord.id);
-      const list = job_data.trade.walls.map((w: any) => `W${w.n}  ${w.ref || "(no ref)"}  ${w.desc}${w.qty > 1 ? "  x " + w.qty : ""}`).join("\n");
+      const list = job_data.trade.walls.map((w: any) => `${W1}${w.n}  ${w.ref || "(no ref)"}  ${w.desc}${w.qty > 1 ? "  x " + w.qty : ""}`).join("\n");
       const who = s.user.name ? `${s.user.name} (${s.user.email})` : s.user.email;
       const [tceMail, custMail] = await Promise.all([
-        mail(TCE_INBOX, `New trade order ${ref} — ${company} (${wallCount} wall${wallCount === 1 ? "" : "s"})`,
-          `New order from ${company} (trade portal).\n\nOrder: ${ref}\nPlaced by: ${who}\nWalls: ${wallCount}, parts: ${parts.length}\n\n${list}\n\n${notes ? "Notes:\n" + notes + "\n\n" : ""}It's in Cloud Jobs in the optimiser as "${ref} — ${company}".`, s.user.email),
-        mail(s.user.email, `Order received: ${ref}`,
-          `Thanks, we've got your order.\n\nOrder number: ${ref}\nWalls: ${wallCount}\n\n${list}\n\nKeep the order number for any questions. You can see its status under Orders in the trade portal.\n\nTayside Cut & Edge`, TCE_INBOX),
+        mail(TCE_INBOX, `New trade order ${ref} — ${company}${jobRef ? " " + jobRef : ""} (${wallCount} ${word}${wallCount === 1 ? "" : "s"})`,
+          `New order from ${company} (trade portal).\n\nOrder: ${ref}${jobRef ? "\nTheir job: " + jobRef : ""}\nPlaced by: ${who}\n${W1}${word.slice(1)}s: ${wallCount}, parts: ${parts.length}\n\n${list}\n\n${notes ? "Notes:\n" + notes + "\n\n" : ""}It's in Cloud Jobs in the optimiser as "${ref} — ${company}".`, s.user.email),
+        mail(s.user.email, `Order received: ${ref}${jobRef ? " (" + jobRef + ")" : ""}`,
+          `Thanks, we've got your order.\n\nOrder number: ${ref}${jobRef ? "\nYour job: " + jobRef : ""}\n${W1}${word.slice(1)}s: ${wallCount}\n\n${list}\n\nKeep the order number for any questions. You can see its status under Orders in the trade portal.\n\nTayside Cut & Edge`, TCE_INBOX),
       ]);
-      await logEvent(s, "order", { note: `${ref}: ${wallCount} wall${wallCount === 1 ? "" : "s"}, ${parts.length} parts${cabinetJob ? ", CNC data" : ""}` });
+      await logEvent(s, "order", { note: `${ref}${jobRef ? " " + jobRef : ""}: ${wallCount} ${word}${wallCount === 1 ? "" : "s"}, ${parts.length} parts${cabinetJob ? ", CNC data" : ""}` });
       return j({ ok: true, ref, walls: wallCount, parts: parts.length, cnc: !!cabinetJob, mail: { tce: tceMail, you: custMail } });
     }
     return j({ error: "unknown action" }, 400);
