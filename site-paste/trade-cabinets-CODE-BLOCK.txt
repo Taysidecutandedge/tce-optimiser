@@ -1355,7 +1355,18 @@ function renderDraw(){
    g+=`<text x="${r2.x+r2.W/2}" y="${Y(r2.y+r2.H)-24}" text-anchor="middle" font-size="110" font-family="Rajdhani,sans-serif" font-weight="700" fill="currentColor">${S.units.indexOf(u)+1}</text>`;
    g+=`<text x="${r2.x+r2.W/2}" y="${u.type==='wall'?Y(r2.y)+70:Y(0)+80}" text-anchor="middle" font-size="90" fill="currentColor" opacity=".8">${r2.W}</text>`;
    g+='</g>'}
-  out+=`${r==='isl'&&!hasBack()&&s.islBack==='panel'?'<p class="mut" style="margin:0 0 4px">Decor back panel on the far side.</p>':''}<svg viewBox="${-pad} 0 ${totW+2*pad+(us.some(u=>u.type==='oven')?400:0)} ${top+130}" role="img" aria-label="${RUNS[r]} drawing" style="color:var(--ink);max-height:${r==='wall'?340:230}px">${g}</svg>`}
+  /* height dimensions down the left: legs + carcass, base overall, wall units, tall overall */
+  {const vd=(x,y1,y2,t)=>{if(y2-y1<1)return '';const m=(Y(y1)+Y(y2))/2;return `<line x1="${x}" x2="${x}" y1="${Y(y1)}" y2="${Y(y2)}" stroke="#d4820a" stroke-width="5"/>`+[y1,y2].map(v=>`<line x1="${x-28}" x2="${x+28}" y1="${Y(v)}" y2="${Y(v)}" stroke="#d4820a" stroke-width="5"/>`).join('')+`<text x="${x-14}" y="${m}" text-anchor="middle" font-size="${y2-y1<160?62:80}" font-weight="700" fill="currentColor" transform="rotate(-90 ${x-14} ${m})">${Math.round(y2-y1)}</text>`};
+   const U=items.filter(i=>i.k==='u').map(i=>i.u),lg=num(s.legs),has=t=>U.some(u=>t.includes(u.type));
+   const bH=Math.max(0,...U.filter(u=>['base','sink','drawer','dw'].includes(u.type)).map(u=>u.type==='dw'?s.baseH:dims(u).H));
+   const tH=Math.max(0,...U.filter(u=>['tall','oven','robe','open'].includes(u.type)).map(u=>dims(u).H));
+   const wU=U.filter(u=>u.type==='wall'),wH=Math.max(0,...wU.map(u=>dims(u).H));
+   if(bH){if(lg)g+=vd(-110,0,lg);g+=vd(-110,lg,lg+bH);g+=vd(-290,0,lg+bH)}
+   if(wH){g+=vd(-110,s.wallUp,s.wallUp+wH);if(bH)g+=vd(-290,lg+bH,s.wallUp);else g+=vd(-290,0,s.wallUp)}
+   if(tH){if(!bH&&lg)g+=vd(-110,0,lg);if(!bH)g+=vd(-110,lg,lg+tH);g+=vd(-470,0,lg+tH)}
+   if(!bH&&!tH&&!wH){const pH=Math.max(0,...items.map(i=>i.y+i.H));if(pH)g+=vd(-110,0,pH)}}
+  const padL=pad+520;
+  out+=`${r==='isl'&&!hasBack()&&s.islBack==='panel'?'<p class="mut" style="margin:0 0 4px">Decor back panel on the far side.</p>':''}<svg viewBox="${-padL} 0 ${totW+pad+padL+(us.some(u=>u.type==='oven')?400:0)} ${top+130}" role="img" aria-label="${RUNS[r]} drawing" style="color:var(--ink);max-height:${r==='wall'?340:230}px">${g}</svg>`}
  $('draw').innerHTML=out}
 
 function renderCut(){
