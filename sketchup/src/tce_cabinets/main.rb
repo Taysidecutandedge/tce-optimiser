@@ -52,7 +52,8 @@ module TCE
           min_width: 360, min_height: 400, scrollable: true, resizable: true
         )
         @ready = false
-        @dialog.set_file(File.join(UI_DIR, 'panel.html'))
+        # a version query stops SketchUp's browser keeping the last version's panel scripts
+        @dialog.set_url('file:///' + File.join(UI_DIR, 'panel.html').sub(%r{\A/+}, '').gsub(' ', '%20') + "?v=#{VERSION}-#{Time.now.to_i}")
         @dialog.add_action_callback('ready') { |_c, _j| on_ready }
         @dialog.add_action_callback('place') { |_c, j| guard('Place') { place(JSON.parse(j)) } }
         @dialog.add_action_callback('update') do |_c, j|
@@ -62,6 +63,16 @@ module TCE
         end
         @dialog.add_action_callback('export_request') { |_c, _j| guard('Export') { export_request } }
         @dialog.add_action_callback('save_export') { |_c, j| guard('Export') { save_export(JSON.parse(j)) } }
+        @dialog.add_action_callback('save_project') do |_c, j|
+          guard('Project settings') { save_project(JSON.parse(j)); js("TCEUI.project(#{JSON.generate(project)})") }
+        end
+        @dialog.add_action_callback('add_opening') do |_c, j|
+          guard('Add opening') { d = JSON.parse(j); g = wall_by_pid(d['pid']); add_opening(g, d['o']) if g; send_selection }
+        end
+        @dialog.add_action_callback('remove_opening') do |_c, j|
+          guard('Remove opening') { d = JSON.parse(j); g = wall_by_pid(d['pid']); remove_opening(g, d['i'].to_i) if g; send_selection }
+        end
+        @dialog.add_action_callback('tool') { |_c, j| guard('Tool') { start_tool(j.to_s.delete('"')) } }
         @dialog.set_on_closed { detach_observer }
         @dialog.show
       end
@@ -80,6 +91,7 @@ module TCE
       def on_ready
         @ready = true
         js("TCEUI.version(#{VERSION.to_json})")
+        js("TCEUI.project(#{JSON.generate(project)})")
         attach_observer
         send_selection
         (@pending || []).each { |code| js(code) }
@@ -131,10 +143,51 @@ module TCE
         path.reverse.find { |e| cabinet?(e) }
       end
 
+      def wall_by_pid(pid)
+        m = Sketchup.active_model
+        g = m.find_entity_by_persistent_id(pid.to_i) if pid && m.respond_to?(:find_entity_by_persistent_id)
+        g = nil unless g && wall?(g)
+        g || selected_wall
+      end
+
+      def selected_wall
+        m = Sketchup.active_model
+        m && m.selection.to_a.find { |e| wall?(e) }
+      end
+
+      # Toolbar tools: walls, move the selected unit.
+      def start_tool(name)
+        model = Sketchup.active_model
+        case name
+        when 'walls'
+          model.select_tool(WallTool.new)
+        when 'move'
+          inst = selected_cabinet
+          if inst && inst.parent.is_a?(Sketchup::Model)
+            model.select_tool(PlaceTool.new(inst.definition, inst))
+          else
+            UI.messagebox('Click a TCE unit first, then Move unit picks it up so it snaps to walls and units again.')
+          end
+        end
+      end
+
+      # A cabinet definition that never got placed (Esc while placing).
+      def tidy_unused(defn)
+        model = Sketchup.active_model
+        return unless defn.valid? && defn.count_instances.zero?
+        model.start_operation('TCE: cancel place', true, false, true)
+        model.definitions.remove(defn) if model.definitions.respond_to?(:remove)
+        tidy_movers(model)
+        model.commit_operation
+      end
+
       def send_selection
         return unless @dialog && @dialog.visible?
         inst = selected_cabinet
-        if inst
+        wall = inst ? nil : selected_wall
+        if wall
+          js("TCEUI.selectWall(#{JSON.generate(wall_info(wall))})")
+        elsif inst
           d = inst.definition
           info = { name: inst.name.to_s.empty? ? d.get_attribute(DICT, 'name') : inst.name,
                    c: JSON.parse(d.get_attribute(DICT, 'cab')), pid: inst.persistent_id }
@@ -165,7 +218,8 @@ module TCE
           model.selection.add(inst)
         else
           model.commit_operation
-          model.place_component(defn, false) # the cabinet follows the mouse, click to drop it
+          # the cabinet follows the mouse: it turns onto the nearest wall and clicks to units and corners
+          model.select_tool(PlaceTool.new(defn))
         end
       rescue StandardError
         model.abort_operation if model
@@ -414,6 +468,9 @@ module TCE
       end
     end
 
+    require File.join(DIR, 'walls')
+    require File.join(DIR, 'place_tool')
+
     # ---------------------------------------------------------------- menus
     unless file_loaded?(__FILE__)
       cmd = UI::Command.new('TCE Cabinets') { TCE::Cabinets.show_panel }
@@ -442,6 +499,8 @@ module TCE
       ].map { |t, title, tip| make.call(title, t, tip) { TCE::Cabinets.panel_js("TCEUI.newUnit(#{t.to_json})") } }
       left = make.call('Add unit to the left', 'add_left', 'New unit tight up against the left of the selected one') { TCE::Cabinets.panel_js("TCEUI.addSide('left')") }
       right = make.call('Add unit to the right', 'add_right', 'New unit tight up against the right of the selected one') { TCE::Cabinets.panel_js("TCEUI.addSide('right')") }
+      walls = make.call('Draw walls', 'walls', 'Click a corner, type each wall length (locked to the red/green axes), Enter. Ctrl flips the wall thickness side') { TCE::Cabinets.guard('Walls') { TCE::Cabinets.start_tool('walls') } }
+      move = make.call('Move unit', 'move', 'Pick up the selected unit: it snaps to walls, units and corner gaps again') { TCE::Cabinets.guard('Move') { TCE::Cabinets.start_tool('move') } }
       exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
         TCE::Cabinets.show_panel
         UI.start_timer(1.0, false) { TCE::Cabinets.guard('Export') { TCE::Cabinets.export_request } }
@@ -450,7 +509,9 @@ module TCE
       menu = UI.menu('Extensions').add_submenu('TCE Cabinets')
       menu.add_item(cmd)
       menu.add_separator
+      menu.add_item(walls)
       units.each { |u| menu.add_item(u) }
+      menu.add_item(move)
       menu.add_item(left)
       menu.add_item(right)
       menu.add_separator
@@ -459,8 +520,11 @@ module TCE
       tb = UI::Toolbar.new('TCE Cabinets')
       tb.add_item(cmd)
       tb.add_separator
+      tb.add_item(walls)
+      tb.add_separator
       units.each { |u| tb.add_item(u) }
       tb.add_separator
+      tb.add_item(move)
       tb.add_item(left)
       tb.add_item(right)
       tb.add_separator

@@ -42,6 +42,27 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   await p.evaluate(() => { window.__calls = []; TCEUI.newUnit('wall'); });
   const nu = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'place');
   if (!(nu.length === 1 && nu[0][1].c.type === 'wall')) errs.push('toolbar new wall unit');
+  /* project settings drive new units: wall unit tops line up with the talls */
+  await p.evaluate(() => TCEUI.project({ legH: 150, tallH: 2150, wallH: 900, wallD: 330 }));
+  const wb = await p.evaluate(() => TCEUI._blank('wall'));
+  if (!(wb.wz === 1400 && wb.H === 900 && wb.D === 330)) errs.push('project not applied to new wall unit ' + JSON.stringify([wb.wz, wb.H, wb.D]));
+  await p.evaluate(() => { window.__calls = []; document.getElementById('room').open = true; });
+  await p.fill('[data-p="cornerGap"]', '40'); await p.dispatchEvent('[data-p="cornerGap"]', 'change');
+  const sp = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'save_project');
+  if (!(sp.length === 1 && sp[0][1].cornerGap === 40)) errs.push('project not saved');
+  await p.click('#bWalls');
+  if (!(await p.evaluate(() => window.__calls)).some(c => c[0] === 'tool' && c[1] === 'walls')) errs.push('walls button');
+  /* a wall selected: openings */
+  await p.evaluate(() => { window.__calls = []; TCEUI.selectWall({ len: 3000, h: 2400, t: 100, pid: 55, openings: [{ type: 'window', at: 1000, w: 1200, h: 1200, sill: 1050 }] }); });
+  if (await p.isHidden('#wallBox') || !(await p.isHidden('#unitBox'))) errs.push('wall box not shown');
+  await p.selectOption('#opType', 'pipebox'); await p.fill('#opi_at', '0'); await p.click('#bAddOp');
+  await p.click('#opList button[data-i="0"]');
+  const oc = await p.evaluate(() => window.__calls);
+  const ao = oc.find(c => c[0] === 'add_opening'), ro = oc.find(c => c[0] === 'remove_opening');
+  if (!(ao && ao[1].pid === 55 && ao[1].o.type === 'pipebox' && ao[1].o.d === 150 && ro && ro[1].i === 0)) errs.push('openings calls ' + JSON.stringify(oc));
+  await p.screenshot({ path: path.join(__dirname, 'panel-wall.png'), fullPage: true });
+  await p.evaluate(() => TCEUI.select(null));
+  if (await p.isHidden('#unitBox')) errs.push('unit box not back');
   await p.click('#types button[data-t="wardrobe"]');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');

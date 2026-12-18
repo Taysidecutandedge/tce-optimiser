@@ -22,6 +22,7 @@ end
 module Geom
   class Transformation
     def self.translation(v) = ($tr = v; new)
+    def initialize(*) = nil
     def *(o) = o
   end
 end
@@ -30,6 +31,7 @@ module Sketchup
   def self.add_observer(_o) = true
   def self.active_model = ($model ||= Model.new)
   class SelectionObserver; end
+  class InputPoint; end
   class AppObserver; end
   class Color; def initialize(*a) = (@a = a); end
   class Texture; attr_accessor :size; end
@@ -97,6 +99,8 @@ module Sketchup
     def commit_operation = $calls << [:commit]
     def abort_operation = $calls << [:abort]
     def place_component(d, _r) = ($placed = ComponentInstance.new(d))
+    # the placing tool: pretend the user clicked straight away
+    def select_tool(t) = ($placed = ComponentInstance.new(t.instance_variable_get(:@defn)) if t)
     def entities = (@ents ||= Object.new.tap { |e| def e.add_instance(d, _t) = ($added = Sketchup::ComponentInstance.new(d)) })
     def find_entity_by_persistent_id(_i) = $placed
     def active_path = nil

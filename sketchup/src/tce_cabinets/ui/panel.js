@@ -3,7 +3,11 @@
 (function () {
   var I = TCB._i, cur = null, selName = null, selPid = null, liveT = null, ackT = null, R = Math.round;
   var SU = window.sketchup || null; /* null when the page is opened in a normal browser for testing */
-  var EXTRA = { range: '', wz: 1450 }; /* plugin-only fields on top of the website unit */
+  var EXTRA = { range: '', wz: 1400 }; /* plugin-only fields on top of the website unit */
+  /* Project settings (Rob, 18 Dec): wall unit tops in line with the talls, kicker 50 back from the door face */
+  var PROJ = { legH: 150, baseH: 720, baseD: 560, wallH: 720, wallD: 300, tallH: 1970, tallD: 560, wardH: 2000, wardD: 600,
+    ceil: 2400, wallT: 100, plinthSet: 50, worktopT: 38, worktopOver: 20, cornerGap: 30 };
+  var wallSel = null;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -12,7 +16,35 @@
   function blank(type) {
     var c = Object.assign(TCB._blank(type), EXTRA);
     c.dsys = 'bh'; /* Rob's standard: 18mm board boxes on Matrix UM A50 */
+    var P = PROJ, k = { base: 'base', wall: 'wall', tall: 'tall', wardrobe: 'ward' }[type];
+    if (k) { c.H = +P[k + 'H'] || c.H; c.D = +P[k + 'D'] || c.D; }
+    if (type === 'base' || type === 'tall') c.leg = +P.legH;
+    c.wz = (+P.legH || 0) + (+P.tallH || 0) - (+P.wallH || 0); /* wall unit top = tall unit top */
+    c.kickSet = +P.plinthSet;
     return c;
+  }
+
+  /* ---------- room: project settings, walls and openings ---------- */
+  function projForm() {
+    var ins = document.querySelectorAll('[data-p]');
+    for (var i = 0; i < ins.length; i++) ins[i].value = PROJ[ins[i].getAttribute('data-p')];
+    $('wzNote').textContent = 'Wall units sit ' + ((+PROJ.legH) + (+PROJ.tallH) - (+PROJ.wallH)) + 'mm off the floor so their tops line up with the talls (' + ((+PROJ.legH) + (+PROJ.tallH)) + ').';
+  }
+  var OPF = { window: ['at', 'w', 'h', 'sill'], door: ['at', 'w', 'h'], pipebox: ['at', 'w', 'd', 'h'], bulkhead: ['at', 'w', 'd', 'h'] };
+  var OPD = { window: { w: 1200, h: 1200, sill: 1050 }, door: { w: 900, h: 2100 }, pipebox: { w: 150, d: 150, h: 2400 }, bulkhead: { w: 600, d: 300, h: 300 } };
+  var OPN = { window: 'Window', door: 'Door', pipebox: 'Pipe box', bulkhead: 'Bulkhead' };
+  function opVis() {
+    var t = $('opType').value, f = OPF[t];
+    ['at', 'w', 'h', 'sill', 'd'].forEach(function (k) { show('op_' + k, f.indexOf(k) >= 0); });
+    $('opHl').firstChild.textContent = t === 'bulkhead' ? 'Drop ' : 'Height ';
+    var d = OPD[t]; Object.keys(d).forEach(function (k) { var el = $('opi_' + k); if (!el.dataset.typed) el.value = d[k]; });
+  }
+  function wallForm(w) {
+    $('wallInfo').innerHTML = 'Wall <b>' + w.len + '</b> long, ' + w.h + ' high, ' + w.t + ' thick. Openings measure from the wall\'s start corner (the end you clicked first).';
+    $('opList').innerHTML = (w.openings || []).map(function (o, i) {
+      var s = OPN[o.type] + ' ' + o.w + ' wide at ' + o.at + (o.type === 'window' ? ', sill ' + o.sill : '') + (o.h ? ', ' + (o.type === 'bulkhead' ? 'drop ' : '') + o.h + ' high' : '') + (o.d ? ', ' + o.d + ' deep' : '');
+      return '<div class="op">' + esc(s) + ' <button data-i="' + i + '" title="Remove">✕</button></div>';
+    }).join('') || '<div class="note">No openings yet.</div>';
   }
 
   /* ---------- lists ---------- */
@@ -144,6 +176,7 @@
   window.TCEUI = {
     /* selection changed in SketchUp */
     select: function (o) {
+      wallSel = null; show('wallBox', false); show('unitBox', true);
       if (o && o.c) {
         var same = o.pid && o.pid === selPid;
         selPid = o.pid || null; selName = o.name;
@@ -155,6 +188,14 @@
         status('', o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.');
       }
     },
+    /* a TCE wall is selected: show its openings */
+    selectWall: function (w) {
+      clearTimeout(liveT); selPid = null; wallSel = w;
+      $('bLeft').disabled = $('bRight').disabled = true;
+      status('', 'Wall selected: add windows, doors, pipe boxes and bulkheads below.');
+      show('wallBox', true); show('unitBox', false); wallForm(w);
+    },
+    project: function (p) { Object.assign(PROJ, p || {}); projForm(); },
     /* toolbar buttons */
     newUnit: function (type) {
       clearTimeout(liveT); selPid = null;
@@ -172,6 +213,7 @@
     },
     exportJob: function (list, jobName) { call('save_export', buildExport(list, jobName)); },
     version: function (v) { $('ver').textContent = 'v' + v; },
+    _proj: function () { return PROJ; }, _blank: blank,
     _buildExport: buildExport, _payload: payload, _cur: function () { return cur; }
   };
 
@@ -197,6 +239,27 @@
     $('bLeft').onclick = function () { var p = payload(); p.side = 'left'; call('place', p); };
     $('bRight').onclick = function () { var p = payload(); p.side = 'right'; call('place', p); };
     $('bExport').onclick = function () { call('export_request', {}); };
+    $('bWalls').onclick = function () { call('tool', 'walls'); };
+    $('bMove').onclick = function () { call('tool', 'move'); };
+    var pins = document.querySelectorAll('[data-p]');
+    for (i = 0; i < pins.length; i++) pins[i].addEventListener('change', function () {
+      var v = +this.value; if (!isFinite(v) || this.value === '') { projForm(); return; }
+      PROJ[this.getAttribute('data-p')] = v; projForm(); call('save_project', PROJ);
+    });
+    $('opType').onchange = opVis;
+    ['w', 'h', 'sill', 'd'].forEach(function (k) { $('opi_' + k).addEventListener('input', function () { this.dataset.typed = 1; }); });
+    $('bAddOp').onclick = function () {
+      if (!wallSel) return;
+      var t = $('opType').value, o = { type: t };
+      OPF[t].forEach(function (k) { o[k] = +$('opi_' + k).value || 0; });
+      if (!(o.w > 0)) return;
+      call('add_opening', { pid: wallSel.pid, o: o });
+    };
+    $('opList').onclick = function (e) {
+      var i = e.target.getAttribute && e.target.getAttribute('data-i'); if (i == null || !wallSel) return;
+      call('remove_opening', { pid: wallSel.pid, i: +i });
+    };
+    projForm(); opVis();
     toForm(); render();
     call('ready', {});
   }

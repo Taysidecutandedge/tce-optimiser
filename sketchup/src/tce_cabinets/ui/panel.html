@@ -41,12 +41,49 @@
   #sel.ok{color:#2e7d4f}
   #sel.warn{color:#b3541e;font-weight:600}
   .hide{display:none!important}
+  details.room{background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:8px}
+  details.room summary{cursor:pointer;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+  .tools{display:flex;gap:6px;margin:6px 0}
+  .tools button,#bAddOp{flex:1;padding:6px 4px;border-radius:6px;border:1px solid var(--ink);background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  .op{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid var(--line);border-radius:5px;padding:4px 6px;margin:4px 0;font-size:12px}
+  .op button{border:0;background:none;color:#b3541e;cursor:pointer;font-size:13px}
 </style>
 </head>
 <body>
 <header><b>TCE Cabinets</b><span id="ver"></span></header>
 <main>
   <div id="sel">Nothing selected. Build a cabinet and press <b>Place</b>.</div>
+
+  <details class="room" id="room">
+    <summary>Room &amp; project settings</summary>
+    <div class="tools"><button id="bWalls" title="Click a corner, type each wall length, Enter. Locked to the red/green axes.">Draw walls</button>
+      <button id="bMove" title="Pick up the selected unit so it snaps to walls and units again">Move unit</button></div>
+    <div class="row"><label>Ceiling<input data-p="ceil" type="number"></label><label>Wall thickness<input data-p="wallT" type="number"></label><label>Corner gap<input data-p="cornerGap" type="number"></label></div>
+    <div class="row"><label>Legs<input data-p="legH" type="number"></label><label>Kicker back from door face<input data-p="plinthSet" type="number"></label></div>
+    <div class="row"><label>Base H<input data-p="baseH" type="number"></label><label>Base D<input data-p="baseD" type="number"></label><label>Wall H<input data-p="wallH" type="number"></label><label>Wall D<input data-p="wallD" type="number"></label></div>
+    <div class="row"><label>Tall H<input data-p="tallH" type="number"></label><label>Tall D<input data-p="tallD" type="number"></label><label>Wardrobe H<input data-p="wardH" type="number"></label><label>Wardrobe D<input data-p="wardD" type="number"></label></div>
+    <p class="note" id="wzNote"></p>
+    <p class="note">These are the starting sizes for new units in this model. You can still change any unit.</p>
+  </details>
+
+  <div id="wallBox" class="hide">
+    <h3>Wall</h3>
+    <p class="note" id="wallInfo"></p>
+    <div id="opList"></div>
+    <div class="row">
+      <label>Add<select id="opType"><option value="window">Window</option><option value="door">Door</option><option value="pipebox">Pipe box</option><option value="bulkhead">Bulkhead</option></select></label>
+      <label id="op_at">From start<input id="opi_at" type="number" value="500"></label>
+      <label id="op_w">Width<input id="opi_w" type="number"></label>
+    </div>
+    <div class="row">
+      <label id="op_h"><span id="opHl">Height </span><input id="opi_h" type="number"></label>
+      <label id="op_sill">Sill height<input id="opi_sill" type="number"></label>
+      <label id="op_d">Depth off wall<input id="opi_d" type="number"></label>
+    </div>
+    <button id="bAddOp">Add to wall</button>
+  </div>
+
+  <div id="unitBox">
 
   <div class="seg" id="types">
     <button data-t="base">Base</button><button data-t="wall">Wall</button><button data-t="tall">Tall</button><button data-t="wardrobe">Wardrobe</button>
@@ -138,6 +175,7 @@
   <div id="warns"></div>
   <table id="parts"><thead><tr><th>Part</th><th class="n">Qty</th><th class="n">L × W × T</th><th>Edging</th></tr></thead><tbody></tbody></table>
   <p class="note">Same parts maths as the TCE website cabinet builder. Runners, fittings and LED are listed but not drawn (hanging rails are).</p>
+  </div>
 </main>
 <footer>
   <button id="bLeft" disabled title="New unit tight up against the left of the selected one">◀ Add left</button>

@@ -113,7 +113,7 @@
       if (/^Back \(overlay/.test(n)) { add(p, 0, cD, zc, w, th, l, 'z'); return; }
       if (/^Mid upright/.test(n)) { var ux = I.uprPos(c); add(p, ux - th / 2, 0, zc + t, th, w, l, 'z'); return; }
       if (/^Centre divider/.test(n)) { add(p, W / 2 - th / 2, 0, zc + t, th, w, l, 'z'); return; }
-      if (/^Kicker \/ plinth/.test(n)) { add(p, 0, 50, 0, l, th, w, 'x', 'plinth'); return; }
+      if (/^Kicker \/ plinth/.test(n)) { add(p, 0, -fth + (c.kickSet == null ? 50 : +c.kickSet), 0, l, th, w, 'x', 'plinth'); return; }
 
       /* wardrobe fixed shelves */
       if (/^Fixed (middle )?shelf/.test(n) && hang && !/drawer carcass/.test(n)) {

@@ -6,7 +6,7 @@ require 'extensions.rb'
 
 module TCE
   module Cabinets
-    VERSION = '0.4.0'
+    VERSION = '0.5.0'
 
     unless file_loaded?(__FILE__)
       ex = SketchupExtension.new('TCE Cabinets', 'tce_cabinets/main')
