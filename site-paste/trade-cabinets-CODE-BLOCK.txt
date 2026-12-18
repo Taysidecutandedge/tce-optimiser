@@ -123,7 +123,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
     <label>Fixed shelves fixed with<select id="s_fixWith"><option value="cab">Cabineo</option><option value="dowel">Dowels</option><option value="screw">Screwed through gables</option></select></label>
     <label>Fixed shelves<select id="s_fixSet"><option value="0">Flush with the front</option><option value="20">Set back 20mm</option></select></label>
     <label>Shelf pin holes<select id="s_pins"><option value="pos">At each shelf (3 holes)</option><option value="sys32">Full height, 32mm system</option></select></label>
-    <label>Drawer runners<select id="s_runner"><option value="own">His own runners (no runner holes)</option><option value="legrabox">Blum LEGRABOX</option><option value="boxslim">Häfele Matrix Box Slim</option><option value="uma">Häfele Matrix Runner UM A (undermount)</option></select></label>
+    <label>Drawer runners<select id="s_runner"><option value="own">Own runners, no runner holes</option><option value="legrabox">Blum LEGRABOX</option><option value="boxslim">Häfele Matrix Box Slim</option><option value="uma">Häfele Matrix Runner UM A (undermount)</option></select></label>
     <label>Pin rows in from front/back<input id="s_pinIn" type="number"></label>
     <label>Adjustables short of gable<input id="s_shelfSet" type="number"></label>
     <h3>Legs, kickers, ends, island</h3>
