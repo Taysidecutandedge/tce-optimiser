@@ -289,7 +289,7 @@ function edgeM(p){return p.e==='All round'?2*(p.l+p.w)/1000:p.e==='Front edge'?p
 function boardFill(b,id){return b.vein?`<pattern id="${id}" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="${b.hex}"/><path d="M-5 40 C15 30,30 52,65 22" stroke="${b.vein}" stroke-width="1.2" fill="none" opacity=".7"/></pattern>`:'';}
 function drawWall(svg,w,mini){
   const W=svg.clientWidth||300,Hh=svg.clientHeight||200,{s,g:GG,secs,tv,tops}=build(w),ob=bd(w.outside),{H,doorH}=GG,OH=w.w2w?0:CFG.OH;
-  const feet=w.mount==='feet',pl=feet?CFG.plinth:0,totalH=pl+H+18+Math.max(tv.gap+tv.l,(shelfUnit(w)||{H:0}).H),pad=mini?3:26,sc=Math.min((W-pad*2)/s.L,(Hh-pad*2-(mini?0:58))/totalH);
+  const feet=w.mount==='feet',pl=feet?CFG.plinth:0,totalH=pl+H+18+Math.max(tv.gap+tv.l,(shelfUnit(w)||{H:0}).H),pad=mini?3:26,sc=Math.min((W-pad*2-(mini?0:110))/s.L,(Hh-pad*2-(mini?0:58))/totalH);
   const ox=(W-s.L*sc)/2,floor=Hh-pad-(mini?0:44),base=floor-pl*sc,fid='g'+Math.random().toString(36).slice(2,7);
   const DB=doorBoard(w);let g=`<defs>${boardFill(ob,fid)}${boardFill(DB,fid+'d')}</defs>`;const F=ob.vein?`url(#${fid})`:ob.hex,FD=DB.vein?`url(#${fid}d)`:DB.hex,st=`stroke="#2b3d38" stroke-width="${mini?.6:1}"`;
   const unitTop=base-H*sc;
@@ -330,6 +330,14 @@ function drawWall(svg,w,mini){
     let cx=ox+(OH+18+2)*sc;const cy=floor+8;secs.forEach(sec=>{const sw=(sec.W+36)*sc;g+=dim(cx,cx+sw,cy,Math.round(sec.W+36));cx+=sw;});
     const SU2=shelfUnit(w);if(SU2){(SU2.at==='both'?['left','right']:[SU2.at]).forEach(sd=>{const sx=sd==='left'?ox+OH*sc:ox+(s.L-OH-SU2.W)*sc;g+=dim(sx,sx+SU2.W*sc,unitTop-18*sc-SU2.H*sc-6,SU2.W,true);});}
     if(!tv.none){const tvy2=unitTop-18*sc-tv.gap*sc-tv.l*sc,tvx2=ox+(s.L-tv.w)/2*sc;g+=dim(tvx2,tvx2+tv.w*sc,Math.min(tvy2-6,SU2?unitTop-18*sc-SU2.H*sc-6:1e9),'TV board '+tv.w,true);}}
+  if(!mini){const vd=(x,y1,y2,t,right)=>{const tk=4,len=Math.abs(y2-y1);if(len<1)return '';const ty=(y1+y2)/2,tx=right?x+12:x-5;
+      return `<g stroke="#2b3d38" stroke-width=".8"><line x1="${x}" x2="${x}" y1="${y1}" y2="${y2}"/><line x1="${x-tk}" x2="${x+tk}" y1="${y1}" y2="${y1}"/><line x1="${x-tk}" x2="${x+tk}" y1="${y2}" y2="${y2}"/></g>`+(len>16?`<text x="${tx}" y="${ty}" transform="rotate(-90 ${tx} ${ty})" text-anchor="middle" font-size="10" fill="#2b3d38" font-family="IBM Plex Mono">${t}</text>`:`<text x="${right?x+7:x-7}" y="${ty+3}" text-anchor="${right?'start':'end'}" font-size="9" fill="#2b3d38" font-family="IBM Plex Mono">${t}</text>`);};
+    const lx=ox-16,rx=ox+s.L*sc+16,wtop=unitTop-18*sc;
+    if(feet)g+=vd(lx,floor,base,CFG.plinth);
+    g+=vd(lx,base,unitTop,H)+vd(lx,unitTop,wtop,18);
+    const SU3=shelfUnit(w);if(SU3)g+=vd(lx,wtop,wtop-SU3.H*sc,'shelf '+SU3.H);
+    if(feet)g+=vd(lx-22,floor,wtop,'floor to top '+(CFG.plinth+H+18));
+    if(!tv.none){const tb=wtop-tv.gap*sc;if(tv.gap>0)g+=vd(rx,wtop,tb,tv.gap,true);g+=vd(rx,tb,tb-tv.l*sc,'TV board '+tv.l,true);}}
   svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);svg.innerHTML=g;
 }
 
@@ -450,8 +458,8 @@ function route(){
   let v=(location.hash||'').slice(1);const setup=v.startsWith('setup=');$('loginForm').classList.toggle('hide',setup);$('setupForm').classList.toggle('hide',!setup);if(setup)v='login';else if(!S.signed)v='login';else if(!VIEWS.includes(v)||v==='login')v='order';
   VIEWS.forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
   $('nav').classList.toggle('hide',!S.signed||v==='login');$('who').classList.toggle('hide',!S.signed||v==='login');$('whoName').textContent=ME?(ME.accounts&&ME.accounts.length>1?'':ME.company):'';
-    {const sel=$('actAs'),A=(ME&&ME.admin&&ME.accounts||[]).filter(a=>a.range==='media-wall');sel.classList.toggle('hide',A.length<2);
-     if(A.length>1&&sel.dataset.k!==JSON.stringify(A)+ME.prefix){sel.dataset.k=JSON.stringify(A)+ME.prefix;sel.innerHTML=A.map(a=>`<option value="${esc(a.prefix)}"${a.prefix===ME.prefix?' selected':''}>${esc(a.company)}</option>`).join('');}}
+    {const sel=$('actAs'),A=(ME&&ME.admin&&ME.accounts||[]).filter(a=>a.range==='media-wall'||a.range==='cabinets');sel.classList.toggle('hide',A.length<2);
+     if(A.length>1&&sel.dataset.k!==JSON.stringify(A)+ME.prefix){sel.dataset.k=JSON.stringify(A)+ME.prefix;sel.innerHTML=A.map(a=>`<option value="${esc(a.prefix)}" data-range="${esc(a.range)}"${a.prefix===ME.prefix?' selected':''}>${esc(a.company)}${a.range==='cabinets'?' (cabinets page)':''}</option>`).join('');}}
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
   if(v==='order')upd();if(v==='review')renderReview();if(v==='history')renderHistory();if(v==='activity')renderActivity();$('navAct').classList.toggle('hide',!(ME&&ME.admin));
   window.scrollTo(0,0);
@@ -462,7 +470,10 @@ async function switchTo(prefix){clearTimeout(draftT);DRAFT_OK=false;
   S.walls=[newWall()];S.sel=0;DRAFT_AT=null;ORDERS=null;saveLocal();
   try{ME=(await api('me')).me;}catch(e){}
   await pullDraft();location.hash='order';route();}
-document.addEventListener('change',e=>{if(e.target&&e.target.id==='actAs')switchTo(e.target.value);});
+// a cabinet company (e.g. Swaans) lives on the Trade Cabinets page: go there, acting for that company. Never load it here.
+document.addEventListener('change',e=>{const t=e.target;if(!t||t.id!=='actAs')return;const o=t.selectedOptions[0];
+  if(o&&o.dataset.range==='cabinets'){try{localStorage.setItem('tce-trade-cab-as',t.value)}catch(x){}t.value=ME?ME.prefix:'';try{window.top.location.href='/trade-cabinets'}catch(x){location.href='/trade-cabinets'}return;}
+  switchTo(t.value);});
 function signedIn(r){localStorage.setItem(TOKEN_KEY,r.token);ME=r.me;S.signed=true;location.hash='order';route();pullDraft();}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();showErr('loginErr','');$('loginBtn').disabled=true;
   try{signedIn(await api('login',{email:$('em').value,password:$('pw').value}));$('pw').value='';}catch(x){showErr('loginErr',x.message);}finally{$('loginBtn').disabled=false;}});
