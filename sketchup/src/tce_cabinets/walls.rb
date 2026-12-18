@@ -221,7 +221,15 @@ module TCE
             @dir = Geom::Vector3d.new(0, v.y >= 0 ? 1 : -1, 0); len = v.y.abs
           end
           @end = @start.offset(@dir, len)
-          Sketchup.vcb_value = len.to_l.to_s
+          # back at the first corner (within 100mm along the locked axis): click there to close the room
+          if @first && @made.size >= 2
+            u = @start.vector_to(@first)
+            if u.parallel?(@dir) && u.dot(@dir) > 0 && (u.length - len).abs < 100.mm
+              @end = @first.clone
+              view.tooltip = 'First corner: click to close the room'
+            end
+          end
+          Sketchup.vcb_value = @start.distance(@end).to_l.to_s
         else
           @end = p
         end
@@ -315,18 +323,28 @@ module TCE
         view.invalidate
       end
 
+      # Full-height see-through wall following the mouse, like Cabinet Sense.
       def draw(view)
         @ip.draw(view) if @ip.display?
         return unless @start && @end
         view.line_width = 3
         view.drawing_color = Sketchup::Color.new(212, 130, 10)
         view.draw(GL_LINES, [@start, @end])
-        if @dir
-          t = TCE::Cabinets.project['wallT'].to_f.mm
-          out = room_normal(@dir).reverse
-          view.line_width = 1
-          view.draw(GL_LINE_LOOP, [@start, @end, @end.offset(out, t), @start.offset(out, t)])
-        end
+        return unless @dir && @start.distance(@end) > 1.mm
+        pr = TCE::Cabinets.project
+        t = pr['wallT'].to_f.mm
+        h = pr['ceil'].to_f.mm
+        out = room_normal(@dir).reverse
+        up = Geom::Vector3d.new(0, 0, h)
+        a = @start; b = @end; c = @end.offset(out, t); d = @start.offset(out, t)
+        top = [a, b, c, d].map { |q| q + up }
+        view.drawing_color = Sketchup::Color.new(150, 150, 150, 110)
+        view.draw(GL_QUADS, [a, b, top[1], top[0], d, c, top[2], top[3], a, d, top[3], top[0], b, c, top[2], top[1], *top])
+        view.line_width = 1
+        view.drawing_color = Sketchup::Color.new(46, 125, 79)
+        view.draw(GL_LINE_LOOP, [a, b, c, d])
+        view.draw(GL_LINE_LOOP, top)
+        [a, b, c, d].each_with_index { |q, i| view.draw(GL_LINES, [q, top[i]]) }
       end
 
       def getExtents

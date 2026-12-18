@@ -11,7 +11,7 @@ class Numeric
 end
 class String; def to_l = (Float(self) rescue raise(ArgumentError)).mm; end
 COPY_MODIFIER_KEY = 17
-GL_LINES = 1; GL_LINE_LOOP = 2
+GL_LINES = 1; GL_LINE_LOOP = 2; GL_QUADS = 3
 module Geom
   class Vector3d
     attr_reader :x, :y, :z
@@ -148,7 +148,7 @@ module Sketchup
     def display? = false
     def tooltip = ''
   end
-  class View; def invalidate; end; def tooltip=(_t); end; end
+  class View; attr_accessor :line_width, :drawing_color; def invalidate; end; def tooltip=(_t); end; def draw(_m, pts) = ($drawn = ($drawn || 0) + pts.size); end
 end
 module UI
   class HtmlDialog; STYLE_DIALOG = 1; end
@@ -187,6 +187,20 @@ ok near(g0[:len].to_mm, 3000) && near(g0[:n].y, 1, 0.01), 'first wall 3000 along
 ok ws[0].get_attribute('tce_wall', 'ext1') == 100 && ws[3].get_attribute('tce_wall', 'ext1') == 100, 'outside corners squared off (incl. closing corner)'
 ok ws.all?(&:locked?), 'walls locked'
 ok m.tool.nil?, 'tool finished when the room closed'
+
+# second room closed by clicking near the first corner, with the full-height preview drawn
+wt = C::WallTool.new
+m.select_tool(wt)
+wt.onLButtonDown(0, 5000, 0, V)
+wt.onMouseMove(0, 7000, 0, V); wt.onUserText('2000', V)
+wt.onMouseMove(0, 7000, 1500, V); wt.onUserText('1500', V)
+wt.onMouseMove(0, 5000, 1500, V); wt.onUserText('2000', V)
+wt.onMouseMove(0, 5000, 60, V)       # 60mm short of the first corner
+$drawn = 0; wt.draw(V)
+ok $drawn >= 24, 'full-height wall preview drawn'
+wt.onLButtonDown(0, 5000, 60, V)
+ok C.walls.size == 8 && m.tool.nil?, 'clicking near the first corner closes the room'
+C.walls.last(4).each { |g| g.locked = false; Sketchup.active_model.entities.items.delete(g) }
 
 # openings
 C.add_opening(ws[0], { 'type' => 'window', 'at' => 1000, 'w' => 1200, 'h' => 1200, 'sill' => 1050 })
