@@ -94,7 +94,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 </head>
 <body>
 <div class="bar"><div class="wrap">
-  <h1><span id="whoName">Trade</span> · orders</h1>
+  <h1><span id="whoName">Trade</span><select id="actAs" class="hide" title="Company you are working for" style="font:inherit;font-size:16px;min-height:0;width:auto;padding:3px 6px;margin:0 6px 0 0;border-radius:6px;border:1px solid #4a5a55;background:#1f2b28;color:#fff"></select> · orders</h1>
   <input id="ref" aria-label="Your job ref" placeholder="Your job ref">
   <div id="sum"></div>
   <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button>
@@ -1113,11 +1113,14 @@ function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';inV
 function mk(type,W,name,extra){const t=TYPES[type];return {id:S.nid++,type,name:name||t.n,W:W||t.W,H:'',D:'',adj:t.adj??0,fix:t.fix??0,adjPos:'',fixPos:'',dr:t.dr??0,doors:'',dm:'job',ends:'none',fl:'none',fw:50,upr:0,run:addRun,cfg:'single',ob:850,under:'door',...(extra||{})}}
 const num=v=>+v||0;
 /* ---------- server: logins, the job being built, orders ---------- */
-const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK='tce-trade-cab-token';
+const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal',TK0='tce-trade-cab-token',MWK='tce-trade-token',ASK='tce-trade-cab-as';
+/* TCE admins: a media wall page admin sign-in works here too (company switcher); everyone else needs this page's own sign-in */
+let TK=localStorage.getItem(TK0)||!localStorage.getItem(MWK)?TK0:MWK,AS=localStorage.getItem(ASK)||'';
 let ME=null,ORDERS=[],saveT=0,loaded=false,sending=false;
-async function api(action,data){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:localStorage.getItem(TK)||''},data||{}))});
+async function api(action,data){const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:localStorage.getItem(TK)||''},AS&&action!=='login'&&action!=='setup'?{as:AS}:{},data||{}))});
  let j={};try{j=await r.json()}catch(e){}
- if(r.status===401&&action!=='login'&&action!=='setup'){localStorage.removeItem(TK);loaded=false;showGate()}
+ if(r.status===404&&AS){AS='';localStorage.removeItem(ASK)}
+ if(r.status===401&&action!=='login'&&action!=='setup'){localStorage.removeItem(TK);TK=TK0;loaded=false;showGate()}
  if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
 function showGate(setup){$('gate').classList.remove('hide');$('loading').classList.add('hide');$('loginForm').classList.toggle('hide',!!setup);$('setupForm').classList.toggle('hide',!setup)}
 function udesc(u){const d=dims(u),t=TYPES[u.type];return `${u.name} (${t?t.n:u.type}) ${u.W}${['dw','panel','filler'].includes(u.type)?' x '+d.H:' x '+d.H+' x '+d.D}, ${RUNS[u.run]||''}`}
@@ -1125,13 +1128,24 @@ function unitsOut(){return S.units.map((u,i)=>({...u,ref:'U'+(i+1),desc:udesc(u)
 const unitIn=w=>{const {ref,desc,qty,...k}=w;return k};
 function queueSave(){if(!loaded)return;clearTimeout(saveT);$('saved').textContent='Saving…';saveT=setTimeout(saveNow,1200)}
 async function saveNow(){clearTimeout(saveT);if(!loaded)return;try{await api('draft_set',{walls:unitsOut(),extra:{v:1,ref:S.ref||'',set:S.set,nid:S.nid,runLen:S.runLen||null,mine}});$('saved').textContent='Saved'}catch(e){$('saved').textContent='Not saved'}}
-async function enter(me){if(!me||(me.range&&me.range!=='cabinets')){loaded=false;localStorage.removeItem(TK);showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
+async function enter(me){
+ const CA=me&&me.admin?(me.accounts||[]).filter(a=>a.range==='cabinets'):[];
+ if(me&&me.range!=='cabinets'&&CA.length){AS=(CA.find(a=>a.prefix===AS)||CA[0]).prefix;localStorage.setItem(ASK,AS);try{me=(await api('me')).me}catch(e){}}
+ if(!me||(me.range&&me.range!=='cabinets')){loaded=false;if(TK===TK0)localStorage.removeItem(TK0);TK=TK0;showGate();$('loginErr').textContent='That sign-in is for a different TCE trade page. Use the link TCE sent you.';$('loginErr').classList.remove('hide');return}ME=me;$('whoName').textContent=me.company||'Trade';acctSel();$('loginForm').classList.add('hide');$('setupForm').classList.add('hide');$('loading').classList.remove('hide');
  let d=null;try{d=await api('draft_get')}catch(e){if(!localStorage.getItem(TK))return}
  const x=d&&d.extra;
  if(x&&x.set){S={ref:x.ref||'',set:{...DEF,...x.set},units:(d.walls||[]).map(unitIn),sel:-1,nid:x.nid||1,runLen:x.runLen||undefined};mine=Array.isArray(x.mine)?x.mine:[]}
  else{S=fresh();mine=[]}
  S.nid=Math.max(S.nid||1,1+Math.max(0,...S.units.map(u=>+u.id||0)));S.sel=S.units[0]?S.units[0].id:-1;
  hist=[];$('undo').disabled=true;init3d();render();loaded=true;$('saved').textContent=d&&d.at?'Saved':'';$('gate').classList.add('hide');loadOrders()}
+/* company switcher (TCE admins): cabinet companies open here, media wall companies on the Trade Orders page */
+function acctSel(){const sel=$('actAs'),A=ME&&ME.admin?(ME.accounts||[]).filter(a=>a.range==='cabinets'||a.range==='media-wall'):[];sel.classList.toggle('hide',A.length<2);$('whoName').classList.toggle('hide',A.length>=2);
+ sel.innerHTML=A.map(a=>`<option value="${esc(a.prefix)}" data-range="${esc(a.range)}"${a.prefix===ME.prefix?' selected':''}>${esc(a.company)}${a.range==='media-wall'?' (media walls page)':''}</option>`).join('')}
+async function switchTo(prefix,range){await saveNow();
+ if(range==='media-wall'){try{localStorage.setItem('tce-trade-as',prefix)}catch(x){}$('actAs').value=ME.prefix;try{window.top.location.href='/trade-orders'}catch(x){location.href='/trade-orders'}return}
+ loaded=false;AS=prefix;localStorage.setItem(ASK,prefix);$('gate').classList.remove('hide');$('loginForm').classList.add('hide');$('loading').classList.remove('hide');
+ try{await enter((await api('me')).me)}catch(e){toast(e.message)}}
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='actAs'){const o=t.selectedOptions[0];switchTo(t.value,o&&o.dataset.range)}});
 async function loadOrders(){try{ORDERS=(await api('orders')).orders||[]}catch(e){ORDERS=[]}renderLib()}
 const fdate=s=>{try{return new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(e){return ''}};
 function showOrders(){$('olist').innerHTML=ORDERS.length?ORDERS.map((o,i)=>`<div><span><b>${esc(o.ref)}</b> · ${fdate(o.date)} · ${o.walls} unit${o.walls===1?'':'s'}</span><span class="row"><span class="tag">${esc(o.st)}</span>${Array.isArray(o.w)&&o.w.length?`<button data-copyorder="${i}">Copy into a new job</button>`:''}</span></div>`).join(''):'<p class="mut">No orders yet.</p>';$('ordersDlg').classList.remove('hide');inView($('ordersDlg'),1)}
@@ -1586,7 +1600,7 @@ document.addEventListener('click',e=>{const el=e.target;
  if(b.id==='sendNo'){$('sendDlg').classList.add('hide');return}
  if(b.id==='ordersBtn'){showOrders();loadOrders().then(()=>{if(!$('ordersDlg').classList.contains('hide'))showOrders()});return}
  if(b.id==='ordClose'){$('ordersDlg').classList.add('hide');return}
- if(b.id==='outBtn'){saveNow().finally(()=>{api('logout').catch(()=>{});localStorage.removeItem(TK);loaded=false;location.hash='';showGate()});return}
+ if(b.id==='outBtn'){saveNow().finally(()=>{api('logout').catch(()=>{});localStorage.removeItem(TK);localStorage.removeItem(ASK);AS='';TK=TK0;loaded=false;location.hash='';showGate()});return}
  if(b.id==='copy'){navigator.clipboard?.writeText(renderCut.csv).then(()=>toast('Cutlist copied'),()=>toast('Copy was blocked here'));return}
  if(b.id==='v_front'||b.id==='v_inside'){view=b.id==='v_front'?'front':'inside';renderDraw();snap();return}
  if(d.run){addRun=d.run;const f=S.units.find(x=>x.run===addRun);if(!selU()||selU().run!==addRun)S.sel=f?f.id:-1;renderLib();renderAll();return}
@@ -1634,11 +1648,11 @@ document.addEventListener('keydown',e=>{const tag=e.target.tagName,typingIn=tag=
 function start(d){if(d&&d.S&&d.S.units){S=d.S;view=d.view||'front';addRun=d.addRun||'wall';S.set={...DEF,...S.set}}else{S=fresh();loadPast(0);S.sel=S.units[2].id}$('undo').disabled=true;init3d();render()}
 S=fresh();
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginErr').classList.add('hide');$('loginBtn').disabled=true;
- try{const r=await api('login',{email:$('em').value.trim(),password:$('pw').value});localStorage.setItem(TK,r.token);$('pw').value='';await enter(r.me)}
+ try{const r=await api('login',{email:$('em').value.trim(),password:$('pw').value});TK=TK0;localStorage.setItem(TK,r.token);$('pw').value='';await enter(r.me)}
  catch(x){$('loginErr').textContent=x.message;$('loginErr').classList.remove('hide')}finally{$('loginBtn').disabled=false}});
 $('setupForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pw1').value,b=$('pw2').value;$('setupErr').classList.add('hide');
  if(a!==b){$('setupErr').textContent="The two passwords don't match.";$('setupErr').classList.remove('hide');return}
- $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
+ $('setupBtn').disabled=true;try{const tok=(location.hash.match(/setup=([0-9a-f]+)/i)||[])[1]||'';const r=await api('setup',{setup:tok,password:a});TK=TK0;localStorage.setItem(TK,r.token);try{history.replaceState(null,'',location.href.split('#')[0])}catch(_){try{location.hash=''}catch(__){}}await enter(r.me)}
  catch(x){$('setupErr').textContent=x.message;$('setupErr').classList.remove('hide')}finally{$('setupBtn').disabled=false}});
 window.addEventListener('beforeunload',()=>{if(saveT&&loaded)saveNow()});
 addEventListener('hashchange',()=>{if(/setup=/.test(location.hash)){loaded=false;showGate(true)}});

@@ -1,0 +1,555 @@
+<div id="tceTradeWrap" style="margin:0 auto;max-width:100%"><iframe id="tceTrade" title="TCE trade orders" style="display:block;width:100%;min-height:80vh;border:0;background:#eef0ed"></iframe><p style="text-align:center;font-size:13px;opacity:.6;margin:8px 0">Tayside Cut &amp; Edge trade orders</p></div>
+<script type="text/plain" id="tceTradeSrc"><!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade orders · Tayside Cut &amp; Edge</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trade counter: quick, plain, numbers first, nothing to read twice.
+   IDEA: the workshop job ticket. Each wall is a ticket with its drawing, reference and price.
+   PICTURE: a live front elevation of the wall, in the chosen board colours, large beside the choices.
+   COLOUR and TYPE: TCE teal field, amber for action, white tickets; Rajdhani headings, Barlow text.
+   LAYOUT: sticky top bar; order screen = wall list left, ticket editor right; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0ed,#0f1715);--card:light-dark(#fff,#18231f);--ink:light-dark(#1c2422,#e7ecea);--mut:light-dark(#66746f,#93a39d);--line:light-dark(#dbe1de,#2c3a35);--teal:#2b3d38;--teal2:#3a5249;--amber:#d4820a;--amber2:#f0a020;--warn:light-dark(#fff4dc,#3a2c10);--ok:light-dark(#e3f2ea,#14301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rajdhani,Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4vw,46px)}h2{font-size:28px}h3{font-size:20px}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber2);outline-offset:2px}
+.top{position:sticky;top:0;z-index:5;background:var(--teal);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(4vw,16px)}
+.logo{font-family:Rajdhani;font-weight:700;font-size:22px;letter-spacing:.04em;line-height:1}.logo small{display:block;color:var(--amber2);font-size:11px;letter-spacing:.2em}
+.nav{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.nav a{color:#dfe8e4;text-decoration:none;padding:10px 12px;border-radius:6px;min-height:44px;display:inline-flex;align-items:center}
+.nav a.on,.nav a:hover{background:var(--teal2);color:#fff}
+.who{font-size:14px;color:#b9c9c3}
+.mock{background:var(--warn);border-bottom:1px solid var(--line);padding:8px max(4vw,16px);font-size:14px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1280px;margin:0 auto}
+.btn{background:var(--amber);color:#fff;border:0;border-radius:8px;padding:12px 20px;min-height:44px;font-weight:600}
+.btn:hover{background:var(--amber2)}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn.ghost:hover{border-color:var(--amber)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.mut{color:var(--mut)}.small{font-size:14px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=number],input[type=email],input[type=password],select{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.login{display:grid;place-items:center;min-height:calc(100vh - 110px);padding:24px}
+.login .card{width:min(420px,100%)}
+.grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start}.grid.g2{grid-template-columns:minmax(0,1fr) minmax(0,340px)}
+.walls{display:grid;gap:10px}
+.wl{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;text-align:left;color:var(--ink);width:100%}
+.wl.on{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber) inset}
+.wl svg{width:56px;height:38px}
+.wl b{display:block;font-size:15px}.wl span{font-size:13px;color:var(--mut)}
+.ed{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:20px}
+.fig{position:relative;background:light-dark(#f6f5f1,#111a17);border:1px solid var(--line);border-radius:10px;min-height:300px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.price{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-top:14px}
+.price strong{font-family:Rajdhani;font-size:clamp(36px,5vw,52px);line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 12px;min-height:44px;font-size:15px}
+.chip.on{border-color:var(--amber);background:light-dark(#fff3df,#33260f)}
+.sw{display:flex;align-items:center;gap:8px;text-align:left}
+.sw i{width:22px;height:22px;border-radius:4px;border:1px solid rgba(0,0,0,.25);flex:none}
+.sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.frs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.frs>div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.frs b{display:block;font-size:14px;margin-bottom:6px}.frs .chip{min-height:40px;padding:6px 12px}.sizes .chip{text-align:left}.sizes .chip small{display:block;color:var(--mut);font-size:13px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}td.r,th.r{text-align:right}
+.tot td{border:0;padding:6px 8px}.tot .big td{font-family:Rajdhani;font-size:26px;font-weight:700;border-top:2px solid var(--ink);padding-top:10px}
+.note{background:var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px}
+.good{background:var(--ok)}
+.pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:600;background:var(--line)}
+.pill.cut{background:#fde7c4;color:#6a4300}.pill.rdy{background:#d5efe0;color:#14532d}.pill.dsp{background:#dfe6f6;color:#24376b}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+details{margin-top:18px;border-top:1px dashed var(--line);padding-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.scroll{overflow-x:auto}
+.hide{display:none!important}
+@media(max-width:900px){.grid,.grid.g2,.ed{grid-template-columns:minmax(0,1fr)}}@media(max-width:1180px){.ed{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){.top{position:static}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}.row2{grid-template-columns:1fr}.nav{margin-left:0}}
+@media(prefers-reduced-motion:no-preference){.fig svg rect,.fig svg g{transition:fill .25s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})<\/script>
+</head>
+<body>
+<header class="top">
+  <div class="logo">TAYSIDE<small>CUT &amp; EDGE · TRADE</small></div>
+  <nav class="nav hide" id="nav"><a href="#order">New order</a><a href="#review">Review</a><a href="#history">Orders</a><a href="#activity" id="navAct" class="hide">Activity</a></nav>
+  <span class="who hide" id="who"><span id="whoName"></span><select id="actAs" class="hide" title="Company you are working for" style="font:inherit;font-size:14px;min-height:0;width:auto;padding:3px 6px;margin:0 6px;border-radius:6px;border:1px solid #4a5a55;background:#1f2b28;color:#fff"></select> · <a href="#login" id="out" style="color:#f0a020">Sign out</a></span>
+</header>
+
+<main>
+<section id="v-login" class="login">
+  <form class="card" id="loginForm">
+    <h2>Trade sign in</h2>
+    <p class="mut small">For trade accounts set up by Tayside Cut &amp; Edge. No account? Call us.</p>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+    <div class="note hide" id="loginErr" role="alert"></div>
+    <div class="acts"><button class="btn" type="submit" id="loginBtn">Sign in</button></div>
+    <p class="small mut">Forgotten your password? Call TCE and we'll send you a new link.</p>
+  </form>
+  <form class="card hide" id="setupForm">
+    <h2>Choose your password</h2>
+    <p class="mut small">Pick a password for your trade account. At least 10 characters.</p>
+    <label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password" minlength="10" required>
+    <label for="pw2">Type it again</label><input id="pw2" type="password" autocomplete="new-password" minlength="10" required>
+    <div class="note hide" id="setupErr" role="alert"></div>
+    <div class="acts"><button class="btn" type="submit" id="setupBtn">Save and sign in</button></div>
+  </form>
+</section>
+
+<section id="v-order" class="band hide">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:18px">
+    <div><h1>New order</h1><p class="mut" style="margin:6px 0 0">Add each wall with your own job reference. Any size can be with or without a fire. Cupboards have doors.</p></div>
+    <div class="acts" style="margin:0"><button class="btn ghost" id="addWall">+ Add wall</button><a class="btn" href="#review" style="text-decoration:none">Review order</a></div>
+  </div>
+  <div class="grid">
+    <div><div class="walls" id="wallList"></div><p class="small mut" id="orderSum" style="margin-top:12px"></p></div>
+    <div class="card">
+      <div class="ed">
+        <div>
+          <div class="fig" id="fig"><svg id="draw" role="img" aria-label="Front view of the wall"></svg></div>
+          <div class="price"><strong id="pEach" style="font-size:clamp(26px,3vw,34px)"></strong><span class="mut" id="pNote"></span></div><div class="small" id="pSizes" style="margin-top:10px;line-height:1.6"></div>
+        </div>
+        <div>
+          <label for="ref">Your job reference</label><input id="ref" type="text" maxlength="24" placeholder="e.g. MWS-1042">
+          <label>Quick sizes</label><div class="sizes" id="sizes"></div>
+          <div class="row2"><div><label for="wl">Wall length (finished worktop), mm</label><input id="wl" type="number" min="600" max="6000" step="10" inputmode="numeric"></div><div><label>Ends</label><div class="chips" id="w2wOpt"></div></div></div>
+          <label>Fire</label><div class="chips" id="fireOpt"></div>
+          <label id="cpsLbl">Cupboards</label><div class="chips" id="cpsOpt"></div>
+        </div>
+      </div>
+      <label>Outside colour (show faces)</label><div class="chips" id="outs"></div><label for="otherCol">Or any other Egger colour from the book</label><input id="otherCol" type="text" maxlength="40" placeholder="e.g. H1145 ST10"><label>Doors</label><div class="chips" id="doorOpt"></div><div id="doorBox" hidden><select id="doorSel"></select><input id="doorCol" type="text" maxlength="40" placeholder="or type any Egger code for the doors" style="margin-top:8px"></div>
+      <div class="row2">
+        <div><label>Inside colour (carcass)</label><div class="chips" id="ins"></div></div>
+        <div><label>TV size</label><div class="chips" id="tvs"></div></div>
+      </div>
+      <div id="tvBox">
+      <div class="row2"><div><label for="tvUp">Bottom of the TV above the worktop, mm</label><input id="tvUp" type="number" min="0" step="10" inputmode="numeric"></div><div><label>Exact TV size, if known (W × H mm)</label><div style="display:flex;gap:8px"><input id="tvW" type="number" min="300" inputmode="numeric" placeholder="width"><input id="tvH" type="number" min="200" inputmode="numeric" placeholder="height"></div></div></div>
+      <div class="row2"><div><label>Border round the TV</label><div class="chips" id="tvbOpt"></div><input id="tvbC" type="number" min="0" max="400" step="5" inputmode="numeric" placeholder="other border, mm (e.g. 90)" style="margin-top:8px"></div><div><label>TV panel</label><div class="chips" id="tvDownOpt"></div></div></div>
+      <label>Or an exact TV board size (W × H mm, overrides the border)</label><div style="display:flex;gap:8px;max-width:420px"><input id="tbW" type="number" min="300" inputmode="numeric" placeholder="board width"><input id="tbH" type="number" min="200" inputmode="numeric" placeholder="board height"></div>
+      </div>
+      <label>Fitting</label><div class="chips" id="mountOpt"></div>
+      <label>Shelf unit on the worktop (fixed shelves, lights under each)</label><div class="chips" id="suOpt"></div>
+      <div id="suSize">
+      <div class="row2"><div><label for="suW">Shelf unit width, mm (blank = same as the cupboards below)</label><input id="suW" type="number" min="250" step="10" inputmode="numeric"></div><div><label for="suH">Shelf unit height, mm</label><input id="suH" type="number" min="400" step="10" inputmode="numeric"></div></div>
+      <div id="ceilBox"><label for="ceil">Floor to ceiling, mm (on feet: shelf unit goes up to the ceiling)</label><input id="ceil" type="number" min="1500" max="3500" step="5" inputmode="numeric" placeholder="e.g. 2390" style="max-width:260px"></div>
+      <div class="row2"><div><label>Shelves (inserts) per unit</label><div class="chips" id="suNOpt"></div></div><div><label>Lights under the shelves</label><div class="chips" id="suLOpt"></div></div></div>
+      </div>
+      <details id="spec" style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">Special sizes (unit height, worktop depth)</summary>
+      <div class="row2"><div><label for="uH">Unit height, mm (standard 400)</label><input id="uH" type="number" min="200" max="1200" step="10" inputmode="numeric" placeholder="400"></div><div><label for="tD">Worktop depth, mm (standard 330)</label><input id="tD" type="number" min="250" max="800" step="5" inputmode="numeric" placeholder="330"></div></div>
+      <p class="small mut">Units are the worktop depth less 28 (door + 10 overhang). Doors are the unit height less 5.</p></details>
+      <div id="hsBox"><label>Hinge side (single doors)</label><div class="frs" id="hinges"></div></div>
+      <div class="row2"><div><label for="qty">Quantity of this wall</label><input id="qty" type="number" min="1" step="1" value="1" inputmode="numeric"></div><div></div></div>
+      <div class="acts"><button class="btn ghost" id="dupWall">Duplicate wall</button><button class="btn ghost" id="delWall">Remove wall</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="v-review" class="band hide">
+  <h1>Review order</h1>
+  <p class="mut">Check each wall, then place the order. It goes to TCE as one job.</p>
+  <div class="card scroll"><table class="stack" id="revT"></table></div>
+  <label for="notes">Notes for TCE (optional)</label><textarea id="notes" rows="3" maxlength="2000" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit"></textarea>
+  <div id="minNote"></div><div class="note hide" id="placeErr" role="alert"></div>
+  <div class="acts"><a class="btn ghost" href="#order" style="text-decoration:none">Back to walls</a><button class="btn" id="place">Place order</button></div>
+</section>
+
+<section id="v-done" class="band hide">
+  <div class="card" style="max-width:640px">
+    <h1>Order placed</h1>
+    <p style="font-size:20px">Your order reference is <strong class="num" id="doneRef"></strong>.</p>
+    <p class="mut" id="doneTxt"></p>
+    <div class="acts"><a class="btn" href="#history" style="text-decoration:none">View orders</a><button class="btn ghost" id="newOrder">Start a new order</button></div>
+  </div>
+</section>
+
+<section id="v-history" class="band hide">
+  <h1>Your orders</h1>
+  <p class="mut">Open and past orders with their status. Reorder copies the walls into a new order.</p>
+  <div class="card scroll"><table class="stack" id="histT"></table></div>
+  <p class="small mut" id="histNote"></p>
+</section>
+<section id="v-activity" class="band hide">
+  <h1>Activity</h1>
+  <p class="mut">Only TCE logins see this page: who has a login, when they last signed in, and what they changed in the order they're building.</p>
+  <h3 style="margin:18px 0 8px">Logins</h3><div class="card scroll"><table class="stack" id="actUsers"></table></div>
+  <h3 style="margin:22px 0 8px">Orders being built</h3><div class="card scroll"><table class="stack" id="actAcc"></table></div>
+  <h3 style="margin:22px 0 8px">What happened</h3><div class="card scroll"><table class="stack" id="actEv"></table></div>
+  <p class="small mut" id="actNote"></p>
+</section>
+
+</main>
+
+<script>
+{
+const CFG={H:400,TOP:330,OH:10,suD:250,sheetL:2800,sheetW:2070,trim:10,tvGap:250,plinth:100,scribe:20,minWalls:8};
+const BOARDS=[{c:'F637 ST10',n:'White Chromix',hex:'#ecebe7',vein:'#d9d7d1'},{c:'F186 ST9',n:'Light Grey Chicago Concrete',hex:'#b7b4ad',vein:'#a29f98'},{c:'F187 ST9',n:'Dark Grey Chicago Concrete',hex:'#5f5e5a',vein:'#4f4e4a'},{c:'F800 ST9',n:'Crystal Marble',hex:'#e7e4df',vein:'#b9b4ab'},{c:'F235 ST76',n:'Scivaro Slate',hex:'#4a4b49',vein:'#3c3d3b'},{c:'F243 ST76',n:'Light Grey Candela Marble',hex:'#d8d5cf',vein:'#b3afa8'},{c:'H1313 ST10',n:'Grey Brown Whiteriver Oak',hex:'#8b7b69',vein:'#74665a'}];
+const INSIDE=[{c:'coloured',n:'Same as outside (standard)',hex:null},{c:'W1000 ST9',n:'Premium White',hex:'#f4f4f1'}];
+/* quick picks only: every wall carries its own length (w.L = finished worktop) and fire (w.fz = 0/40/50/60/70) */
+const SIZES=[{id:'s12',t:'1.2m',f:'No fire',L:1200,fire:0,tv:50},{id:'s18',t:'1.8m',f:'No fire',L:1800,fire:0,tv:50},{id:'s20',t:'2m',f:'No fire',L:2000,fire:0,tv:55},{id:'s20f',t:'2m',f:'40" fire',L:2000,fire:40,tv:55},{id:'s22f',t:'2.2m',f:'50" fire',L:2200,fire:50,tv:55},{id:'s24f',t:'2.4m',f:'60" fire',L:2400,fire:60,tv:65},{id:'s26f',t:'2.6m',f:'70" fire',L:2600,fire:70,tv:75},{id:'s34f',t:'3.4m',f:'60" fire',L:3400,fire:60,tv:75},{id:'s36f',t:'3.6m',f:'70" fire',L:3600,fire:70,tv:80}];
+const TVS=[50,55,65,70,75,77,80];
+const SHOW_DRAWERS=false; /* Rob 15 Dec: drawers off for now — set true to bring the per-cupboard doors/drawers choice back */
+/* default cupboards in a wall with no fire: 3 up to 1.8m, 2 from 2m to 2.99m, 3 from 3m (customer can change it) */
+const nfUnits=L=>L<2000?3:(L<3000?2:3);
+/* Media Walls Scotland's fires, W × H × D mm, and the width of the fire unit each one sits in (Rob's notes, 15 Dec). Cupboards either side take up the rest. */
+const FIRES={40:[1016,341,142],50:[1270,341,142],60:[1524,341,142],70:[1778,341,142]};
+const FIRE_UNIT={40:1200,50:1400,60:1600,70:1850};
+const $=id=>document.getElementById(id);
+const API='https://mxjduublgtlpqtdgutzi.supabase.co/functions/v1/tce-trade-portal';
+const TOKEN_KEY='tce-trade-token',AS_KEY='tce-trade-as';let ACT_AS=localStorage.getItem(AS_KEY)||'';
+async function api(action,data){const t=localStorage.getItem(TOKEN_KEY)||'';
+  const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action,token:t},ACT_AS?{as:ACT_AS}:{},data||{}))});
+  let j={};try{j=await r.json();}catch(e){}
+  if(r.status===404&&ACT_AS){ACT_AS='';localStorage.removeItem(AS_KEY);}
+  if(r.status===401&&action!=='login'){localStorage.removeItem(TOKEN_KEY);S.signed=false;ME=null;route();}
+  if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;}
+let ME=null;
+/* full board names as the optimiser's board list has them */
+const BOARD_NAME={'W1000 ST9':'Premium White'};
+const matName=c=>{const b=BOARDS.find(x=>x.c===c);const n=b?b.n:BOARD_NAME[c]||'';return ('Egger '+c+(n?' '+n:'')+' 18mm').replace(/\s+/g,' ');};
+const plainBoard=c=>/^(W|U)\d/i.test(c);/* plain whites and uni colours: no grain, better yield */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bd=c=>BOARDS.find(b=>b.c===c)||(c&&c!=='coloured'?{c:c,n:'Egger (customer choice)',hex:'#cfc8bd'}:BOARDS[0]);
+/* two tone (Sean 16 Dec): doors and fire frontal can be a different board; carcass, decor ends, worktop, TV board and shelf units stay the outside colour */
+const doorBoard=w=>w.doorCol?bd(w.doorCol):bd(w.outside);
+const insideBoard=w=>w.inside==='W1000 ST9'?INSIDE[1]:bd(w.outside);
+/* older saved walls only had a size id: give them a length and fire */
+function norm(w){if(w.L==null||w.L===''){const p=SIZES.find(s=>s.id===w.size)||SIZES[5];w.L=p.L;w.fz=w.fire===false?0:p.fire;}if(w.fz==null)w.fz=0;return w;}
+function wsz(w){norm(w);const L=Math.max(600,Math.min(6000,Math.round(+w.L)||2400)),fire=FIRE_UNIT[w.fz]?+w.fz:0;return {L,fire,t:+(L/1000).toFixed(3)+'m',f:fire?fire+'" fire':'No fire'};}
+/* unit height and worktop depth: standard 400 high, 330 deep worktop (carcass 302 + 18 doors + 10 overhang); special sizes per wall */
+function G(w){const H=Math.max(200,Math.min(1200,Math.round(+w.uH||CFG.H))),TOP=Math.max(250,Math.min(800,Math.round(+w.tD||CFG.TOP)));return {H,TOP,D:TOP-CFG.OH-18,doorH:H-5};}
+/* the run of carcasses: wall to wall has no 10mm overhang at the ends */
+/* Rob 16 Dec: under a tall shelf unit the end unit is one wide two-door unit and the shelf unit sits over it (3 or more doors that side = a big two-door unit + the rest; with 2 doors they stay single units and the shelf matches one door's unit) */
+const pairUp=(a,b)=>({k:'cup',W:a.W+b.W+36,pair:true});
+function sections(w){const s=wsz(w),inner=s.L-(w.w2w?0:2*CFG.OH)-40,suL=w.su==='left'||w.su==='both',suR=w.su==='right'||w.su==='both';
+  if(s.fire){const fu=FIRE_UNIT[s.fire],n=Math.max(1,Math.min(4,Math.round(+w.cps||1))),cw=(inner-fu)/2/n-36;
+    let L=Array.from({length:n},()=>({k:'cup',W:cw})),R=Array.from({length:n},()=>({k:'cup',W:cw}));
+    if(suL&&L.length>=3)L=[pairUp(L[0],L[1]),...L.slice(2)];if(suR&&R.length>=3)R=[...R.slice(0,-2),pairUp(R[R.length-2],R[R.length-1])];
+    return {inner,secs:[...L,{k:'fire',W:fu-36},...R],fireAt:L.length};}
+  const n=Math.max(1,Math.min(6,Math.round(+w.nc||nfUnits(s.L))));let a=Array.from({length:n},()=>({k:'cup',W:inner/n-36}));
+  if(suL&&n>=3)a=[pairUp(a[0],a[1]),...a.slice(2)];if(suR&&n>=3&&a.length>=2&&!a[a.length-1].pair&&!a[a.length-2].pair)a=[...a.slice(0,-2),pairUp(a[a.length-2],a[a.length-1])];
+  return {inner,secs:a,fireAt:-1};}
+/* TV panel: border all round the TV; the TV's own size is worked out from the diagonal unless the surveyor types the real one.
+   up = bottom of the TV above the worktop. Down to the worktop: the panel runs from the worktop to the border above the TV.
+   An exact board size (W × H) overrides the border; no TV board at all is allowed too. */
+function tvBoard(w){if(w.tvNone)return {none:true,b:0,bv:0,up:0,down:false,l:0,w:0,tw:0,th:0,gap:0};
+  const d=(+w.tv||65)*25.4,k=Math.hypot(16,9),tw=Math.round(+w.tvW||d*16/k),th=Math.round(+w.tvH||d*9/k),b=Math.max(0,Math.min(400,Math.round(w.tvb===''||w.tvb==null?150:+w.tvb))),up=Math.max(0,Math.round(+w.tvUp>=0&&w.tvUp!==''&&w.tvUp!=null?+w.tvUp:CFG.tvGap));
+  if(+w.tbW>0&&+w.tbH>0){const W=Math.round(+w.tbW),Hb=Math.round(+w.tbH),bv=Math.max(0,Math.round((Hb-th)/2));return {fixed:true,b:Math.max(0,Math.round((W-tw)/2)),bv,up,down:false,l:Hb,w:W,tw:Math.min(tw,W),th:Math.min(th,Hb),gap:Math.max(0,up-bv)};}
+  const down=!!w.tvDown||up<=b;return {b,bv:b,up,down,l:down?up+th+b:th+2*b,w:tw+2*b,tw,th,gap:down?0:up-b};}
+function build(w){
+  const s=wsz(w),g=G(w),{H,D,doorH}=g,P=[],ib=insideBoard(w),ob=bd(w.outside),db=doorBoard(w),{secs,fireAt}=sections(w),w2w=!!w.w2w,feet=w.mount==='feet';
+  const add=(n,q,l,wd,b,e)=>P.push({n,q,l:Math.round(l),w:Math.round(wd),b,e});
+  secs.forEach((x,i)=>{const W=x.W,c='S'+(i+1)+' ';
+    add(c+'Side / gable',2,H,D,ib,'Front edge');add(c+'Top (full)',1,W,D-38,ib,'Front edge');
+    add(c+'Bottom',1,W,D-38,ib,'Front edge');
+    if(x.k==='fire'){add(c+'Back strip',2,W,150,ib,'None');add(c+'Fire frontal (cut-out '+FIRES[s.fire][0]+' × '+FIRES[s.fire][1]+' for the fire)',1,doorH,W+33,db,'All round');x.fronts=[{t:'fire'}];}
+    else{add(c+'Back (inset)',1,H,W,ib,'None');
+      if(SHOW_DRAWERS&&fr(w)[i]==='drawers'){const fh=(doorH-3)/2;add(c+'Drawer front',2,fh,W+33,db,'All round');x.fronts=[{t:'drw'},{t:'drw'}];}
+      else if(W>600||x.pair){add(c+'Door (pair)',2,doorH,(W+30)/2,db,'All round');x.fronts=[{t:'door'},{t:'door'}];}
+      else{const h=hingeOf(w,i);add(c+'Door (hinge '+h+')',1,doorH,W+33,db,'All round');x.fronts=[{t:'door',h}];}}});
+  const wl=s.L+(w2w?CFG.scribe:0),wn=w2w?' (wall to wall, +'+CFG.scribe+' to scribe)':'';let tops=[s.L];
+  if(wl>2780){add('Worktop (joint in the middle)'+wn,2,wl/2,g.TOP,ob,'All round');tops=[s.L/2,s.L/2];}
+  else add('Worktop'+wn,1,wl,g.TOP,ob,'All round');
+  if(feet){add('Decor end panel (to the floor, +'+CFG.scribe+' to scribe)',2,H+CFG.plinth+CFG.scribe,D+18,ob,'All round');const pL=s.L-(w2w?0:2*CFG.OH)-36;if(pL>2780)add('Plinth (joint in the middle)',2,pL/2,CFG.plinth,ob,'Front edge');else add('Plinth',1,pL,CFG.plinth,ob,'Front edge');}
+  else add('Decor end panel',2,H,D+18,ob,'All round');
+  const tv=tvBoard(w);if(!tv.none)add('TV board ('+(tv.fixed?'exact size, ':'')+'grain across'+(tv.down?', down to the worktop':'')+(tvFits(tv).ok?'':' — OVER SHEET SIZE, needs a joint')+')',1,tv.l,tv.w,ob,'All round');
+  const SU=shelfUnit(w);if(SU){const n=SU.n,iw=SU.W-72,ih=SU.H-36,ln=SU.light==='rgb'?' (RGB strip groove underside, near the back)':SU.light==='led'?' (LED groove underside, near the back)':'';
+    add('Shelf unit side (under the top)',2*n,SU.H-18,SU.D,ob,'Front edge');add('Shelf unit top (20 past the front, door-ready)',n,iw+36,SU.D+20,ob,'All round');add('Shelf unit bottom',n,iw,SU.D,ob,'Front edge');
+    add('Shelf unit fixed shelf'+ln,SU.nS*n,iw,SU.D,ob,'Front edge');add('Shelf unit back (inset)',n,ih,iw,ob,'None');
+    add('Shelf unit decor end (20 past the front, door-ready)',2*n,SU.H,SU.D+20,ob,'All round');}
+  return {s,g,P,secs,fireAt,tv,tops,SU};
+}
+/* shelf unit on the worktop at one or both ends: fixed shelves (inserts) with an LED or RGB groove under each, decor ends and top 20mm past the front so a door can go on later.
+   Width matches the cupboards below unless typed. Height typed, or on feet worked out from floor-to-ceiling (10mm clearance to stand it up). */
+/* Sean 16 Dec: a shelf unit is the same width as the unit below it, decor end included (the end unit; with a shelf unit that is a two-door unit, Rob) */
+function shelfUnit(w){const at=w.su||'none';if(at==='none')return null;const s=wsz(w),g=G(w),{secs,fireAt}=sections(w),fit=Math.round(secs[0].W+36+20);
+  const top=CFG.plinth+g.H+18,toCeil=w.mount==='feet'&&+w.ceil>0,H=toCeil?Math.max(400,Math.round(+w.ceil-top-10)):Math.max(400,+w.suH||1000);
+  return {at,n:at==='both'?2:1,W:+w.suW>0?Math.max(150,+w.suW):Math.max(150,fit),auto:!(+w.suW>0),fit,H,D:CFG.suD,toCeil,nS:Math.max(1,Math.min(8,Math.round(+w.suN||3))),light:['none','led','rgb'].includes(w.suL)?w.suL:'led'};}
+/* does the TV panel come out of one Egger sheet (2800 × 2070, 10 trimmed off each edge)? Width runs along the sheet length (grain across the panel). */
+function tvFits(tv){const mL=CFG.sheetL-2*CFG.trim,mW=CFG.sheetW-2*CFG.trim;return {ok:!!tv.none||(tv.w<=mL&&tv.l<=mW),mL,mW};}
+function hs(w){if(!Array.isArray(w.hinge))w.hinge=[];return w.hinge;}
+/* hinge side of a single-door cupboard: what they picked, else cupboards right of the fire hinge right (Rob), the rest left */
+function hingeOf(w,i){const v=hs(w)[i];if(v==='left'||v==='right')return v;const f=sections(w).fireAt;return f>=0&&i>f?'right':'left';}
+function desc(w){const s=wsz(w),g=G(w),{secs}=sections(w),cu=secs.filter(x=>x.k==='cup'),nc=cu.reduce((t,x)=>t+(x.pair||x.W>600?2:1),0),nu=cu.length,SU=shelfUnit(w),tv=tvBoard(w);
+  return [s.t,s.fire?s.fire+'" fire':'no fire',nc+' cupboard'+(nc>1?'s':'')+(nu!==nc?` (${nu} units)`:''),w.mount==='feet'?'on feet':'',w.w2w?'wall to wall':'',w.doorCol&&w.doorCol!==w.outside?'doors '+w.doorCol:'',
+    (g.H!==CFG.H||g.TOP!==CFG.TOP)?`special: ${g.H} high, ${g.TOP} deep`:'',
+    SU?`shelf unit ${SU.at==='both'?'both ends':SU.at+' end'}, ${SU.nS} inserts, ${SU.light==='none'?'no lights':SU.light==='rgb'?'RGB':'LED'}`:'',
+    tv.none?'no TV board':tv.fixed?`TV board ${tv.w} × ${tv.l}`:''].filter(Boolean).join(' · ');}
+function fittings(P){const out=[];P.forEach(p=>{if(!/ Door/.test(p.n))return;out.push({n:p.n,q:p.q,size:p.l+' × '+p.w,h:2*p.q});});return out;}
+function edgeM(p){return p.e==='All round'?2*(p.l+p.w)/1000:p.e==='Front edge'?p.l/1000:0;}
+/* ---- drawing ---- */
+function boardFill(b,id){return b.vein?`<pattern id="${id}" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="${b.hex}"/><path d="M-5 40 C15 30,30 52,65 22" stroke="${b.vein}" stroke-width="1.2" fill="none" opacity=".7"/></pattern>`:'';}
+function drawWall(svg,w,mini){
+  const W=svg.clientWidth||300,Hh=svg.clientHeight||200,{s,g:GG,secs,tv,tops}=build(w),ob=bd(w.outside),{H,doorH}=GG,OH=w.w2w?0:CFG.OH;
+  const feet=w.mount==='feet',pl=feet?CFG.plinth:0,totalH=pl+H+18+Math.max(tv.gap+tv.l,(shelfUnit(w)||{H:0}).H),pad=mini?3:26,sc=Math.min((W-pad*2)/s.L,(Hh-pad*2-(mini?0:58))/totalH);
+  const ox=(W-s.L*sc)/2,floor=Hh-pad-(mini?0:44),base=floor-pl*sc,fid='g'+Math.random().toString(36).slice(2,7);
+  const DB=doorBoard(w);let g=`<defs>${boardFill(ob,fid)}${boardFill(DB,fid+'d')}</defs>`;const F=ob.vein?`url(#${fid})`:ob.hex,FD=DB.vein?`url(#${fid}d)`:DB.hex,st=`stroke="#2b3d38" stroke-width="${mini?.6:1}"`;
+  const unitTop=base-H*sc;
+  // wall shadow under floating unit
+  if(!mini&&!feet)g+=`<rect x="${ox}" y="${base+3}" width="${s.L*sc}" height="4" rx="2.5" fill="#000" opacity=".12"/>`;
+  if(feet){g+=`<rect x="${ox+(OH+18)*sc}" y="${base}" width="${(s.L-2*OH-36)*sc}" height="${pl*sc}" fill="${F}" ${st} opacity=".9"/>`;if(!mini)g+=`<line x1="${ox-10}" x2="${ox+s.L*sc+10}" y1="${floor}" y2="${floor}" stroke="#2b3d38" stroke-width="1"/>`;}
+  // end panels
+  g+=`<rect x="${ox+OH*sc}" y="${unitTop}" width="${18*sc}" height="${(H+pl)*sc}" fill="${F}" ${st}/><rect x="${ox+(s.L-OH-18)*sc}" y="${unitTop}" width="${18*sc}" height="${(H+pl)*sc}" fill="${F}" ${st}/>`;
+  // sections
+  let x=ox+(OH+18+2)*sc;
+  secs.forEach((sec,si)=>{const sw=(sec.W+36)*sc,fw=sec.fronts.length;
+    if(sec.fronts[0].t==='fire'){g+=`<rect x="${x+1.5*sc}" y="${base-doorH*sc}" width="${(sec.W+33)*sc}" height="${doorH*sc}" fill="${FD}" ${st}/>`;
+      const fx=x+sw*.08,fwid=sw*.84,fy=base-doorH*sc+doorH*sc*.28,fh=doorH*sc*.44;g+=`<rect x="${fx}" y="${fy}" width="${fwid}" height="${fh}" fill="#151515"/>`;
+      if(!mini)g+=`<rect x="${fx+4}" y="${fy+fh*.55}" width="${fwid-8}" height="${fh*.3}" fill="#ff7a1a" opacity=".85"/><text x="${x+sw/2}" y="${fy+fh*.4}" text-anchor="middle" font-size="11" fill="#cfd6d3" font-family="Barlow">${s.fire}" fire</text>`;}
+    else if(sec.fronts[0].t==='drw'){const fh=(doorH-3)/2*sc;for(let i=0;i<2;i++){const y=base-doorH*sc+i*(fh+3*sc);g+=`<rect x="${x+1.5*sc}" y="${y}" width="${(sec.W+33)*sc}" height="${fh}" fill="${FD}" ${st}/>`;}}
+    else{const dw=(fw===2?(sec.W+30)/2:sec.W+33)*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc),dy=base-doorH*sc;g+=`<rect x="${dx}" y="${dy}" width="${dw}" height="${doorH*sc}" fill="${FD}" ${st}/>`;const hl=fw===2?(i===1?0:1):(sec.fronts[0].h==='right'?0:1);if(!mini)g+=`<path d="M${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.2} L${dx+dw*(hl?.15:.85)} ${dy+doorH*sc*.5} L${dx+dw*(hl?.85:.15)} ${dy+doorH*sc*.8}" fill="none" stroke="#2b3d38" stroke-width=".8" stroke-dasharray="3 3" opacity=".55"/>`;}}
+    if(!mini&&sec.fronts[0].t==='door'){const dwm=fw===2?(sec.W+30)/2:sec.W+33,dw=dwm*sc;for(let i=0;i<fw;i++){const dx=x+1.5*sc+i*(dw+3*sc);if(dw>46)g+=`<text x="${dx+dw/2}" y="${base-doorH*sc+12}" text-anchor="middle" font-size="9" fill="#2b3d38" font-family="IBM Plex Mono">${doorH}×${Math.round(dwm)}</text>`;}}
+    x+=sw;});
+  // worktop (with joints)
+  const wy=unitTop-18*sc;let tx=ox;tops.forEach(t=>{g+=`<rect x="${tx}" y="${wy}" width="${t*sc}" height="${18*sc}" fill="${F}" ${st}/>`;tx+=t*sc;});
+  // shelf units on the worktop
+  const SU=shelfUnit(w);if(SU){const sides=SU.at==='both'?['left','right']:[SU.at];sides.forEach(sd=>{const sx=sd==='left'?ox+OH*sc:ox+(s.L-OH-SU.W)*sc,sy=wy-SU.H*sc,sw2=SU.W*sc;
+    g+=`<rect x="${sx}" y="${sy}" width="${sw2}" height="${SU.H*sc}" fill="#d6d1c8" ${st}/>`;const t18=Math.max(18*sc,mini?1:4);
+    /* gables sit inside, set back 20 behind the frame: drawn recessed */
+    g+=`<rect x="${sx+t18}" y="${sy+t18}" width="${t18}" height="${(SU.H-18)*sc}" fill="${F}" stroke="#2b3d38" stroke-width=".5" opacity=".75"/><rect x="${sx+sw2-2*t18}" y="${sy+t18}" width="${t18}" height="${(SU.H-18)*sc}" fill="${F}" stroke="#2b3d38" stroke-width=".5" opacity=".75"/>`;
+    const nS=SU.nS,ih=SU.H-36,gap=(ih-nS*18)/(nS+1),lc=SU.light==='rgb'?'#c084fc':'#ffd27a';for(let k=0;k<nS+2;k++){const yy=k===0?sy:(k===nS+1?wy-18*sc:sy+(18+k*gap+(k-1)*18)*sc);g+=`<rect x="${sx+36*sc}" y="${yy}" width="${sw2-72*sc}" height="${18*sc}" fill="${F}" ${st}/>`;if(k>0&&k<nS+1&&!mini&&SU.light!=='none')g+=`<rect x="${sx+40*sc}" y="${yy+18*sc}" width="${sw2-80*sc}" height="${Math.max(1.5,4*sc)}" fill="${lc}" opacity=".9"/>`;}
+    /* decor ends full height + top between them, 20 proud of the shelves: shadow inside the frame */
+    if(!mini)g+=`<path d="M${sx+t18} ${sy+SU.H*sc} V${sy+t18} H${sx+sw2-t18}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="6" transform="translate(3,3)"/>`;
+    g+=`<rect x="${sx}" y="${sy}" width="${t18}" height="${SU.H*sc}" fill="${F}" stroke="#2b3d38" stroke-width="${mini?.8:1.6}"/><rect x="${sx+sw2-t18}" y="${sy}" width="${t18}" height="${SU.H*sc}" fill="${F}" stroke="#2b3d38" stroke-width="${mini?.8:1.6}"/><rect x="${sx+t18}" y="${sy}" width="${sw2-2*t18}" height="${t18}" fill="${F}" stroke="#2b3d38" stroke-width="${mini?.8:1.6}"/>`;});}
+  // TV board + TV
+  if(!tv.none){const tvy=wy-tv.gap*sc-tv.l*sc,tvx=ox+(s.L-tv.w)/2*sc;
+  g+=`<rect x="${tvx}" y="${tvy}" width="${tv.w*sc}" height="${tv.l*sc}" fill="${F}" ${st}/>`;
+  g+=`<rect x="${tvx+tv.b*sc}" y="${tvy+tv.bv*sc}" width="${tv.tw*sc}" height="${tv.th*sc}" rx="${mini?0:3}" fill="#1d2124"/>`;
+  if(!mini){g+=`<text x="${tvx+tv.w*sc/2}" y="${tvy+(tv.bv+tv.th/2)*sc+5}" text-anchor="middle" font-size="13" fill="#9aa5a1" font-family="Barlow">${w.tv}" TV</text>`;}}
+  if(!mini){    g+=`<line x1="${ox}" x2="${ox+s.L*sc}" y1="${floor+40}" y2="${floor+40}" stroke="#d4820a"/><text x="${ox+s.L*sc/2}" y="${floor+36}" text-anchor="middle" font-size="12" fill="#d4820a" font-family="IBM Plex Mono">${W<340?`top ${s.L} × ${GG.TOP}`:`worktop ${s.L}${w.w2w?' (wall to wall)':''} × ${GG.TOP} · units ${s.L-2*OH} wide, ${H} high`}</text>`;}
+  if(!mini){/* dimension lines: unit widths chained under the run, shelf unit and TV board widths over the top */
+    const dim=(x1,x2,y,t,up)=>{const tk=4;return `<g stroke="#2b3d38" stroke-width=".8"><line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}"/><line x1="${x1}" x2="${x1}" y1="${y-tk}" y2="${y+tk}"/><line x1="${x2}" x2="${x2}" y1="${y-tk}" y2="${y+tk}"/></g>`+((x2-x1)>22?`<text x="${(x1+x2)/2}" y="${up?y-4:y+12}" text-anchor="middle" font-size="10" fill="#2b3d38" font-family="IBM Plex Mono">${t}</text>`:'');};
+    let cx=ox+(OH+18+2)*sc;const cy=floor+8;secs.forEach(sec=>{const sw=(sec.W+36)*sc;g+=dim(cx,cx+sw,cy,Math.round(sec.W+36));cx+=sw;});
+    const SU2=shelfUnit(w);if(SU2){(SU2.at==='both'?['left','right']:[SU2.at]).forEach(sd=>{const sx=sd==='left'?ox+OH*sc:ox+(s.L-OH-SU2.W)*sc;g+=dim(sx,sx+SU2.W*sc,unitTop-18*sc-SU2.H*sc-6,SU2.W,true);});}
+    if(!tv.none){const tvy2=unitTop-18*sc-tv.gap*sc-tv.l*sc,tvx2=ox+(s.L-tv.w)/2*sc;g+=dim(tvx2,tvx2+tv.w*sc,Math.min(tvy2-6,SU2?unitTop-18*sc-SU2.H*sc-6:1e9),'TV board '+tv.w,true);}}
+  svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);svg.innerHTML=g;
+}
+
+/* ---- state ---- */
+const KEY='tce-mws-portal-v1';
+const newWall=()=>({id:Date.now()+Math.floor(Math.random()*1e3),ref:'',size:'s24f',L:2400,fz:60,cps:1,nc:'',w2w:false,outside:'F637 ST10',inside:'coloured',tv:65,tvNone:false,tvb:150,tvUp:250,tvW:'',tvH:'',tbW:'',tbH:'',tvDown:false,mount:'wall',su:'none',suW:'',suH:1000,suN:3,suL:'led',ceil:'',uH:'',tD:'',hinge:[],fr:['doors','doors','doors'],qty:1});
+function fr(w){if(!Array.isArray(w.fr))w.fr=[0,1,2].map(()=>w.fronts==='drawers'?'drawers':'doors');return w.fr;}
+
+let S={signed:false,walls:[newWall()],sel:0,orders:[]};let ORDERS=null;let DRAFT_AT=null,draftT=0,DRAFT_OK=false;
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&Array.isArray(j.walls)&&j.walls.length&&(j.acct||'')===ACT_AS){S.walls=j.walls;S.sel=j.sel||0;DRAFT_AT=j.at||null;}}catch(e){}
+S.signed=!!localStorage.getItem(TOKEN_KEY);
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({walls:S.walls,sel:S.sel,at:DRAFT_AT,acct:ACT_AS}));}catch(e){}};
+/* the order being built is also kept on TCE's side for the account, so it follows you to another computer or phone */
+const save=()=>{saveLocal();if(!S.signed||!DRAFT_OK||(ACT_AS&&!(ME&&ME.prefix===ACT_AS)))return;clearTimeout(draftT);draftT=setTimeout(()=>api('draft_set',{walls:S.walls}).then(r=>{DRAFT_AT=r.at;saveLocal();}).catch(()=>{}),1200);};
+async function pullDraft(){DRAFT_OK=false;try{const d=await api('draft_get');if(d.at&&d.at!==DRAFT_AT&&Array.isArray(d.walls)&&d.walls.length){S.walls=d.walls;S.sel=0;DRAFT_AT=d.at;saveLocal();route();}}catch(e){console.log('draft err',e.message);}DRAFT_OK=true;}
+const cur=()=>S.walls[Math.min(S.sel,S.walls.length-1)];
+
+function chips(el,items,val,fn){el.innerHTML=items.map((it,i)=>`<button type="button" class="chip ${it.cls||''} ${it.v===val?'on':''}" data-i="${i}" ${it.dis?'disabled':''}>${it.h}</button>`).join('');
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{fn(items[+b.dataset.i].v);});}
+function renderEditor(){
+  const w=cur(),s=wsz(w),g=G(w),B=build(w),tv=B.tv,SU=B.SU;const keep=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v;};
+  $('ref').value=w.ref;$('qty').value=w.qty;
+  const qs=SIZES.find(z=>z.L===s.L&&z.fire===s.fire);
+  chips($('sizes'),SIZES.map(z=>({v:z.id,h:`<b>${z.t}</b><small>${z.f}</small>`})),qs?qs.id:null,v=>{const z=SIZES.find(x=>x.id===v);w.size=v;w.L=z.L;w.fz=z.fire;w.nc='';if(!w.tvNone)w.tv=z.tv;upd();});
+  if(document.activeElement!==$('wl'))$('wl').value=s.L;
+  chips($('w2wOpt'),[{v:false,h:'10mm past the units'},{v:true,h:'Wall to wall'}],!!w.w2w,v=>{w.w2w=v;upd();});
+  chips($('fireOpt'),[{v:0,h:'No fire'},...[40,50,60,70].map(f=>({v:f,h:f+'" fire'}))],s.fire,v=>{w.fz=v;upd();});
+  if(s.fire){$('cpsLbl').textContent='Cupboards each side of the fire';chips($('cpsOpt'),[1,2,3,4].map(n=>({v:n,h:n+' each side'})),Math.max(1,Math.min(4,Math.round(+w.cps||1))),v=>{w.cps=v;upd();});}
+  else{$('cpsLbl').textContent='Cupboards';const st=nfUnits(s.L),n=Math.max(1,Math.min(6,Math.round(+w.nc||st)));chips($('cpsOpt'),[1,2,3,4,5,6].map(k=>({v:k,h:k+(k===st?' (standard)':'')})),n,v=>{w.nc=v;upd();});}
+  chips($('outs'),BOARDS.map(b=>({v:b.c,cls:'sw',h:`<i style="background:${b.hex}"></i><span>${b.c}<br><small class="mut">${b.n}</small></span>`})),w.outside,v=>{w.outside=v;upd();});
+  chips($('ins'),INSIDE.map(b=>({v:b.c,cls:'sw',h:b.hex?`<i style="background:${b.hex}"></i>${b.c}`:b.n})),w.inside==='W1000 ST9'?'W1000 ST9':'coloured',v=>{w.inside=v;upd();});
+  chips($('tvs'),[...TVS.map(t=>({v:t,h:t+'"'})),{v:'none',h:'No TV board'}],w.tvNone?'none':+w.tv,v=>{if(v==='none')w.tvNone=true;else{w.tvNone=false;w.tv=v;w.tvW='';w.tvH='';}upd();});
+  $('tvBox').classList.toggle('hide',!!w.tvNone);
+  keep('tvUp',w.tvUp==null?CFG.tvGap:w.tvUp);keep('tvW',w.tvW||'');keep('tvH',w.tvH||'');keep('tbW',w.tbW||'');keep('tbH',w.tbH||'');
+  $('otherCol').value=BOARDS.some(b=>b.c===w.outside)?'':w.outside;
+  const tt=!!(w.tt||w.doorCol);
+  chips($('doorOpt'),[{v:0,h:'Same colour as outside'},{v:1,h:'Two tone (different door colour)'}],tt?1:0,v=>{w.tt=!!v;if(!v)w.doorCol='';upd();});
+  $('doorBox').hidden=!tt;
+  $('doorSel').innerHTML='<option value="">Pick the door colour</option>'+BOARDS.map(b=>`<option value="${b.c}"${b.c===w.doorCol?' selected':''}>${b.c} ${b.n}</option>`).join('');
+  $('doorSel').onchange=e=>{w.doorCol=e.target.value;w.tt=true;upd();};
+  keep('doorCol',!w.doorCol||BOARDS.some(b=>b.c===w.doorCol)?'':w.doorCol);
+  const bb=w.tvb===''||w.tvb==null?150:+w.tvb;
+  chips($('tvbOpt'),[{v:150,h:'150mm'},{v:100,h:'100mm'}],bb,v=>{w.tvb=v;$('tvbC').value='';upd();});keep('tvbC',bb===150||bb===100?'':bb);
+  chips($('tvDownOpt'),[{v:false,h:'Above the worktop'},{v:true,h:'Down to the worktop'}],!!w.tvDown,v=>{w.tvDown=v;upd();});
+  chips($('mountOpt'),[{v:'wall',h:'Floating (wall hung)'},{v:'feet',h:'Floor standing, on feet with a '+CFG.plinth+'mm plinth'}],w.mount||'wall',v=>{w.mount=v;upd();});
+  chips($('suOpt'),[{v:'none',h:'None'},{v:'left',h:'Left end'},{v:'right',h:'Right end'},{v:'both',h:'Both ends'}],w.su||'none',v=>{w.su=v;upd();});
+  $('suSize').classList.toggle('hide',!SU);$('ceilBox').classList.toggle('hide',w.mount!=='feet');
+  keep('suW',w.suW||'');$('suW').placeholder='auto: '+((shelfUnit(Object.assign({},w,{su:'left',suW:''}))||{}).W||'')+' (same as the cupboards below)';
+  keep('ceil',w.ceil||'');$('suH').disabled=!!(SU&&SU.toCeil);keep('suH',SU&&SU.toCeil?SU.H:(w.suH||1000));
+  chips($('suNOpt'),[2,3,4,5,6].map(n=>({v:n,h:String(n)})),SU?SU.nS:3,v=>{w.suN=v;upd();});
+  chips($('suLOpt'),[{v:'led',h:'LED'},{v:'rgb',h:'RGB'},{v:'none',h:'No lights'}],SU?SU.light:'led',v=>{w.suL=v;upd();});
+  keep('uH',w.uH||'');keep('tD',w.tD||'');if(w.uH||w.tD)$('spec').open=true;
+  {const fa=B.fireAt,sg=B.secs.map((x,i)=>({x,i})).filter(o=>o.x.fronts.length===1&&o.x.fronts[0].t==='door'),nm=i=>fa<0?'Cupboard '+(i+1):i<fa?(fa>1?'Left cupboard '+(i+1):'Left cupboard'):(fa>1?'Right cupboard '+(i-fa):'Right cupboard');
+   $('hsBox').classList.toggle('hide',!sg.length);$('hinges').innerHTML=sg.map(o=>`<div><b>${nm(o.i)}</b><div class="chips" data-h="${o.i}"></div></div>`).join('');
+   $('hinges').querySelectorAll('[data-h]').forEach(el=>{const i=+el.dataset.h;chips(el,[{v:'left',h:'Hinged left'},{v:'right',h:'Hinged right'}],hingeOf(w,i),v=>{hs(w)[i]=v;upd();});});}
+  drawWall($('draw'),w,false);
+  $('pEach').textContent=desc(w);
+  {const grp=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);m.set(k,(m.get(k)||0)+(x.q||1));});return [...m].map(([k,n])=>n+' × '+k).join(', ');};
+   const cups=B.secs.filter(x=>x.k==='cup'),fire=B.secs.find(x=>x.k==='fire'),doors=B.P.filter(p=>/ Door/.test(p.n));
+   const rows=[['Units',(cups.length?grp(cups,x=>Math.round(x.W+36)+' wide'):'')+(fire?(cups.length?', ':'')+'fire unit '+Math.round(fire.W+36)+' wide':'')+` · ${g.H} high, ${g.D} deep`],
+     ['Doors',doors.length?grp(doors,p=>p.l+' high × '+p.w+' wide'):'none'],
+     ['Worktop',B.tops.length>1?`${B.tops.length} pieces, ${s.L} × ${g.TOP} overall (joint in the middle)`:`${s.L} × ${g.TOP}`]];
+   if(!tv.none)rows.push(['TV board',`${tv.w} wide × ${tv.l} high`]);
+   if(SU)rows.push(['Shelf unit',`${SU.n} × ${SU.W} wide × ${SU.H} high × ${SU.D+20} deep, ${SU.nS} shelves`]);
+   $('pSizes').innerHTML=rows.map(r=>`<div><b>${r[0]}:</b> ${esc(r[1])}</div>`).join('');}
+  const notes=[];if(w.qty>1)notes.push(`× ${w.qty} walls`);if(w.inside==='W1000 ST9')notes.push('white inside (W1000)');
+  const TF=tvFits(tv);if(!TF.ok)notes.push(`The TV panel (${tv.w} × ${tv.l}) is bigger than one sheet allows (${TF.mL} × ${TF.mW}). Drop the border, lower the TV, or TCE will need to joint the panel.`);
+  const cups=B.secs.filter(x=>x.k==='cup');if(cups.length&&cups[0].W<150)notes.push(s.fire?`${s.L}mm is too short for a ${s.fire}" fire with ${cups.length/2} cupboard${cups.length>2?'s':''} each side (each would be ${Math.round(cups[0].W)} inside). Make the wall longer or use fewer cupboards.`:`Each cupboard would only be ${Math.round(cups[0].W)} inside. Use fewer cupboards.`);
+  if(SU){const room=s.L/2-(w.w2w?0:CFG.OH)-SU.W;if(tv.w/2>room)notes.push(`The TV panel (${tv.w} wide) runs into the shelf unit${SU.n>1?'s':''} by ${Math.round(tv.w/2-room)}mm. Pick a smaller border or TV board, or make the shelf unit${SU.n>1?'s':''} narrower.`);
+    if(SU.W>900)notes.push(`Shelf unit is ${SU.W} wide: shelves over 900 can sag. TCE will check.`);
+    if(w.mount==='feet'&&!(+w.ceil>0)&&SU)notes.push('Type the floor-to-ceiling height to take the shelf unit up to the ceiling.');}
+  if(!tv.none&&tv.w>s.L)notes.push(`The TV board (${tv.w} wide) is wider than this wall (${s.L}). Fine if it hangs over the ends, or put it on another wall.`);
+  if(tv.fixed&&(tv.tw>tv.w||tv.th>tv.l))notes.push('The TV is bigger than the board size typed.');
+  $('pNote').textContent=notes.join(' · ');
+  $('delWall').disabled=S.walls.length<2;
+}
+function renderList(){
+  $('wallList').innerHTML=S.walls.map((w,i)=>`<button type="button" class="wl ${i===S.sel?'on':''}" data-i="${i}"><svg data-w="${i}"></svg><div><b>Wall ${i+1}${w.ref?' · '+esc(w.ref):''}</b><span>${esc(desc(w))} · ${esc(w.outside)}</span></div><span class="num">${w.qty>1?'×'+w.qty:''}</span></button>`).join('');
+  $('wallList').querySelectorAll('.wl').forEach(b=>b.onclick=()=>{S.sel=+b.dataset.i;upd();});
+  $('wallList').querySelectorAll('svg').forEach(sv=>drawWall(sv,S.walls[+sv.dataset.w],true));
+  const n=S.walls.reduce((a,w)=>a+w.qty,0);
+  $('orderSum').textContent=`${n} wall${n===1?'':'s'} in this order`;
+}
+function renderReview(){
+  const rows=S.walls.map((w,i)=>`<tr><td>Wall ${i+1}</td><td>${w.ref?esc(w.ref):'<span style="color:#b45309">No job reference</span>'}</td><td>${esc(desc(w))}<br><span class="small mut">${esc(w.outside)} outside · ${w.inside==='W1000 ST9'?'white W1000':'same colour'} inside · ${w.tvNone?'no TV board':w.tv+'" TV'}${tvFits(build(w).tv).ok?'':' · <b style="color:#b45309">TV panel over sheet size</b>'}</span></td><td class="r num">${w.qty}</td></tr>`).join('');
+  const n=S.walls.reduce((a,w)=>a+w.qty,0),tot=0;
+  $('revT').innerHTML=`<thead><tr><th>Wall</th><th>Job ref</th><th>Wall details</th><th class="r">Qty</th></tr></thead><tbody>${rows}</tbody><tfoot class="tot"><tr class="big"><td colspan="3" class="r">Walls</td><td class="r num">${n}</td></tr></tfoot>`;
+  const miss=S.walls.some(w=>!w.ref.trim());
+  $('minNote').innerHTML=(n<CFG.minWalls?`<div class="note">This order has ${n} wall${n===1?'':'s'}. Deliveries are for ${CFG.minWalls} walls or more, so TCE may hold it until your next order. You can still place it.</div>`:`<div class="note good">${n} walls: over the ${CFG.minWalls}-wall delivery minimum.</div>`)+(miss?`<div class="note">Every wall needs your job reference before you can place the order. It prints on each part's sticker.</div>`:'');
+  $('place').disabled=miss;S._n=n;
+}
+const ST_CLS={'Received':'','In progress':'cut','Completed':'rdy'};
+async function renderHistory(){
+  $('histNote').textContent='Loading your orders…';
+  try{ORDERS=(await api('orders')).orders||[];}catch(e){$('histNote').textContent='Could not load your orders: '+e.message;return;}
+  $('histNote').textContent=ORDERS.length?'':'No orders yet.';
+  const fmt=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  $('histT').innerHTML=`<thead><tr><th>Order</th><th>Placed</th><th class="r">Walls</th><th>Status</th><th></th></tr></thead><tbody>${ORDERS.map((o,i)=>`<tr><td class="num"><b>${esc(o.ref||'')}</b></td><td>${esc(fmt(o.date))}</td><td class="r num">${o.walls}</td><td><span class="pill ${ST_CLS[o.st]||''}">${esc(o.st)}</span></td><td>${Array.isArray(o.w)&&o.w.length?`<button class="btn ghost" data-r="${i}" style="padding:6px 12px">Reorder</button>`:''}</td></tr>`).join('')}</tbody>`;
+  $('histT').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const o=ORDERS[+b.dataset.r];S.walls=o.w.map(w=>{const c={...w,id:Date.now()+Math.random(),ref:''};delete c.desc;return c;});S.sel=0;save();location.hash='order';});
+}
+const FLD={ref:'job ref',L:'length',fz:'fire',cps:'cupboards each side',nc:'cupboards',w2w:'wall to wall',outside:'colour',inside:'inside colour',tv:'TV size',tvNone:'no TV board',tvb:'TV border',tvUp:'TV height above worktop',tvW:'TV width',tvH:'TV height',tbW:'TV board width',tbH:'TV board height',tvDown:'TV panel down to worktop',mount:'fitting',su:'shelf unit',suW:'shelf unit width',suH:'shelf unit height',suN:'shelves',suL:'shelf lights',ceil:'ceiling height',uH:'unit height',tD:'worktop depth',hinge:'hinge sides',qty:'quantity'};
+const showV=(k,v)=>v===''||v==null?'blank':k==='fz'?(+v?v+'"':'none'):k==='mount'?(v==='feet'?'on feet':'floating'):typeof v==='boolean'?(v?'yes':'no'):Array.isArray(v)?v.filter(Boolean).join('/')||'default':String(v);
+function wallDiff(a,b){a=Array.isArray(a)?a:[];b=Array.isArray(b)?b:[];const A=new Map(a.map(w=>[w.id,w])),B=new Map(b.map(w=>[w.id,w])),out=[],nm=w=>w.ref||'(no ref)';
+  b.forEach(w=>{if(!A.has(w.id))out.push('Added '+nm(w));});a.forEach(w=>{if(!B.has(w.id))out.push('Removed '+nm(w));});
+  b.forEach(w=>{const o=A.get(w.id);if(!o)return;const ch=Object.keys(FLD).filter(k=>JSON.stringify(o[k]??'')!==JSON.stringify(w[k]??'')).map(k=>`${FLD[k]} ${showV(k,o[k])} → ${showV(k,w[k])}`);if(ch.length)out.push(nm(o)+': '+ch.join(', '));});
+  return out.length?out:['Saved, nothing changed on the walls'];}
+async function renderActivity(){$('actNote').textContent='Loading…';let d;try{d=await api('admin');}catch(e){$('actNote').textContent='Could not load: '+e.message;return;}$('actNote').textContent='';
+  const f=t=>t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  $('actUsers').innerHTML=`<thead><tr><th>Company</th><th>Who</th><th>Last signed in</th><th>Status</th></tr></thead><tbody>${d.users.map(u=>`<tr><td>${esc(u.company)}</td><td>${esc(u.name||'')}<br><span class="small mut">${esc(u.email)}</span></td><td>${u.lastLogin?esc(f(u.lastLogin)):'<span class="mut">never</span>'}</td><td>${!u.active?'switched off':u.passwordSet?(u.admin?'TCE login':'active'):'link sent, not used yet'+(u.linkExpires?' (runs out '+esc(f(u.linkExpires))+')':'')}</td></tr>`).join('')}</tbody>`;
+  $('actAcc').innerHTML=`<thead><tr><th>Company</th><th class="r">Walls in the order</th><th>Last saved</th></tr></thead><tbody>${d.accounts.map(a=>`<tr><td>${esc(a.company)}</td><td class="r num">${a.draftWalls}</td><td>${esc(f(a.draftAt))}</td></tr>`).join('')}</tbody>`;
+  const what=e=>e.kind==='login'?(e.note==='set password'?'Set their password and signed in':'Signed in'):e.kind==='order'?'Placed order '+esc(e.note||''):'Changed the order:<ul style="margin:6px 0 0 18px">'+wallDiff(e.before,e.after).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+  $('actEv').innerHTML=d.events.length?`<thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${d.events.map(e=>`<tr><td style="white-space:nowrap">${esc(e.kind==='draft'&&e.from&&f(e.from)!==f(e.at)?f(e.from)+' to '+f(e.at).split(', ').pop():f(e.at))}</td><td>${esc(e.who)}<br><span class="small mut">${esc(e.company)}</span></td><td>${what(e)}</td></tr>`).join('')}</tbody>`:'<tbody><tr><td class="mut">Nothing yet. Sign-ins and changes are logged from 16 Dec 2026.</td></tr></tbody>';}
+function upd(){save();renderList();renderEditor();}
+
+/* ---- routing ---- */
+const VIEWS=['login','order','review','done','history','activity'];
+function route(){
+  let v=(location.hash||'').slice(1);const setup=v.startsWith('setup=');$('loginForm').classList.toggle('hide',setup);$('setupForm').classList.toggle('hide',!setup);if(setup)v='login';else if(!S.signed)v='login';else if(!VIEWS.includes(v)||v==='login')v='order';
+  VIEWS.forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
+  $('nav').classList.toggle('hide',!S.signed||v==='login');$('who').classList.toggle('hide',!S.signed||v==='login');$('whoName').textContent=ME?(ME.accounts&&ME.accounts.length>1?'':ME.company):'';
+    {const sel=$('actAs'),A=(ME&&ME.admin&&ME.accounts||[]).filter(a=>a.range==='media-wall'||a.range==='cabinets');sel.classList.toggle('hide',A.length<2);
+     if(A.length>1&&sel.dataset.k!==JSON.stringify(A)+ME.prefix){sel.dataset.k=JSON.stringify(A)+ME.prefix;sel.innerHTML=A.map(a=>`<option value="${esc(a.prefix)}" data-range="${esc(a.range)}"${a.prefix===ME.prefix?' selected':''}>${esc(a.company)}${a.range==='cabinets'?' (cabinets page)':''}</option>`).join('');}}
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
+  if(v==='order')upd();if(v==='review')renderReview();if(v==='history')renderHistory();if(v==='activity')renderActivity();$('navAct').classList.toggle('hide',!(ME&&ME.admin));
+  window.scrollTo(0,0);
+}
+const showErr=(id,m)=>{$(id).textContent=m||'';$(id).classList.toggle('hide',!m);};
+async function switchTo(prefix){clearTimeout(draftT);DRAFT_OK=false;
+  ACT_AS=prefix;localStorage.setItem(AS_KEY,prefix);
+  S.walls=[newWall()];S.sel=0;DRAFT_AT=null;ORDERS=null;saveLocal();
+  try{ME=(await api('me')).me;}catch(e){}
+  await pullDraft();location.hash='order';route();}
+// a cabinet company (e.g. Swaans) lives on the Trade Cabinets page: go there, acting for that company. Never load it here.
+document.addEventListener('change',e=>{const t=e.target;if(!t||t.id!=='actAs')return;const o=t.selectedOptions[0];
+  if(o&&o.dataset.range==='cabinets'){try{localStorage.setItem('tce-trade-cab-as',t.value)}catch(x){}t.value=ME?ME.prefix:'';try{window.top.location.href='/trade-cabinets'}catch(x){location.href='/trade-cabinets'}return;}
+  switchTo(t.value);});
+function signedIn(r){localStorage.setItem(TOKEN_KEY,r.token);ME=r.me;S.signed=true;location.hash='order';route();pullDraft();}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();showErr('loginErr','');$('loginBtn').disabled=true;
+  try{signedIn(await api('login',{email:$('em').value,password:$('pw').value}));$('pw').value='';}catch(x){showErr('loginErr',x.message);}finally{$('loginBtn').disabled=false;}});
+$('setupForm').addEventListener('submit',async e=>{e.preventDefault();showErr('setupErr','');
+  if($('pw1').value.length<10)return showErr('setupErr','Use at least 10 characters.');if($('pw1').value!==$('pw2').value)return showErr('setupErr','The two passwords are different.');
+  $('setupBtn').disabled=true;try{const tok=location.hash.slice(7);try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}signedIn(await api('setup',{setup:tok,password:$('pw1').value}));$('pw1').value=$('pw2').value='';}catch(x){showErr('setupErr',x.message);}finally{$('setupBtn').disabled=false;}});
+$('out').onclick=async e=>{e.preventDefault();try{await api('logout');}catch(x){}localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(AS_KEY);ACT_AS='';S.signed=false;ME=null;location.hash='login';route();};
+$('addWall').onclick=()=>{const w=newWall(),c=cur();w.outside=c.outside;w.inside=c.inside;S.walls.push(w);S.sel=S.walls.length-1;upd();$('ref').focus();};
+$('dupWall').onclick=()=>{const w={...cur(),id:Date.now(),ref:''};S.walls.splice(S.sel+1,0,w);S.sel++;upd();$('ref').focus();};
+$('delWall').onclick=()=>{if(S.walls.length<2)return;S.walls.splice(S.sel,1);S.sel=Math.max(0,S.sel-1);upd();};
+$('ref').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z0-9\-\/ ]/g,'');if(v!==e.target.value)e.target.value=v;cur().ref=v;save();renderList();});
+/* number boxes: blank = standard */
+const NUM={wl:'L',tvUp:'tvUp',tvW:'tvW',tvH:'tvH',tbW:'tbW',tbH:'tbH',tvbC:'tvb',suW:'suW',suH:'suH',ceil:'ceil',uH:'uH',tD:'tD'};
+Object.entries(NUM).forEach(([id,k])=>{$(id).addEventListener('input',e=>{const t=e.target.value.trim(),w=cur();
+  w[k]=t===''?({tvUp:CFG.tvGap,suH:1000,tvb:150,L:w.L}[k]??''):Math.max(0,Math.round(+t));if(k==='L')w.size='';save();renderList();renderEditor();});
+  $(id).addEventListener('change',()=>{if(k==='L'){const w=cur();w.L=wsz(w).L;}upd();});});
+$('doorCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');cur().doorCol=v;cur().tt=true;upd();});
+$('otherCol').addEventListener('change',e=>{const v=e.target.value.trim().toUpperCase().replace(/\s+/g,' ');if(v){cur().outside=v;upd();}});
+$('qty').addEventListener('input',e=>{const n=Math.max(1,Math.floor(+e.target.value||1));cur().qty=n;save();renderList();renderEditor();});
+/* every part of every wall, as the optimiser takes it: label "W1 REF part", length along the grain */
+function orderParts(){const out=[];let hinges=0;
+  S.walls.forEach((w,i)=>{const {P}=build(w),q=Math.max(1,w.qty|0);
+    P.forEach(p=>{let l=p.l,wd=p.w,grain=plainBoard(p.b.c)?'N':'L';
+      if(/^TV board/.test(p.n)){l=p.w;wd=p.l;}/* TV panel: grain runs across, so its width is the length */
+      const eb=p.e==='All round'?{L1:1,L2:1,W1:1,W2:1}:p.e==='Front edge'?{L1:1}:{};
+      out.push({label:`W${i+1} ${w.ref} ${p.n}`,l,w:wd,qty:p.q*q,mat:matName(p.b.c),grain,eb});});
+    fittings(P).forEach(h=>hinges+=h.h*q);});
+  return {parts:out,hinges};}
+/* CNC data (Rob 16 Dec): the units as a tce-cabinet-job, so the optimiser's CNC page drills them with the same rules as the
+   website media wall builder (Cabineo, back screws, Blum cruciform hinge plates + cups, fire cut-out). One cabinet per unit per copy of a wall.
+   The saw labels stay "W1 REF part": each machined part carries that label as its name so the CNC page pairs it with the placed panel. */
+function cabinetJob(){const cabs=[],parts=[];let pid=0,cid=0;
+  S.walls.forEach((w,i)=>{const B=build(w),{g,secs}=B,q=Math.max(1,w.qty|0),wl=`W${i+1} ${w.ref}`.trim(),feet=w.mount==='feet';
+    for(let c=0;c<q;c++)secs.forEach((x,j)=>{const id='C'+(++cid),pre='S'+(j+1)+' ',mine=B.P.filter(p=>p.n.startsWith(pre)),fire=x.k==='fire';
+      const doors=mine.filter(p=>/ Door/.test(p.n)).reduce((t,p)=>t+p.q,0);
+      cabs.push({cabinetId:id,name:wl+' '+pre.trim()+(fire?' fire unit':''),cabinetLabel:wl,type:'media',subtype:fire?'fire unit':null,width:Math.round(x.W+36),height:g.H,depth:g.D,
+        carcass:{material:matName(mine[0].b.c),thickness:18},back:{fit:fire?'strips':'inset',thickness:18,setIn:20},adjustableShelves:0,fixedShelves:0,
+        doors:doors?{count:doors,hinge:doors>=2?'pair':(hingeOf(w,j)),make:'Blum',plate:'cruciform',boringDistance:5}:{count:0,hinge:null},
+        drawers:{count:0,runner:null},mounting:feet?'floor / plinth':'wall (fitted by the trade customer)',handle:'not specified'});
+      mine.forEach(p=>{for(let k=0;k<p.q;k++){const n=p.n.slice(pre.length);let role='other',o={};
+        if(/^Side \/ gable/.test(n))role=k===0?'left end':'right end';
+        else if(/^Top/.test(n))role='top';else if(/^Bottom/.test(n))role='bottom';
+        else if(/^Back strip/.test(n)){role='back strip';o.position=k===0?'bottom':'top';}
+        else if(/^Back/.test(n))role='back';
+        else if(/^Fire frontal/.test(n)){role='door';o.hinge='none (fixed frontal)';const F=FIRES[B.s.fire];if(F)o.cutout={width:F[0],height:F[1],purpose:'Fire cut-out'};}
+        else if(/^Door \(pair\)/.test(n)){role='door';o.hinge=k===0?'left':'right';}
+        else if(/^Door \(hinge/.test(n)){role='door';o.hinge=hingeOf(w,j);}
+        const e=p.e==='All round'?[1,1,1,1]:p.e==='Front edge'?[1,0,0,0]:[0,0,0,0];
+        parts.push(Object.assign({partId:'P'+(++pid),cabinetId:id,role,name:`W${i+1} ${w.ref} ${p.n}`.slice(0,80),length:p.l,width:p.w,thickness:18,
+          material:matName(p.b.c),grain:plainBoard(p.b.c)?'none':'length',edging:{L1:!!e[0],L2:!!e[1],W1:!!e[2],W2:!!e[3],type:'1mm ABS'}},o));}});});});
+  return {format:'tce-cabinet-job',version:1,construction:'Cabineo',source:'trade-portal',job:'',customer:ME&&ME.company||'',date:new Date().toISOString().slice(0,10),cabinets:cabs,parts};}
+/* shelf unit lights: TCE supplies none yet, but list how many shelves need a strip so it isn't missed */
+function lightNotes(){const t={led:0,rgb:0};S.walls.forEach(w=>{const SU=shelfUnit(w);if(SU&&SU.light!=='none')t[SU.light]+=SU.nS*SU.n*Math.max(1,w.qty|0);});return [t.led?'LED strip grooves: '+t.led+' shelves.':'',t.rgb?'RGB strip grooves: '+t.rgb+' shelves.':''].filter(Boolean);}
+$('place').onclick=async()=>{renderReview();if($('place').disabled)return;showErr('placeErr','');
+  const {parts,hinges}=orderParts();
+  const walls=S.walls.map(w=>({...w,desc:desc(w)+' · '+w.outside+(w.tvNone?'':' · '+w.tv+'" TV')}));
+  const notes=[$('notes').value.trim(),'Hinges: '+hinges+' soft-close with plates (2 per door).',...lightNotes(),...walls.map((w,i)=>`W${i+1} ${w.ref}: ${w.desc}${w.qty>1?' × '+w.qty:''}`)].filter(Boolean).join('\n');
+  $('place').disabled=true;$('place').textContent='Sending…';
+  let cabinetJob_=null;try{cabinetJob_=cabinetJob();}catch(x){console.warn('CNC data',x);}
+  try{const r=await api('order',{walls,parts,notes,cabinetJob:cabinetJob_});
+    $('doneRef').textContent=r.ref;$('doneTxt').textContent=`${r.walls} wall${r.walls===1?'':'s'} sent to Tayside Cut & Edge as one order. Keep this reference for any questions.`;
+    S.walls=[newWall()];S.sel=0;$('notes').value='';save();location.hash='done';}
+  catch(x){showErr('placeErr','Order not sent: '+x.message);}
+  finally{$('place').disabled=false;$('place').textContent='Place order';}};
+$('newOrder').onclick=()=>{S.walls=[newWall()];S.sel=0;save();location.hash='order';};
+window.addEventListener('hashchange',route);
+/* on the website the portal runs inside a srcdoc frame, where a plain href="#review" points at the parent page and reloads the whole site in the frame: handle in-page links here */
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();const h=a.getAttribute('href').slice(1);if(location.hash.slice(1)===h)route();else location.hash=h;});
+const ro=new ResizeObserver(()=>{if(!$('v-order').classList.contains('hide'))drawWall($('draw'),cur(),false);});ro.observe($('fig'));
+route();
+if(S.signed)api('me').then(r=>{ME=r.me;route();pullDraft();}).catch(()=>{});
+}
+<\/script>
+</body>
+</html>
+</script>
+<script>(function(){var w=document.getElementById('tceTradeWrap'),sec=w.closest('section.page-section,section');
+/* Squarespace's block grid is too narrow for the portal: move it out under the section, full width, and hide the empty section */
+if(sec&&sec.parentNode){sec.parentNode.insertBefore(w,sec.nextSibling);sec.style.display='none';w.style.padding='0';}
+/* the site menu is fixed over the top of the page: start the portal below it */
+var clear=function(){var n=[].slice.call(document.querySelectorAll('nav,header')).filter(function(e){return getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().height>0;})[0];w.style.paddingTop='0';if(!n)return;var g=n.getBoundingClientRect().bottom-(w.getBoundingClientRect().top+window.scrollY);if(g>0)w.style.paddingTop=(g+4)+'px';};clear();addEventListener('resize',clear);
+var f=document.getElementById('tceTrade'),s=document.getElementById('tceTradeSrc').textContent.replace(/<\\\/script/g,'</'+'script');
+f.srcdoc=s;f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;
+/* set-password links (#setup=...) arrive on this page's address: hand them to the portal */
+if(location.hash.indexOf('#setup=')===0){var h=location.hash;history.replaceState(null,'',location.pathname+location.search);f.contentWindow.location.hash=h;}var fit=function(){f.style.height=Math.max(d.documentElement.scrollHeight,600)+'px';};fit();new ResizeObserver(fit).observe(d.documentElement);
+d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)setTimeout(function(){window.scrollTo(0,f.getBoundingClientRect().top+window.scrollY-80);},0);});});})();</script>
+<div style="display:none"></div>
