@@ -4,8 +4,8 @@
 module TCE
   module Cabinets
     # what "Paste boards & finish" carries; "Paste all but size" carries everything except SIZE_KEYS
-    FINISH_KEYS = %w[mat bmat fmat fstyle t bt ft range hdl pe gwd gfin hmk hpl dsys dsup rtype].freeze
-    SIZE_KEYS = %w[type W H D name wz ep fil fw cbs hs].freeze
+    FINISH_KEYS = %w[kmat mat bmat fmat fstyle t bt ft range hdl pe gwd gfin hmk hpl dsys dsup rtype].freeze
+    SIZE_KEYS = %w[type W H D name wz ep fil fw cbs hs dstk].freeze
 
     class << self
       def selected_cabinets

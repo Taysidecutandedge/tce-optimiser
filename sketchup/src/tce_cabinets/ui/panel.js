@@ -49,11 +49,71 @@
   }
 
   /* ---------- lists ---------- */
+  /* Board picker (v0.10.2, Rob: the material dropdown / typing didn't work well). Type any part of the code or
+     name ("h3131", "davos", "white"), arrows + Enter or click to pick. Boards already used on this unit or in
+     the model come first. */
+  var BOARDS = [], USED = [], pk = { el: null, list: [], i: 0 };
+  function boardMatches(q) {
+    var w = q.toLowerCase().replace(/^egger\s+/, '').split(/\s+/).filter(Boolean);
+    if (!w.length) return null;
+    return BOARDS.filter(function (b) { return w.every(function (x) { return b.key.indexOf(x) >= 0; }); })
+      .sort(function (a, b) { var q0 = w[0]; return (b.code.toLowerCase().indexOf(q0) === 0) - (a.code.toLowerCase().indexOf(q0) === 0); });
+  }
+  function pickShow(el, all) {
+    pk.el = el;
+    var q = all ? '' : el.value.trim(), m = boardMatches(q), h = '', list = [];
+    if (!m) {
+      var used = USED.filter(function (l) { return l; });
+      if (used.length) { h += '<div class="h">In this job</div>'; used.forEach(function (l) { list.push(BOARDS.find(function (b) { return b.label === l; }) || { label: l, code: '', name: l, hex: hexOf(l) }); }); }
+      list = list.concat(BOARDS.filter(function (b) { return used.indexOf(b.label) < 0; }));
+    } else list = m;
+    list = list.slice(0, 60);
+    if (!list.length) { h = '<div class="h">No board matches "' + esc(q) + '". Keep typing your own name, or press Enter to use it as typed.</div>'; }
+    pk.list = list; pk.i = 0;
+    var used0 = !m && USED.length;
+    h += list.map(function (b, i) {
+      return (used0 && i === USED.filter(Boolean).length ? '<div class="h">All boards</div>' : '') +
+        '<div data-i="' + i + '"' + (i === 0 ? ' class="on"' : '') + '><i style="background:' + (b.hex || '#ccc') + '"></i><b>' + esc(b.code) + '</b>' + esc(b.code ? b.name : b.label) + '</div>';
+    }).join('');
+    var bp = $('bpick'), r = el.getBoundingClientRect();
+    bp.innerHTML = h; bp.style.left = (r.left + window.scrollX) + 'px'; bp.style.top = (r.bottom + window.scrollY + 2) + 'px';
+    bp.style.width = Math.max(r.width, 260) + 'px'; bp.classList.remove('hide');
+  }
+  function hexOf(l) { var h = TCEP.colourHex(l) || ''; return h && h[0] !== '#' ? '#' + h : h; }
+  function noteUsed(c) { if (!c) return; [c.mat, c.fmat].forEach(function (l) { if (l && USED.indexOf(l) < 0) USED.unshift(l); }); USED = USED.slice(0, 8); }
+  function pickHide() { $('bpick').classList.add('hide'); pk.el = null; }
+  function pickChoose(i) {
+    var b = pk.list[i], el = pk.el; if (!b || !el) return;
+    el.value = b.label; pickHide(); el.dispatchEvent(new Event('change'));
+  }
+  function pickSetup() {
+    var ins = document.querySelectorAll('input.board');
+    for (var j = 0; j < ins.length; j++) (function (el) {
+      el.addEventListener('focus', function () { el.select(); pickShow(el, true); });
+      el.addEventListener('input', function () { pickShow(el); });
+      el.addEventListener('keydown', function (e) {
+        if ($('bpick').classList.contains('hide')) return;
+        var rows = $('bpick').querySelectorAll('div[data-i]');
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault(); if (!rows.length) return;
+          rows[pk.i].classList.remove('on'); pk.i = (pk.i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length;
+          rows[pk.i].classList.add('on'); rows[pk.i].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (el.value.trim() && pk.list.length && boardMatches(el.value)) pickChoose(pk.i); else { pickHide(); el.dispatchEvent(new Event('change')); }
+        } else if (e.key === 'Escape') pickHide();
+      });
+      el.addEventListener('blur', function () { setTimeout(function () { if (pk.el === el) pickHide(); }, 150); });
+    })(ins[j]);
+    $('bpick').addEventListener('mousedown', function (e) {
+      var d = e.target.closest('div[data-i]'); if (!d) return; e.preventDefault(); pickChoose(+d.getAttribute('data-i'));
+    });
+  }
   function fillLists() {
     var h = '';
-    TCEP.eggerList().forEach(function (b) { h += '<option value="' + esc(b.label) + '">'; });
-    h += '<option value="18mm MR MDF (Medite)"><option value="19mm Oak Veneer (crown cut)"><option value="19mm Walnut Veneer (crown cut)"><option value="18mm Birch Ply">';
-    $('boards').innerHTML = h;
+    BOARDS = TCEP.eggerList().map(function (b) { return { label: b.label, code: b.code, name: b.name }; })
+      .concat(['18mm MR MDF (Medite)', '19mm Oak Veneer (crown cut)', '19mm Walnut Veneer (crown cut)', '18mm Birch Ply'].map(function (l) { return { label: l, code: '', name: l }; }));
+    BOARDS.forEach(function (b) { b.hex = hexOf(b.label); b.key = (b.code + ' ' + b.name).toLowerCase(); });
     ['W', 'H', 'D'].forEach(function (k) { $('std' + k).innerHTML = I.STD[k].map(function (v) { return '<option value="' + v + '">'; }).join(''); });
     var r = '<option value="">None (TCE made)</option>';
     Object.keys(TCEP.PWS.ranges).forEach(function (g) {
@@ -91,25 +151,48 @@
     show('fVoid', c.back === 'inset');
     show('fSetback', (+c.shelves || 0) > 0);
     show('fUpr', (c.type === 'base' || c.type === 'wall') && c.W > 600 && c.ft !== 'drawers');
-    show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0);
+    show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0); show('fKmat', c.type !== 'wall' && c.leg > 0 && c.plinth !== 'no' && c.ft && c.ft !== 'none');
     show('fWz', c.type === 'wall'); show('fSink', c.type === 'base');
     var wr = c.type === 'wardrobe';
     show('fWr', wr); show('fIdr', wr && c.interior !== 'double'); show('fCeil', c.type === 'tall' || wr);
     show('fCorner', c.ft === 'corner');
     var fb = $('fronts').children; for (var i = 0; i < fb.length; i++) { var f = fb[i].getAttribute('data-f');
       fb[i].classList.toggle('hide', (wr && (f === 'drawers' || f === 'corner' || f === 'flap')) || (c.type === 'tall' && (f === 'corner' || f === 'flap'))); }
-    show('fDrawers', c.ft === 'drawers');
+    var dr = c.ft === 'drawers', gola = I.golaBase && I.golaBase(c);
+    show('fDrawers', dr); show('fDrawers2', dr && !gola); show('dstkNote', dr && !gola); show('fDrawers3', dr);
+    show('fNL', dr && c.dsys !== 'mh' && c.dsys !== 'own'); show('fRt', dr && c.dsys === 'bh');
+    show('fLbH', dr && c.dsys === 'mb'); show('fLbC', dr && c.dsys === 'mb'); show('fDsup', dr && c.dsys !== 'own' && c.dsys !== 'mh' && c.dsys !== 'mb');
+    if (document.activeElement !== $('dstkIn')) $('dstkIn').value = (c.dstk || []).join(' ');
+    if (dr) { var stk = I.drStack(c), face = c.H - 5; $('dstkNote').textContent = (c.dstk ? 'Your heights: ' : 'Standard: ') + stk.join(' + ') + ' with 5mm gaps = ' + (stk.reduce(function (a, b) { return a + b; }, 0) + 5 * (stk.length - 1)) + ' of ' + face + 'mm.'; }
     var st = I.KSTK[+c.dn]; show('fDlay', c.ft === 'drawers' && c.H - 5 === 715 && !!st && +c.dn !== 5);
     if (st) { var o = document.querySelector('[data-k="dlay"]').options; o[0].textContent = st.std.join(' + '); o[1].textContent = st.alt.join(' + '); }
     show('fFront1', fr); show('fFront2', fr); show('fFront3', fr);
     show('fHs', c.ft === 'door1' || (c.type === 'tall' && c.ft === 'door2'));
     show('fFw', c.fil !== 'none');
   }
-  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
+  var NUM = { drNL: 1, W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
   var SIZE = { W: 1, H: 1, D: 1 };
   /* commit = Enter / Tab / leaving the box (or a dropdown): the unit in SketchUp changes.
      While typing (commit false) only the preview changes, and an empty or 0 size is ignored (v0.10.1:
      clearing the width box used to update the unit to nothing, which looked like it deleted it). */
+  /* your own drawer front heights: "139 283 283" (top first). Must fill the front: heights + 5mm gaps = H - 5.
+     Leave one as * (or ?) and it takes what's left: "139 139 *". */
+  function dstkFrom(txt, commit) {
+    var t = txt.trim(), face = cur.H - 5;
+    if (!t) { delete cur.dstk; vis(); render(); if (commit) changed(); return; }
+    var bits = t.split(/[\s,+\/;x]+/).filter(Boolean), free = -1, hs = [];
+    for (var i = 0; i < bits.length; i++) { if (/^[*?]$/.test(bits[i])) { if (free >= 0) return; free = i; hs.push(0); } else { var v = parseFloat(bits[i]); if (!(v >= 40)) { if (commit) status('warn', 'Each front needs to be at least 40mm.'); return; } hs.push(v); } }
+    var gaps = 5 * (hs.length - 1), sum = hs.reduce(function (a, b) { return a + b; }, 0);
+    if (free >= 0) { hs[free] = Math.round((face - gaps - sum) * 10) / 10; if (hs[free] < 40) { if (commit) status('warn', 'Not enough room left for the * front.'); return; } sum = face - gaps; }
+    if (Math.abs(sum + gaps - face) > 0.5) {
+      $('dstkNote').textContent = hs.join(' + ') + ' + ' + gaps + ' gaps = ' + (sum + gaps) + ', the front is ' + face + '. ' + (face - gaps - sum > 0 ? 'Add ' : 'Take off ') + Math.abs(face - gaps - sum) + 'mm, or put * for the one that takes up the rest.';
+      if (commit) status('warn', 'Front heights don\'t add up yet: see the note under them.');
+      return;
+    }
+    cur.dstk = hs; cur.dn = hs.length; delete cur.dlay;
+    var dnSel = document.querySelector('[data-k="dn"]'); if (dnSel) dnSel.value = String(hs.length);
+    vis(); render(); if (commit) changed();
+  }
   function fromInput(el, commit) {
     var k = el.getAttribute('data-k'), v = el.value;
     if (NUM[k]) {
@@ -119,11 +202,13 @@
         return;
       }
     }
+    if ((k === 'mat' || k === 'fmat') && !String(v).trim()) { if (commit && cur[k]) { el.value = cur[k]; status('warn', 'Pick a board (type part of its name). Kept ' + esc(cur[k]) + '.'); } return; }
     if ((k === 'mat' || k === 'fmat') && I.eggerFix) v = I.eggerFix(v);
     cur[k] = v;
     if (k === 'mat') cur.bmat = v; /* backs match the carcass (Rob) */
     if (k === 't') cur.bt = v;
     if (k === 'W' && !(cur.W > 600)) cur.upr = 0;
+    if ((k === 'dn' || k === 'H') && cur.dstk && (k === 'H' || +cur.dn !== cur.dstk.length)) delete cur.dstk; /* back to standard heights */
     vis(); render();
     if (commit) changed(); else if (selPid) status('', 'Editing <b>' + esc(selName) + '</b>: press Enter or <b>Update unit</b> to apply.');
   }
@@ -193,10 +278,12 @@
 
   window.TCEUI = {
     /* selection changed in SketchUp */
+    used: function (list) { (list || []).slice().reverse().forEach(function (l) { noteUsed({ mat: l }); }); },
     select: function (o) {
+      if (o && o.c) noteUsed(o.c);
       wallSel = null; show('wallBox', false); show('unitBox', true);
       if (o && o.c) {
-        var same = o.pid && o.pid === selPid;
+        var same = o.pid && o.pid === selPid && !o.force; /* force: Ruby changed it (Change boards, Paste, Swap hinge) */
         selPid = o.pid || null; selName = o.name;
         status('', 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.');
         $('bLeft').disabled = $('bRight').disabled = $('bApply').disabled = false;
@@ -258,7 +345,9 @@
 
   /* ---------- wire up ---------- */
   function init() {
-    fillLists(); presets();
+    fillLists(); pickSetup(); presets();
+    $('dstkIn').addEventListener('input', function () { dstkFrom(this.value, false); });
+    $('dstkIn').addEventListener('change', function () { dstkFrom(this.value, true); });
     cur = Object.assign(blank('base'), { W: 600, ft: 'door1', shelves: 1, name: 'Base unit' });
     $('types').onclick = function (e) {
       var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;

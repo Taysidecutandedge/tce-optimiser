@@ -93,6 +93,43 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   if (!(pm && pm[1].length === 1 && pm[1][0].c.W === 575 && pm[1][0].o[1] === 2 && pm[1][0].boxes.length > 3)) errs.push('fill payloads');
   await p.click('#types button[data-t="wardrobe"]');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
+  /* board picker: type part of a name, arrow down, Enter */
+  await p.evaluate(() => { window.__calls = []; TCEUI.used(['Egger U763 Pearl Grey']); TCEUI.select({ name: 'Base unit', pid: 9, c: Object.assign(TCB._blank('base'), { W: 500 }) }); });
+  await p.click('[data-k="mat"]');
+  const top = await p.$$eval('#bpick div[data-i]', d => d.slice(0, 2).map(x => x.textContent));
+  await p.keyboard.type('davos'); await p.waitForTimeout(50);
+  const rows = await p.$$eval('#bpick div[data-i]', d => d.map(x => x.textContent));
+  await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+  const mv = await p.inputValue('[data-k="mat"]');
+  const upM = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  console.log('board picker: first', JSON.stringify(top), '| davos ->', rows.length, 'rows, picked', mv, '| updates', upM.length);
+  if (!(top.some(t => t.includes('U763')) && rows.length >= 1 && rows.every(r => /davos/i.test(r)) && /H3131/.test(mv) && upM.length === 1 && /H3131/.test(upM[0][1].c.mat))) errs.push('board picker');
+  if (!(await p.$eval('#bpick', e => e.classList.contains('hide')))) errs.push('picker stays open');
+  /* own drawer front heights, with * taking the rest */
+  await p.evaluate(() => { window.__calls = []; TCEUI.select({ name: 'Drawers', pid: 11, c: Object.assign(TCB._blank('base'), { W: 600, ft: 'drawers', dn: 3, dsys: 'bb' }) }); });
+  await p.fill('#dstkIn', '139 139 *'); await p.dispatchEvent('#dstkIn', 'change'); await p.waitForTimeout(600);
+  let ud = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  const fr = ud.length ? ud[ud.length - 1][1].boxes.filter(b => /drawer front/i.test(b.n)).map(b => Math.round(b.dz)).sort((a, b) => a - b) : [];
+  console.log('own heights 139 139 * ->', JSON.stringify(ud.length && ud[ud.length - 1][1].c.dstk), 'fronts', fr.join('/'));
+  if (!(ud.length === 1 && JSON.stringify(ud[0][1].c.dstk) === '[139,139,427]' && fr.join('/') === '139/139/427')) errs.push('own drawer heights');
+  await p.evaluate(() => { window.__calls = []; });
+  await p.fill('#dstkIn', '200 200 200'); await p.dispatchEvent('#dstkIn', 'change'); await p.waitForTimeout(600);
+  ud = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  const note = await p.textContent('#dstkNote');
+  console.log('heights that don\'t add up: updates', ud.length, '|', note);
+  if (ud.length || !/Add 105mm/.test(note)) errs.push('bad heights accepted');
+  const six = await p.evaluate(() => { var c = Object.assign(TCB._blank('base'), { W: 600, ft: 'drawers', dn: 6, dsys: 'bb' }); return TCEP.boxes(c).boxes.filter(b => /drawer front/i.test(b.n)).length; });
+  console.log('6 drawers:', six, 'fronts'); if (six !== 6) errs.push('6 drawers');
+  /* kicker follows the fronts unless set to carcass */
+  const km = await p.evaluate(() => { var c = Object.assign(TCB._blank('base'), { W: 600, ft: 'door1', mat: 'Egger W1000 Premium White', fmat: 'Egger U702 Cashmere Grey' });
+    var k1 = TCEP.boxes(c).boxes.find(b => /kicker/i.test(b.n)).m; c.kmat = 'carcass'; var k2 = TCEP.boxes(c).boxes.find(b => /kicker/i.test(b.n)).m; return [k1, k2]; });
+  console.log('kicker board:', km.join(' | ')); if (!(/U702/.test(km[0]) && /W1000/.test(km[1]))) errs.push('kicker colour');
+  /* Change boards on the selected unit: the unit form reloads with the new boards (force), not left stale */
+  await p.evaluate(() => { TCEUI.select({ name: 'Base unit', pid: 21, c: Object.assign(TCB._blank('base'), { W: 700, mat: 'Egger W1000 Premium White' }) }); TCEUI.select({ name: 'Base unit', pid: 21, force: true, c: Object.assign(TCB._blank('base'), { W: 700, mat: 'Egger H1181 Tobacco Halifax Oak' }) }); });
+  const mv2 = await p.inputValue('[data-k="mat"]'); console.log('after Change boards the form shows', mv2); if (!/H1181/.test(mv2)) errs.push('stale form after change boards');
+  await p.evaluate(() => { window.__calls = []; }); await p.fill('[data-k="mat"]', ''); await p.dispatchEvent('[data-k="mat"]', 'change'); await p.waitForTimeout(600);
+  const ue = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update'); const mv3 = await p.inputValue('[data-k="mat"]');
+  console.log('empty board box: updates', ue.length, 'box back to', mv3); if (ue.length || !/H1181/.test(mv3)) errs.push('empty board');
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
   await b.close(); process.exit(errs.length ? 1 : 0);
 })();

@@ -75,7 +75,7 @@ window.TCB=(function(){
      door H = carcass H-5 (720→715, 900→895, 575→570); 1 door W-3; 2 doors (W-6)/2 each; drawer fronts W-3 with 5mm between;
      720 carcass drawer stacks (top first). Larder = 715 lower + (H-725) upper. */
   var KSTK={2:{std:[355,355],alt:[139,570]},3:{std:[139,283,283],alt:[175,175,355]},4:{std:[139,139,139,283],alt:[175,175,175,175]},5:{std:[139,139,139,139,139],alt:[139,139,139,139,139]}};
-  function drStack(c){var n=Math.max(1,parseInt(c.dn)||1),face=c.H-5,st=KSTK[n];
+  function drStack(c){if(c.dstk&&c.dstk.length)return c.dstk.map(Number);var n=Math.max(1,parseInt(c.dn)||1),face=c.H-5,st=KSTK[n];
     if(face===715&&st)return (c.dlay==='alt'?st.alt:st.std).slice();
     var h=Math.floor((face-5*(n-1))/n),a=[];for(var i=0;i<n;i++)a.push(h);return a;}
   /* v4.6 robot vacuum garage (tall units): open bay at the bottom, fixed shelf over it, no bottom panel or plinth.
@@ -258,7 +258,7 @@ window.TCB=(function(){
       P.push({n:'Blanking panel ('+cbs+', corner)',q:1,l:dH,w:R(W-cdw-3),th:fstyle==='shaker'?18:fth,m:fstyle==='shaker'?'18mm MR MDF (plain, to paint)':fmat,e:(fstyle==='shaker'||fstyle==='painted')?'-':fedge});}
     if(RBo&&rbDoorOn(c)&&ft!=='drawers'){var BD=rbBay(c);if(BD.l>100)P.push(sx({n:dName+' (robot bay, clear of the floor)',q:1,l:BD.l,w:w1,th:fth,m:fmat,e:fedge,_td:R((H-BD.top)*10)/10}));}
     var legH=c.leg;if(RBo&&c.rbFt!=='floor')P.push({n:'Levelling feet — edge-mount, inside the robot bay',q:4,l:'-',w:'-',th:'-',m:RB.lev+' · front and back of each gable · supply TBC',e:'-'});
-    if(legH>0&&ptype!=='wall'&&c.plinth!=='no'&&!RBo)P.push({n:'Kicker / plinth',q:1,l:R(W),w:R(legH),th:t,m:mat,e:'Long edges'});
+    if(legH>0&&ptype!=='wall'&&c.plinth!=='no'&&!RBo)P.push({n:'Kicker / plinth',q:1,l:R(W),w:R(legH),th:t,m:(c.kmat!=='carcass'&&c.ft&&c.ft!=='none'&&c.fmat)?c.fmat:mat,e:'Long edges'});
     var feetH=(legH>0&&ptype!=='wall')?legH:0;
     var ep=c.ep,epq=(ep==='both')?2:((ep==='left'||ep==='right')?1:0);
     var FN=finOf(c),CX=ceilX(c),CL=R(num(c.ceil));var SC=scrOf(c);if(epq>0)P.push({n:'End panel (decor)'+(CX?' — floor to ceiling, scribe round the coving at the back top':'')+(SC?' ('+SC+'mm over in length, 40 in depth, to scribe)':''),q:epq,l:CX?R(CL+SC):R(H+feetH+(feetH>0?SC:0)),w:R(D+40),th:FN.th,m:FN.m,e:FN.e});
