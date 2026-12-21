@@ -75,7 +75,7 @@ window.TCB=(function(){
      door H = carcass H-5 (720→715, 900→895, 575→570); 1 door W-3; 2 doors (W-6)/2 each; drawer fronts W-3 with 5mm between;
      720 carcass drawer stacks (top first). Larder = 715 lower + (H-725) upper. */
   var KSTK={2:{std:[355,355],alt:[139,570]},3:{std:[139,283,283],alt:[175,175,355]},4:{std:[139,139,139,283],alt:[175,175,175,175]},5:{std:[139,139,139,139,139],alt:[139,139,139,139,139]}};
-  function drStack(c){var n=Math.max(1,parseInt(c.dn)||1),face=c.H-5,st=KSTK[n];
+  function drStack(c){if(c.dstk&&c.dstk.length)return c.dstk.map(Number);var n=Math.max(1,parseInt(c.dn)||1),face=c.H-5,st=KSTK[n];
     if(face===715&&st)return (c.dlay==='alt'?st.alt:st.std).slice();
     var h=Math.floor((face-5*(n-1))/n),a=[];for(var i=0;i<n;i++)a.push(h);return a;}
   /* v4.6 robot vacuum garage (tall units): open bay at the bottom, fixed shelf over it, no bottom panel or plinth.

@@ -158,18 +158,41 @@
     show('fCorner', c.ft === 'corner');
     var fb = $('fronts').children; for (var i = 0; i < fb.length; i++) { var f = fb[i].getAttribute('data-f');
       fb[i].classList.toggle('hide', (wr && (f === 'drawers' || f === 'corner' || f === 'flap')) || (c.type === 'tall' && (f === 'corner' || f === 'flap'))); }
-    show('fDrawers', c.ft === 'drawers');
+    var dr = c.ft === 'drawers', gola = I.golaBase && I.golaBase(c);
+    show('fDrawers', dr); show('fDrawers2', dr && !gola); show('dstkNote', dr && !gola); show('fDrawers3', dr);
+    show('fNL', dr && c.dsys !== 'mh' && c.dsys !== 'own'); show('fRt', dr && c.dsys === 'bh');
+    show('fLbH', dr && c.dsys === 'mb'); show('fLbC', dr && c.dsys === 'mb'); show('fDsup', dr && c.dsys !== 'own' && c.dsys !== 'mh' && c.dsys !== 'mb');
+    if (document.activeElement !== $('dstkIn')) $('dstkIn').value = (c.dstk || []).join(' ');
+    if (dr) { var stk = I.drStack(c), face = c.H - 5; $('dstkNote').textContent = (c.dstk ? 'Your heights: ' : 'Standard: ') + stk.join(' + ') + ' with 5mm gaps = ' + (stk.reduce(function (a, b) { return a + b; }, 0) + 5 * (stk.length - 1)) + ' of ' + face + 'mm.'; }
     var st = I.KSTK[+c.dn]; show('fDlay', c.ft === 'drawers' && c.H - 5 === 715 && !!st && +c.dn !== 5);
     if (st) { var o = document.querySelector('[data-k="dlay"]').options; o[0].textContent = st.std.join(' + '); o[1].textContent = st.alt.join(' + '); }
     show('fFront1', fr); show('fFront2', fr); show('fFront3', fr);
     show('fHs', c.ft === 'door1' || (c.type === 'tall' && c.ft === 'door2'));
     show('fFw', c.fil !== 'none');
   }
-  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
+  var NUM = { drNL: 1, W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
   var SIZE = { W: 1, H: 1, D: 1 };
   /* commit = Enter / Tab / leaving the box (or a dropdown): the unit in SketchUp changes.
      While typing (commit false) only the preview changes, and an empty or 0 size is ignored (v0.10.1:
      clearing the width box used to update the unit to nothing, which looked like it deleted it). */
+  /* your own drawer front heights: "139 283 283" (top first). Must fill the front: heights + 5mm gaps = H - 5.
+     Leave one as * (or ?) and it takes what's left: "139 139 *". */
+  function dstkFrom(txt, commit) {
+    var t = txt.trim(), face = cur.H - 5;
+    if (!t) { delete cur.dstk; vis(); render(); if (commit) changed(); return; }
+    var bits = t.split(/[\s,+\/;x]+/).filter(Boolean), free = -1, hs = [];
+    for (var i = 0; i < bits.length; i++) { if (/^[*?]$/.test(bits[i])) { if (free >= 0) return; free = i; hs.push(0); } else { var v = parseFloat(bits[i]); if (!(v >= 40)) { if (commit) status('warn', 'Each front needs to be at least 40mm.'); return; } hs.push(v); } }
+    var gaps = 5 * (hs.length - 1), sum = hs.reduce(function (a, b) { return a + b; }, 0);
+    if (free >= 0) { hs[free] = Math.round((face - gaps - sum) * 10) / 10; if (hs[free] < 40) { if (commit) status('warn', 'Not enough room left for the * front.'); return; } sum = face - gaps; }
+    if (Math.abs(sum + gaps - face) > 0.5) {
+      $('dstkNote').textContent = hs.join(' + ') + ' + ' + gaps + ' gaps = ' + (sum + gaps) + ', the front is ' + face + '. ' + (face - gaps - sum > 0 ? 'Add ' : 'Take off ') + Math.abs(face - gaps - sum) + 'mm, or put * for the one that takes up the rest.';
+      if (commit) status('warn', 'Front heights don\'t add up yet: see the note under them.');
+      return;
+    }
+    cur.dstk = hs; cur.dn = hs.length; delete cur.dlay;
+    var dnSel = document.querySelector('[data-k="dn"]'); if (dnSel) dnSel.value = String(hs.length);
+    vis(); render(); if (commit) changed();
+  }
   function fromInput(el, commit) {
     var k = el.getAttribute('data-k'), v = el.value;
     if (NUM[k]) {
@@ -184,6 +207,7 @@
     if (k === 'mat') cur.bmat = v; /* backs match the carcass (Rob) */
     if (k === 't') cur.bt = v;
     if (k === 'W' && !(cur.W > 600)) cur.upr = 0;
+    if ((k === 'dn' || k === 'H') && cur.dstk && (k === 'H' || +cur.dn !== cur.dstk.length)) delete cur.dstk; /* back to standard heights */
     vis(); render();
     if (commit) changed(); else if (selPid) status('', 'Editing <b>' + esc(selName) + '</b>: press Enter or <b>Update unit</b> to apply.');
   }
@@ -321,6 +345,8 @@
   /* ---------- wire up ---------- */
   function init() {
     fillLists(); pickSetup(); presets();
+    $('dstkIn').addEventListener('input', function () { dstkFrom(this.value, false); });
+    $('dstkIn').addEventListener('change', function () { dstkFrom(this.value, true); });
     cur = Object.assign(blank('base'), { W: 600, ft: 'door1', shelves: 1, name: 'Base unit' });
     $('types').onclick = function (e) {
       var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;

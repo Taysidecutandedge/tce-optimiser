@@ -105,6 +105,21 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   console.log('board picker: first', JSON.stringify(top), '| davos ->', rows.length, 'rows, picked', mv, '| updates', upM.length);
   if (!(top.some(t => t.includes('U763')) && rows.length >= 1 && rows.every(r => /davos/i.test(r)) && /H3131/.test(mv) && upM.length === 1 && /H3131/.test(upM[0][1].c.mat))) errs.push('board picker');
   if (!(await p.$eval('#bpick', e => e.classList.contains('hide')))) errs.push('picker stays open');
+  /* own drawer front heights, with * taking the rest */
+  await p.evaluate(() => { window.__calls = []; TCEUI.select({ name: 'Drawers', pid: 11, c: Object.assign(TCB._blank('base'), { W: 600, ft: 'drawers', dn: 3, dsys: 'bb' }) }); });
+  await p.fill('#dstkIn', '139 139 *'); await p.dispatchEvent('#dstkIn', 'change'); await p.waitForTimeout(600);
+  let ud = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  const fr = ud.length ? ud[ud.length - 1][1].boxes.filter(b => /drawer front/i.test(b.n)).map(b => Math.round(b.dz)).sort((a, b) => a - b) : [];
+  console.log('own heights 139 139 * ->', JSON.stringify(ud.length && ud[ud.length - 1][1].c.dstk), 'fronts', fr.join('/'));
+  if (!(ud.length === 1 && JSON.stringify(ud[0][1].c.dstk) === '[139,139,427]' && fr.join('/') === '139/139/427')) errs.push('own drawer heights');
+  await p.evaluate(() => { window.__calls = []; });
+  await p.fill('#dstkIn', '200 200 200'); await p.dispatchEvent('#dstkIn', 'change'); await p.waitForTimeout(600);
+  ud = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  const note = await p.textContent('#dstkNote');
+  console.log('heights that don\'t add up: updates', ud.length, '|', note);
+  if (ud.length || !/Add 105mm/.test(note)) errs.push('bad heights accepted');
+  const six = await p.evaluate(() => { var c = Object.assign(TCB._blank('base'), { W: 600, ft: 'drawers', dn: 6, dsys: 'bb' }); return TCEP.boxes(c).boxes.filter(b => /drawer front/i.test(b.n)).length; });
+  console.log('6 drawers:', six, 'fronts'); if (six !== 6) errs.push('6 drawers');
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
   await b.close(); process.exit(errs.length ? 1 : 0);
 })();

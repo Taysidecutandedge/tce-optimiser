@@ -171,11 +171,22 @@
     <button data-f="none">None</button><button data-f="door1">1 door</button><button data-f="door2">2 doors</button><button data-f="drawers">Drawers</button><button data-f="corner">Corner</button><button data-f="flap">Flap</button>
   </div>
   <div class="row" id="fDrawers">
-    <label>Drawers<select data-k="dn"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+    <label>Drawers<select data-k="dn"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
     <label id="fDlay">Layout<select data-k="dlay"><option value="std">Standard</option><option value="alt">Alternative</option></select></label>
     <label>Drawer boxes<select data-k="dsys">
       <option value="bh">18mm board · Matrix UM A50</option><option value="bb">18mm board · Blum Movento</option>
       <option value="mh">Häfele Matrix Box Slim</option><option value="mb">Blum Legrabox</option><option value="own">Customer supplies</option></select></label>
+  </div>
+  <div class="row" id="fDrawers2">
+    <label id="fDstk">Front heights, top first (blank = standard)<input id="dstkIn" placeholder="e.g. 139 283 283" autocomplete="off"></label>
+  </div>
+  <p class="note" id="dstkNote"></p>
+  <div class="row" id="fDrawers3">
+    <label id="fNL">Runner length<select data-k="drNL"><option value="0">Longest that fits</option><option value="300">300</option><option value="350">350</option><option value="400">400</option><option value="450">450</option><option value="500">500</option><option value="550">550</option><option value="600">600</option></select></label>
+    <label id="fRt">Runners<select data-k="rtype"><option value="soft">Soft close</option><option value="push">Push to open</option></select></label>
+    <label id="fLbH">Legrabox height<select data-k="lbH"><option value="">Auto (to suit the front)</option><option value="N">N 66.5</option><option value="M">M 90.5</option><option value="K">K 128.5</option><option value="C">C 177</option><option value="F">F 241</option></select></label>
+    <label id="fLbC">Legrabox colour<select data-k="lbC"><option>Orion grey matt</option><option>Carbon black matt</option><option>Silk white matt</option><option>Stainless steel</option></select></label>
+    <label id="fDsup">Boxes/runners from<select data-k="dsup"><option value="customer">Customer</option><option value="tce">TCE supply</option></select></label>
   </div>
   <div class="row" id="fCorner">
     <label>Blanking panel side<select data-k="cbs"><option value="right">Right</option><option value="left">Left</option></select></label>
