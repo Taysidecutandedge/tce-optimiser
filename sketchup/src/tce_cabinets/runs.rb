@@ -64,7 +64,7 @@ module TCE
           { c: nc, name: "#{base.sub(/\s*\d+\z/, '')} #{w.round}".strip,
             o: [o.x, o.y, o.z], x: t.xaxis.to_a, y: t.yaxis.to_a }
         end
-        js("TCEUI.fill(#{JSON.generate(items)})")
+        panel_js("TCEUI.fill(#{JSON.generate(items)})")
         items.size
       end
 

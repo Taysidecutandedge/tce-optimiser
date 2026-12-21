@@ -110,6 +110,25 @@ module TCE
         side.length = mm(250)
         zs = height_stops(us, f[:h].to_mm)
         zs.each_cons(2) { |p, q| dim(ents, pt(f, a0, y, mm(p)), pt(f, a0, y, mm(q)), side, layer) }
+        label_units(ents, f, us, layer)
+      end
+
+      # Unit numbers and names on the face of each unit, numbered left to right (talls and bases first,
+      # then wall units), so the elevation reads like a kitchen sheet.
+      def label_units(ents, f, us, layer)
+        y = mm(us.map { |u| u[:c]['D'].to_f }.max + 30)
+        order = us.sort_by { |u| [u[:wall] ? 1 : 0, u[:a]] }
+        order.each_with_index do |u, i|
+          c = u[:c]
+          name = u[:e].definition.get_attribute(DICT, 'label') || c['name']
+          name = "#{c['W'].to_f.round} #{c['type']}" if name.to_s.strip.empty?
+          zmid = top_mm(c) - c['H'].to_f / 2
+          t = ents.add_text("#{i + 1}  #{name}", pt(f, (u[:a] + u[:b]) / 2, y, mm(zmid)))
+          next unless t
+          t.leader_type = 0 if t.respond_to?(:leader_type=)
+          t.layer = layer if t.respond_to?(:layer=)
+          t.set_attribute(DICT, 'unit_no', i + 1) if t.respond_to?(:set_attribute)
+        end
       end
 
       # End-on dimensions at the left end of a run: depths and heights.

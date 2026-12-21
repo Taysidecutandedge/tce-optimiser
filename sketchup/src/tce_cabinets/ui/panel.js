@@ -267,6 +267,7 @@
     $('bWtog').onclick = function () { call('tool', 'walls_toggle'); };
     $('bFill').onclick = function () { call('tool', 'fill'); };
     $('bWtop').onclick = function () { call('tool', 'worktops'); };
+    $('bLay').onclick = function () { call('tool', 'layout'); };
     $('bDtog').onclick = function () { call('tool', 'dims_toggle'); };
     $('bBulk').onclick = function () {
       var ch = {};

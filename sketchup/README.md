@@ -22,6 +22,12 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   dimensions), *Elevation A, B…* per wall with units (that wall and its units only; widths along the top and bottom,
   overall, heights up the side) and *Side A, B…* (carcass/door/worktop depths and heights). Walls, floor and units sit on
   tags per wall; *Walls on/off* hides all walls and the floor.
+- **v0.10:** right-click a unit or wall for a *TCE Cabinets* menu (edit, move, add left/right, fill gap, copy unit
+  settings, paste boards & finish or everything but the size, swap hinge side, hide wall / show all walls). Copy, Paste
+  and Swap hinge are also Extensions-menu commands, so they can have keyboard shortcuts (Window > Preferences > Shortcuts,
+  filter "TCE"). Elevations number and name every unit. *Send to LayOut* saves the model and writes
+  `<model> drawings.layout` next to it: an A3 landscape page per scene at 1:10/20/25/50/100 (smallest that fits) with a
+  TCE title block (job, sheet, scale, date, approval line). Needs SketchUp Pro/Studio.
 - **v0.9:** *Fill gap* (click a unit on a wall: equal units fill the space beside it up to the next unit or wall end)
   and *Worktops* (drawn over every run of touching base units, thickness/overhang from Room settings, tag *TCE worktops*).
 - **v0.8:** skirting (120×18) and coving (100) on every wall (Room settings, 0 = none); Walls on/off hides the selected

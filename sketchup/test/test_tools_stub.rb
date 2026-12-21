@@ -63,6 +63,9 @@ module Geom
     def add(p) = @p << p
     def corner(_i) = Point3d.new
     def center = Point3d.new(1500.mm, 1000.mm, 0)
+    def width = 3000.mm
+    def height = 2000.mm
+    def empty? = @p.empty?
   end
 end
 module Sketchup
@@ -98,8 +101,10 @@ module Sketchup
     def clear! = @items.clear
     def add_instance(d, t) = (i = ComponentInstance.new(d, t); @items << i; i)
     def add_dimension_linear(a, b, off) = (x = Dim.new(a, b, off); @items << x; x)
+    def add_text(s, p) = (x = Text.new(s, p); @items << x; x)
     def to_a = @items
   end
+  class Text; attr_accessor :layer, :leader_type; attr_reader :text, :point; def initialize(s, p) = (@text, @point = s, p); def set_attribute(*); end; end
   class Dim; attr_accessor :layer; attr_reader :a, :b, :off; def initialize(a, b, o) = (@a, @b, @off = a, b, o); def length = a.distance(b); end
   class Layer; attr_accessor :name, :visible; def initialize(n) = (@name = n; @visible = true); def visible? = @visible; def ==(o) = o.is_a?(String) ? name == o : equal?(o); end
   class Layers; def initialize = (@h = {}); def [](n) = @h[n]; def add(n) = (@h[n] = Layer.new(n)); def to_a = @h.values; end
@@ -156,6 +161,8 @@ module Sketchup
     def active_path = nil
     def layers = (@layers ||= Layers.new)
     def pages = (@pages ||= Pages.new)
+    attr_accessor :path
+    def save(*) = ($saved = true)
     def active_view = (@view ||= View.new)
   end
   class InputPoint
@@ -181,9 +188,17 @@ module UI
   def self.start_timer(*, &b) = b.call
   class Command; attr_accessor :small_icon, :large_icon, :tooltip, :status_bar_text; def initialize(_n, &_b); end; end
   class Toolbar; def initialize(_n); end; def add_item(_c); end; def add_separator; end; def restore; end; end
-  class Menu; def add_submenu(_n) = self; def add_item(_c); end; def add_separator; end; end
+  class Menu
+    attr_reader :items
+    def initialize = (@items = {})
+    def add_submenu(_n) = self
+    def add_item(c, &b) = (@items[c.is_a?(String) ? c : c.object_id] = b)
+    def add_separator; end
+  end
+  def self.add_context_menu_handler(&b) = (($ctx ||= []) << b)
   def self.menu(_n) = Menu.new
   def self.messagebox(m) = ($calls << [:msg, m])
+  def self.openURL(u) = ($opened = u)
 end
 load File.expand_path('../src/tce_cabinets/main.rb', __dir__)
 C = TCE::Cabinets
@@ -326,6 +341,8 @@ w = ed.select { |d| (d.a.z - d.b.z).abs < 0.01 }.map { |d| d.length.to_mm.round 
 h = ed.select { |d| (d.a.z - d.b.z).abs > 0.01 }.map { |d| d.length.to_mm.round }
 ok w.include?(600) && w.include?(500) && h.include?(150) && h.include?(720) && h.include?(38), "elevation widths #{w.join('/')} and heights #{h.join('/')}"
 sd = C.dims_group.entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Side A' }.entities.items.grep(Sketchup::Dim).map { |d| d.length.to_mm.round }
+lt = eg.entities.items.grep(Sketchup::Text)
+ok lt.size >= 2 && lt.first.text.start_with?('1 ') && lt.all? { |t| t.leader_type == 0 }, "units numbered on the elevation: #{lt.map(&:text).join(' | ')}"
 ok sd.include?(560) && sd.include?(18) && sd.include?(598), "side depths #{sd.uniq.join('/')} (carcass, door, worktop)"
 ok m.entities.items.grep(Sketchup::ComponentInstance).all? { |e| e.layer && e.layer.name.start_with?('TCE units') }, 'units tagged by wall'
 ok C.toggle_walls == false && m.layers['TCE wall A'].visible? == false && m.layers['TCE floor'].visible? == false, 'Walls on/off hides walls and floor'
@@ -345,6 +362,7 @@ ok C.toggle_dims == false && !m.layers['TCE plan dimensions'].visible?, 'Dimensi
 ok C.toggle_dims == true && m.layers['TCE plan dimensions'].visible?, 'and shows them'
 $js = []
 C.define_singleton_method(:js) { |code| $js << code }
+C.define_singleton_method(:panel_js) { |code| $js << code }
 $sel = m.entities.items.grep(Sketchup::ComponentInstance)
 C.bulk_request('changes' => { 'fmat' => 'Egger W1000 Premium White' }, 'all' => false)
 ok $js.last.start_with?('TCEUI.bulk(') && $js.last.include?('W1000'), 'Change boards sends the selected units to the panel'
@@ -365,4 +383,66 @@ ok after.size == before + 2 && xs.each_cons(2).all? { |p, q| q[0] >= p[1] - 1 },
 wl = C.make_worktops
 ok wl.size >= 1 && wl.first[:depth] == 560 + 18 + 20 && wl.first[:thickness] == 38, "worktops over the base run #{wl.inspect}"
 ok C.worktop_group && C.make_worktops && m.entities.items.count { |e| e.is_a?(Sketchup::Group) && e.get_attribute('tce', 'worktops') } == 1, 'pressing Worktops again replaces them'
+# right-click menu, copy/paste settings, swap hinges
+ok $ctx && $ctx.size == 1, 'right-click handler added once'
+cm = UI::Menu.new; $sel = [u1]; $ctx.first.call(cm)
+ok %w[Edit\ in\ TCE\ panel Copy\ unit\ settings Swap\ hinge\ side Fill\ gap\ beside\ this\ unit].all? { |t| cm.items.key?(t) }, "right-click on a unit: #{cm.items.keys.grep(String).join(', ')}"
+src = JSON.parse(u1.definition.get_attribute('tce', 'cab')).merge('mat' => 'Egger H1145 ST10 Natural Bardolino Oak', 'fmat' => 'Egger U999 ST2 Black', 'hdl' => 'gola', 'hs' => 'left')
+u1.definition.set_attribute('tce', 'cab', JSON.generate(src))
+ok C.copy_settings && C.clip?, 'Copy unit settings'
+cm = UI::Menu.new; $ctx.first.call(cm)
+ok cm.items.keys.grep(String).any? { |t| t.start_with?('Paste boards & finish from') }, 'paste items show after a copy'
+others = m.entities.items.grep(Sketchup::ComponentInstance).reject { |e| e == u1 }
+$sel = others; $js = []
+C.paste_settings(:finish)
+pl = JSON.parse($js.last[/TCEUI\.bulk\((.*), (\{.*\})\)\z/m, 1]); ch = JSON.parse($js.last[/TCEUI\.bulk\((.*), (\{.*\})\)\z/m, 2])
+ok pl.size == others.size && ch['mat'] == src['mat'] && ch['fmat'] == src['fmat'] && ch['hdl'] == 'gola' && !ch.key?('W') && !ch.key?('type'), "Paste boards & finish sends #{pl.size} units with #{ch.keys.join(',')}"
+C.paste_settings(:all)
+ch = JSON.parse($js.last[/TCEUI\.bulk\((.*), (\{.*\})\)\z/m, 2])
+ok !ch.key?('W') && !ch.key?('H') && !ch.key?('hs') && ch.key?('mat'), 'Paste all but size keeps each unit\'s size and hinge side'
+$sel = [u1]; $js = []
+C.swap_hinges
+it = JSON.parse($js.last[/TCEUI\.bulk\((.*), \{\}\)\z/m, 1]).first
+ok it['c']['hs'] == (src['hs'] == 'right' ? 'left' : 'right'), "Swap hinge side #{src['hs'].inspect} -> #{it['c']['hs']}"
+wsel = m.entities.items.select { |e| C.wall?(e) }.first(1)
+$sel = wsel; cm = UI::Menu.new; $ctx.first.call(cm)
+ok cm.items.key?('Hide this wall') && cm.items.key?('Show all walls'), 'right-click on a wall'
+cm.items['Hide this wall'].call
+$sel = []; C.show_all_walls
+ok m.layers.to_a.select { |l| l.name.start_with?('TCE wall ') }.all?(&:visible?), 'Show all walls'
+# send to LayOut (stub LayOut API)
+module Geom; class Bounds2d; attr_reader :a; def initialize(*a) = (@a = a); end; class Point2d; def initialize(*); end; end; end
+module Layout
+  class SketchUpModel
+    HYBRID_RENDER = 1
+    attr_accessor :current_scene, :render_mode, :perspective, :scale, :preserve_scale_on_resize
+    attr_reader :bounds
+    def initialize(p, b) = (@p = p; @bounds = b)
+    def scenes = ['Last saved SketchUp View'] + Sketchup.active_model.pages.to_a.map(&:name)
+  end
+  class Rectangle; def initialize(*); end; end
+  class FormattedText; ANCHOR_TYPE_TOP_LEFT = 0; attr_reader :s; def initialize(s, *) = (@s = s); def style = (raise 'no style'); end
+  class Page; attr_accessor :name; attr_reader :ents; def initialize(n) = (@name = n; @ents = []); end
+  class Pages; def initialize = (@l = [Page.new('Page 1')]); def first = @l.first; def add(n) = (p = Page.new(n); @l << p; p); def to_a = @l; end
+  class PageInfo; attr_accessor :width, :height; end
+  class Document
+    attr_reader :pages, :page_info, :saved
+    def initialize = (@pages = Pages.new; @page_info = PageInfo.new; $lodoc = self)
+    def layers = [:l]
+    def add_entity(e, _l, pg) = pg.ents << e
+    def save(p) = (@saved = p)
+  end
+end
+m.path = ''
+ok C.send_to_layout.nil? && $calls.last[1].include?('Save the SketchUp model'), 'LayOut asks for the model to be saved first'
+m.path = '/jobs/Smith kitchen.skp'
+out = C.send_to_layout
+pgs = $lodoc.pages.to_a
+vps = pgs.map { |pg| pg.ents.grep(Layout::SketchUpModel).first }
+ok out == '/jobs/Smith kitchen drawings.layout' && $saved && $opened.include?('Smith kitchen drawings.layout'), "LayOut file written next to the model: #{out}"
+ok pgs.map(&:name) == ['Plan', 'Elevation A', 'Side A'] || pgs.map(&:name).first == 'Plan' && pgs.size == C.drawing_scenes(m).size, "a page per scene: #{pgs.map(&:name).join(', ')}"
+ok vps.all? { |v| v && v.scenes[v.current_scene] == pgs[vps.index(v)].name && v.perspective == false }, 'each viewport shows its own scene, flat'
+ok vps[1].scale && (1.0 / vps[1].scale).round == 20 && vps[0].scale && (1.0 / vps[0].scale).round == 10, "scales plan 1:#{(1.0 / vps[0].scale).round}, elevation 1:#{(1.0 / vps[1].scale).round}"
+tx = pgs.first.ents.grep(Layout::FormattedText).map(&:s)
+ok tx.include?('Tayside Cut & Edge') && tx.include?('Job: Smith kitchen') && tx.any? { |t| t.start_with?('Scale: 1:') }, "title block: #{tx.first(5).join(' / ')}"
 puts 'tools stub: all ok'
