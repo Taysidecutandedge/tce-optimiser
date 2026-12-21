@@ -27,6 +27,10 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
 
 ## Install
 
+Updating (v0.6.1+): panel header *Update…* (or Extensions > TCE Cabinets > Update from .rbz file) and pick the new
+.rbz: it installs over the old one and reloads, no restart. New toolbar buttons appear after the next restart.
+
+
 1. Download `dist/tce_cabinets-<version>.rbz`.
 2. SketchUp: **Extensions > Extension Manager > Install Extension**, pick the `.rbz`, allow it.
 3. Open the panel with the TCE toolbar button or **Extensions > TCE Cabinets > TCE Cabinets**.

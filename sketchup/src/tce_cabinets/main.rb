@@ -5,12 +5,14 @@ require 'json'
 
 module TCE
   module Cabinets
-    DIR = File.dirname(__FILE__)
-    UI_DIR = File.join(DIR, 'ui')
-    TEX_DIR = File.join(DIR, 'textures')
-    DICT = 'tce'.freeze           # on cabinet definitions: 'cab' (JSON settings), 'name', 'version'
-    PART_DICT = 'tce_part'.freeze # on each part group: name, board, sizes, edging, grain
-    TEX_MM = 600.0                # one swatch image covers 600 x 600 mm of board
+    unless defined?(DIR) # (Reload loads this file again)
+      DIR = File.dirname(__FILE__)
+      UI_DIR = File.join(DIR, 'ui')
+      TEX_DIR = File.join(DIR, 'textures')
+      DICT = 'tce'.freeze           # on cabinet definitions: 'cab' (JSON settings), 'name', 'version'
+      PART_DICT = 'tce_part'.freeze # on each part group: name, board, sizes, edging, grain
+      TEX_MM = 600.0                # one swatch image covers 600 x 600 mm of board
+    end
 
     # ------------------------------------------------------------ selection
     class SelectionWatcher < Sketchup::SelectionObserver
@@ -39,6 +41,42 @@ module TCE
 
     class << self
       attr_reader :dialog
+
+      # ---------------------------------------------------------------- updating
+      # Update without restarting SketchUp: pick the new .rbz, SketchUp installs it over the old one,
+      # then the plugin's code and panel are loaded again.
+      def update_from_file
+        path = UI.openpanel('Pick the new TCE Cabinets .rbz', '', 'SketchUp extension|*.rbz||')
+        return unless path
+        Sketchup.install_from_archive(path, false)
+        v = reload!
+        UI.messagebox("TCE Cabinets updated to v#{v}.\n\nNew toolbar buttons (if any) show after the next SketchUp restart; everything else is live now.")
+      end
+
+      # Load the plugin's Ruby files again and reopen the panel fresh.
+      def reload!
+        if @dialog
+          @dialog.close if @dialog.visible?
+          @dialog = nil
+        end
+        @ready = false
+        @pending = []
+        vfile = File.join(File.dirname(DIR), 'tce_cabinets.rb')
+        v = File.exist?(vfile) ? File.read(vfile, encoding: 'UTF-8')[/VERSION = '([^']+)'/, 1] : nil
+        if v
+          TCE::Cabinets.send(:remove_const, :VERSION) if TCE::Cabinets.const_defined?(:VERSION, false)
+          TCE::Cabinets.const_set(:VERSION, v)
+        end
+        verbose = $VERBOSE
+        $VERBOSE = nil # quiet 'method redefined' noise in the Ruby Console
+        begin
+          %w[walls place_tool dims main].each { |f| load File.join(DIR, "#{f}.rb") }
+        ensure
+          $VERBOSE = verbose
+        end
+        show_panel
+        TCE::Cabinets::VERSION
+      end
 
       # ---------------------------------------------------------------- panel
       def show_panel
@@ -161,6 +199,8 @@ module TCE
         case name
         when 'walls'
           model.select_tool(WallTool.new)
+        when 'update'
+          UI.start_timer(0.1, false) { guard('Update') { update_from_file } } # not from inside the panel's own callback
         when 'dims'
           n = dimension_room
           Sketchup.status_text = "TCE dimensions: #{n} units dimensioned. Tags 'TCE plan dimensions' and 'TCE heights' switch them on/off." if n
@@ -519,6 +559,9 @@ module TCE
       menu.add_item(move)
       menu.add_item(left)
       menu.add_item(right)
+      menu.add_separator
+      menu.add_item('Update TCE Cabinets from .rbz file...') { TCE::Cabinets.guard('Update') { TCE::Cabinets.update_from_file } }
+      menu.add_item('Reload TCE Cabinets (no restart)') { TCE::Cabinets.guard('Reload') { TCE::Cabinets.reload! } }
       menu.add_separator
       menu.add_item(dims)
       menu.add_item(exp)

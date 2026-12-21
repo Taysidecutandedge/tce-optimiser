@@ -71,6 +71,7 @@ module Sketchup
   def self.status_text=(_s); end
   def self.vcb_label=(_s); end
   def self.vcb_value=(_s); end
+  def self.install_from_archive(p, _d) = ($installed = p)
   class SelectionObserver; end
   class AppObserver; end
   class Color; def initialize(*a) = (@a = a); end
@@ -158,7 +159,17 @@ module Sketchup
   class View; attr_accessor :line_width, :drawing_color; def invalidate; end; def tooltip=(_t); end; def draw(_m, pts) = ($drawn = ($drawn || 0) + pts.size); end
 end
 module UI
-  class HtmlDialog; STYLE_DIALOG = 1; end
+  class HtmlDialog
+    STYLE_DIALOG = 1
+    def initialize(*) = ($dialogs = ($dialogs || 0) + 1)
+    def visible? = @shown
+    def show = (@shown = true)
+    def close = (@shown = false)
+    def method_missing(*) = nil
+    def respond_to_missing?(*) = true
+  end
+  def self.openpanel(*) = '/tmp/new.rbz'
+  def self.start_timer(*, &b) = b.call
   class Command; attr_accessor :small_icon, :large_icon, :tooltip, :status_bar_text; def initialize(_n, &_b); end; end
   class Toolbar; def initialize(_n); end; def add_item(_c); end; def add_separator; end; def restore; end; end
   class Menu; def add_submenu(_n) = self; def add_item(_c); end; def add_separator; end; end
@@ -291,4 +302,8 @@ hs = dl.select { |d| d.layer == 'TCE heights' }.map { |d| d.length.to_mm.round }
 ok hs.any?, "heights dimensioned (#{hs.uniq.join(', ')})"
 C.dimension_room
 ok m.entities.items.count { |e| e.is_a?(Sketchup::Group) && e.get_attribute('tce', 'dims') } == 1, 'running it again replaces the old dimensions'
+# update in place: install the picked .rbz and load the code again, no restart
+C.show_panel
+C.start_tool('update')
+ok $installed == '/tmp/new.rbz' && $dialogs == 2 && C.respond_to?(:dimension_room) && C::VERSION =~ /\A\d+\.\d+\.\d+\z/, "Update installs the .rbz, reloads the code and reopens the panel (v#{C::VERSION})"
 puts 'tools stub: all ok'
