@@ -22,6 +22,11 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   dimensions), *Elevation A, B…* per wall with units (that wall and its units only; widths along the top and bottom,
   overall, heights up the side) and *Side A, B…* (carcass/door/worktop depths and heights). Walls, floor and units sit on
   tags per wall; *Walls on/off* hides all walls and the floor.
+- **v0.10.1:** walls get their room side right even when the room is drawn clockwise and not closed (Esc after a
+  U or L) or the last length is typed a little short (within 100mm closes it). Right-click a wall (or the wall panel):
+  *Swap room side*, skirting on/off and coving on/off per wall. Coving is a curved hollow, off by default (size in
+  Room settings). Typing in a size box only changes the preview; Enter/Tab or the new *Update unit* button applies it,
+  and an empty or 0 width/height/depth is refused instead of emptying the unit.
 - **v0.10:** right-click a unit or wall for a *TCE Cabinets* menu (edit, move, add left/right, fill gap, copy unit
   settings, paste boards & finish or everything but the size, swap hinge side, hide wall / show all walls). Copy, Paste
   and Swap hinge are also Extensions-menu commands, so they can have keyboard shortcuts (Window > Preferences > Shortcuts,

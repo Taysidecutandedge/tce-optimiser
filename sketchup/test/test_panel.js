@@ -18,13 +18,27 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   /* select a cabinet, change its width: the change should go to SketchUp on its own */
   await p.evaluate(() => { window.__calls = []; TCEUI.select({ name: 'Base unit', pid: 7, c: Object.assign(TCB._blank('base'), { W: 600, ft: 'door1' }) }); });
   await p.fill('[data-k="W"]', '800'); await p.waitForTimeout(700);
+  let up0 = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  if (up0.length) errs.push('typing alone should not update the unit');
+  await p.dispatchEvent('[data-k="W"]', 'change'); await p.waitForTimeout(700);
   let up = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
   console.log('live updates:', up.length, up.length && up[up.length - 1][1].c.W, 'pid', up.length && up[0][1].pid);
   if (!(up.length === 1 && up[0][1].c.W === 800 && up[0][1].pid === 7)) errs.push('live update');
+  /* clearing the width box must not update the unit to nothing (Rob, 21 Dec: it deleted the unit) */
+  await p.evaluate(() => { window.__calls = []; });
+  await p.fill('[data-k="W"]', ''); await p.dispatchEvent('[data-k="W"]', 'change'); await p.waitForTimeout(700);
+  const upE = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  const wv = await p.inputValue('[data-k="W"]');
+  console.log('empty width: updates', upE.length, 'box back to', wv);
+  if (upE.length || wv !== '800') errs.push('empty width');
+  await p.fill('[data-k="W"]', '900'); await p.click('#bApply'); await p.waitForTimeout(100);
+  const upB = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  console.log('Update unit button:', upB.length, upB.length && upB[0][1].c.W);
+  if (!(upB.length === 1 && upB[0][1].c.W === 900)) errs.push('update button');
   await p.evaluate(() => TCEUI.updated(true));
   if (await p.getAttribute('#sel', 'class') !== 'ok') errs.push('updated tick');
   await p.evaluate(() => TCEUI.select({ name: 'Base unit', pid: 7, c: Object.assign(TCB._blank('base'), { W: 600 }) }));
-  if (await p.inputValue('[data-k="W"]') !== '800') errs.push('form reloaded under the user');
+  if (await p.inputValue('[data-k="W"]') !== '900') errs.push('form reloaded under the user');
   await p.click('#bRight');
   const r = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'place').pop();
   if (!r || r[1].side !== 'right') errs.push('add right');
