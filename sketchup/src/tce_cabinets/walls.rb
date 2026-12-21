@@ -203,6 +203,21 @@ module TCE
         wbox(ents, w, a + lin, -15, hh - lin, wd - 2 * lin, 15, arc, white)
       end
 
+      # Floor inside a closed room (room faces of the walls), locked, on its own tag.
+      def add_floor(pts)
+        return if pts.size < 3
+        model = Sketchup.active_model
+        g = model.entities.add_group
+        g.name = 'TCE floor'
+        g.set_attribute(WALL, 'floor', true)
+        f = g.entities.add_face(pts)
+        f.reverse! if f.respond_to?(:normal) && f.normal.z < 0
+        g.material = mat('TCE floor', [205, 200, 190])
+        g.layer = tag('TCE floor') if g.respond_to?(:layer=)
+        g.locked = true
+        g
+      end
+
       def wall_material
         m = Sketchup.active_model.materials
         m['TCE wall'] || m.add('TCE wall').tap { |x| x.color = Sketchup::Color.new(232, 229, 222) }
@@ -363,6 +378,7 @@ module TCE
           g.set_attribute(TCE::Cabinets::WALL, 'ext1', ext)
           TCE::Cabinets.build_wall(g)
         end
+        TCE::Cabinets.add_floor(ws.map { |g| Geom::Point3d.new(at.call(g, 'sx').mm, at.call(g, 'sy').mm, 0) })
         model.commit_operation
       end
 

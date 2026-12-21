@@ -15,6 +15,9 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
 - **Placing tool (v0.5).** New units follow the mouse; near a wall they turn so the back sits on the wall, click into wall
   ends, tight to units on the same wall, and stop the corner gap past the run on the other wall. Type a number to leave
   that gap. *Move unit* picks a placed unit up the same way.
+- **Floor and dimensions (v0.6).** Closing a room adds a floor. *Dimension the room* puts plan chains on every wall
+  (overall length and windows/doors behind the wall; floor units and wall units in front, with gaps) and a height chain up
+  each wall (legs, carcass, worktop, wall units, ceiling) on tags *TCE plan dimensions* / *TCE heights*. Click again to redo.
 - **Project settings (v0.5)** saved in the model: default heights/depths per unit type, legs, kicker set back from the door
   face, ceiling, wall thickness, corner gap. Wall units sit at legs + tall height - wall height so their tops line up with the talls.
 - **Snap together.** With a cabinet selected, *Add left* / *Add right* puts a new unit tight up against it (end panels and fillers allowed for).
@@ -35,7 +38,7 @@ python3 build.py          # regenerate engine.js, download swatches, write dist/
 node test/test_place.js   # 3D placement checks against the real website engine
 NODE_PATH=$(npm root -g) node test/test_panel.js   # panel in Chromium with a fake SketchUp
 ruby test/test_ruby_stub.rb                         # main.rb against a fake SketchUp API
-ruby test/test_tools_stub.rb                        # walls tool, openings, project, placing/move tool snapping
+ruby test/test_tools_stub.rb                        # walls, openings, floor, dimensions, placing/move snapping
 ```
 
 To pick up website builder changes: drop the newer `page-cabinet-builder-vX.Y.html` into `vendor/` and rebuild.

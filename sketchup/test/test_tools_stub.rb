@@ -95,9 +95,14 @@ module Sketchup
     def add_face(pts) = (f = Face.new(Geom::Vector3d.new(0, 0, -1)); @items << f; f)
     def clear! = @items.clear
     def add_instance(d, t) = (i = ComponentInstance.new(d, t); @items << i; i)
+    def add_dimension_linear(a, b, off) = (x = Dim.new(a, b, off); @items << x; x)
+    def to_a = @items
   end
+  class Dim; attr_accessor :layer; attr_reader :a, :b, :off; def initialize(a, b, o) = (@a, @b, @off = a, b, o); def length = a.distance(b); end
+  class Layers; def initialize = (@h = {}); def [](n) = @h[n]; def add(n) = (@h[n] = n); end
   class Group
-    include Attr; attr_accessor :name, :material, :locked
+    include Attr; attr_accessor :name, :material, :locked, :layer
+    def erase! = Sketchup.active_model.entities.items.delete(self)
     @@pid = 100
     def initialize = (@pid = (@@pid += 1))
     def persistent_id = @pid
@@ -142,6 +147,7 @@ module Sketchup
     def select_tool(t) = (@tool&.deactivate(View.new) if t.nil? && @tool.respond_to?(:deactivate); @tool = t; t&.activate)
     def find_entity_by_persistent_id(i) = @entities.find { |e| e.persistent_id == i }
     def active_path = nil
+    def layers = (@layers ||= Layers.new)
   end
   class InputPoint
     def pick(_v, x, y) = (@p = Geom::Point3d.new(x.mm, y.mm, 0))
@@ -236,7 +242,7 @@ ok C.selected_wall == ws[1] && C.wall_by_pid(ws[1].persistent_id) == ws[1], 'wal
 
 # placing tool: base 600x560 next to the first wall (room face y=0, room +Y)
 def unit(w, type = 'base', d = 560)
-  { 'name' => "#{type} #{w}", 'c' => { 'type' => type, 'W' => w, 'D' => d, 't' => 18 }, 'mats' => {}, 'boxes' => [] }
+  { 'name' => "#{type} #{w}", 'c' => { 'type' => type, 'W' => w, 'D' => d, 't' => 18, 'H' => 720, 'leg' => 150, 'wz' => 1400 }, 'mats' => {}, 'boxes' => [] }
 end
 C.place(unit(600))
 pt = m.tool
@@ -273,4 +279,16 @@ C.start_tool('move')
 ok m.tool.is_a?(C::PlaceTool) && u2.hidden, 'Move unit picks up the selected unit'
 m.tool.onMouseMove(0, 2000, 250, V); m.tool.onLButtonDown(0, 0, 0, V)
 ok !u2.hidden && m.entities.items.grep(Sketchup::ComponentInstance).size == 2, 'moved without making a copy'
+# dimensions: wall run + heights
+ok m.entities.items.any? { |e| e.is_a?(Sketchup::Group) && e.name == 'TCE floor' }, 'closing the room made a floor'
+n = C.dimension_room
+dg = C.dims_group
+dl = dg.entities.items.grep(Sketchup::Dim)
+lens = dl.select { |d| d.layer == 'TCE plan dimensions' }.map { |d| d.length.to_mm.round }
+ok n >= 2 && lens.include?(3000), "overall wall length dimensioned (#{lens.sort.uniq.first(12).join(', ')})"
+ok lens.include?(600), 'unit widths along the wall dimensioned'
+hs = dl.select { |d| d.layer == 'TCE heights' }.map { |d| d.length.to_mm.round }
+ok hs.any?, "heights dimensioned (#{hs.uniq.join(', ')})"
+C.dimension_room
+ok m.entities.items.count { |e| e.is_a?(Sketchup::Group) && e.get_attribute('tce', 'dims') } == 1, 'running it again replaces the old dimensions'
 puts 'tools stub: all ok'
