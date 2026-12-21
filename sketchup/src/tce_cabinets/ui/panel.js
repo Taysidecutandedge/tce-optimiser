@@ -1,9 +1,13 @@
 /* TCE Cabinets panel: the form, preview and the messages to and from SketchUp (Ruby).
    Ruby calls TCEUI.* via execute_script; the panel calls Ruby with sketchup.<callback>(json). */
 (function () {
-  var I = TCB._i, cur = null, selName = null, selPid = null, liveT = null, R = Math.round;
+  var I = TCB._i, cur = null, selName = null, selPid = null, liveT = null, ackT = null, R = Math.round;
   var SU = window.sketchup || null; /* null when the page is opened in a normal browser for testing */
-  var EXTRA = { range: '', wz: 1450 }; /* plugin-only fields on top of the website unit */
+  var EXTRA = { range: '', wz: 1400 }; /* plugin-only fields on top of the website unit */
+  /* Project settings (Rob, 18 Dec): wall unit tops in line with the talls, kicker 50 back from the door face */
+  var PROJ = { legH: 150, baseH: 720, baseD: 560, wallH: 720, wallD: 300, tallH: 1970, tallD: 560, wardH: 2000, wardD: 600,
+    ceil: 2400, wallT: 100, plinthSet: 50, worktopT: 38, worktopOver: 20, cornerGap: 30 };
+  var wallSel = null;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -12,7 +16,35 @@
   function blank(type) {
     var c = Object.assign(TCB._blank(type), EXTRA);
     c.dsys = 'bh'; /* Rob's standard: 18mm board boxes on Matrix UM A50 */
+    var P = PROJ, k = { base: 'base', wall: 'wall', tall: 'tall', wardrobe: 'ward' }[type];
+    if (k) { c.H = +P[k + 'H'] || c.H; c.D = +P[k + 'D'] || c.D; }
+    if (type === 'base' || type === 'tall') c.leg = +P.legH;
+    c.wz = (+P.legH || 0) + (+P.tallH || 0) - (+P.wallH || 0); /* wall unit top = tall unit top */
+    c.kickSet = +P.plinthSet;
     return c;
+  }
+
+  /* ---------- room: project settings, walls and openings ---------- */
+  function projForm() {
+    var ins = document.querySelectorAll('[data-p]');
+    for (var i = 0; i < ins.length; i++) ins[i].value = PROJ[ins[i].getAttribute('data-p')];
+    $('wzNote').textContent = 'Wall units sit ' + ((+PROJ.legH) + (+PROJ.tallH) - (+PROJ.wallH)) + 'mm off the floor so their tops line up with the talls (' + ((+PROJ.legH) + (+PROJ.tallH)) + ').';
+  }
+  var OPF = { window: ['at', 'w', 'h', 'sill'], door: ['at', 'w', 'h'], pipebox: ['at', 'w', 'd', 'h'], bulkhead: ['at', 'w', 'd', 'h'] };
+  var OPD = { window: { w: 1200, h: 1200, sill: 1050 }, door: { w: 900, h: 2100 }, pipebox: { w: 150, d: 150, h: 2400 }, bulkhead: { w: 600, d: 300, h: 300 } };
+  var OPN = { window: 'Window', door: 'Door', pipebox: 'Pipe box', bulkhead: 'Bulkhead' };
+  function opVis() {
+    var t = $('opType').value, f = OPF[t];
+    ['at', 'w', 'h', 'sill', 'd'].forEach(function (k) { show('op_' + k, f.indexOf(k) >= 0); });
+    $('opHl').firstChild.textContent = t === 'bulkhead' ? 'Drop ' : 'Height ';
+    var d = OPD[t]; Object.keys(d).forEach(function (k) { var el = $('opi_' + k); if (!el.dataset.typed) el.value = d[k]; });
+  }
+  function wallForm(w) {
+    $('wallInfo').innerHTML = 'Wall <b>' + w.len + '</b> long, ' + w.h + ' high, ' + w.t + ' thick. Openings measure from the wall\'s start corner (the end you clicked first).';
+    $('opList').innerHTML = (w.openings || []).map(function (o, i) {
+      var s = OPN[o.type] + ' ' + o.w + ' wide at ' + o.at + (o.type === 'window' ? ', sill ' + o.sill : '') + (o.h ? ', ' + (o.type === 'bulkhead' ? 'drop ' : '') + o.h + ' high' : '') + (o.d ? ', ' + o.d + ' deep' : '');
+      return '<div class="op">' + esc(s) + ' <button data-i="' + i + '" title="Remove">✕</button></div>';
+    }).join('') || '<div class="note">No openings yet.</div>';
   }
 
   /* ---------- lists ---------- */
@@ -30,7 +62,7 @@
   }
 
   function presets() {
-    var keep = { base: 1, wall: 1, tall: 1 };
+    var keep = { base: 1, wall: 1, tall: 1, wardrobe: 1 };
     $('presets').innerHTML = I.PRESETS.filter(function (p) { return keep[p.u.type] && !p.u.rb; }).map(function (p, i) {
       return '<button data-p="' + p.id + '" title="' + esc(p.s) + '">' + esc(p.n) + '</button>';
     }).join('');
@@ -51,6 +83,7 @@
     var fb = $('fronts').children; for (i = 0; i < fb.length; i++) fb[i].classList.toggle('on', fb[i].getAttribute('data-f') === (cur.ft || 'none'));
     vis();
   }
+  function status(kind, html) { var el = $('sel'); el.innerHTML = html; el.className = kind || ''; }
   function show(id, on) { $(id).classList.toggle('hide', !on); }
   function vis() {
     var c = cur, fr = c.ft && c.ft !== 'none';
@@ -59,6 +92,11 @@
     show('fUpr', (c.type === 'base' || c.type === 'wall') && c.W > 600 && c.ft !== 'drawers');
     show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0);
     show('fWz', c.type === 'wall'); show('fSink', c.type === 'base');
+    var wr = c.type === 'wardrobe';
+    show('fWr', wr); show('fIdr', wr && c.interior !== 'double'); show('fCeil', c.type === 'tall' || wr);
+    show('fCorner', c.ft === 'corner');
+    var fb = $('fronts').children; for (var i = 0; i < fb.length; i++) { var f = fb[i].getAttribute('data-f');
+      fb[i].classList.toggle('hide', (wr && (f === 'drawers' || f === 'corner' || f === 'flap')) || (c.type === 'tall' && (f === 'corner' || f === 'flap'))); }
     show('fDrawers', c.ft === 'drawers');
     var st = I.KSTK[+c.dn]; show('fDlay', c.ft === 'drawers' && c.H - 5 === 715 && !!st && +c.dn !== 5);
     if (st) { var o = document.querySelector('[data-k="dlay"]').options; o[0].textContent = st.std.join(' + '); o[1].textContent = st.alt.join(' + '); }
@@ -66,7 +104,7 @@
     show('fHs', c.ft === 'door1' || (c.type === 'tall' && c.ft === 'door2'));
     show('fFw', c.fil !== 'none');
   }
-  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1 };
+  var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
   function fromInput(el) {
     var k = el.getAttribute('data-k'), v = el.value;
     if (NUM[k]) v = parseFloat(v) || 0;
@@ -81,8 +119,12 @@
   function changed() {
     if (!selPid) return;
     clearTimeout(liveT);
-    $('sel').innerHTML = 'Editing <b>' + esc(selName) + '</b>: updating…';
-    liveT = setTimeout(function () { var p = payload(); p.pid = selPid; selName = p.name; call('update', p); }, 450);
+    status('', 'Editing <b>' + esc(selName) + '</b>: updating…');
+    liveT = setTimeout(function () {
+      var p = payload(); p.pid = selPid; selName = p.name; call('update', p);
+      clearTimeout(ackT);
+      ackT = setTimeout(function () { status('warn', 'Didn\'t update. If this keeps happening, restart SketchUp and check Window > Ruby Console.'); }, 4000);
+    }, 450);
   }
 
   /* ---------- preview ---------- */
@@ -134,19 +176,44 @@
   window.TCEUI = {
     /* selection changed in SketchUp */
     select: function (o) {
+      wallSel = null; show('wallBox', false); show('unitBox', true);
       if (o && o.c) {
         var same = o.pid && o.pid === selPid;
         selPid = o.pid || null; selName = o.name;
-        $('sel').innerHTML = 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.';
+        status('', 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.');
         $('bLeft').disabled = $('bRight').disabled = false;
         if (!same) { cur = Object.assign(blank(o.c.type || 'base'), o.c); toForm(); render(); } /* don't reload the form under the user's fingers */
       } else {
         clearTimeout(liveT); selPid = null; selName = null; $('bLeft').disabled = $('bRight').disabled = true;
-        $('sel').innerHTML = o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.';
+        status('', o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.');
       }
+    },
+    /* a TCE wall is selected: show its openings */
+    selectWall: function (w) {
+      clearTimeout(liveT); selPid = null; wallSel = w;
+      $('bLeft').disabled = $('bRight').disabled = true;
+      status('', 'Wall selected: add windows, doors, pipe boxes and bulkheads below.');
+      show('wallBox', true); show('unitBox', false); wallForm(w);
+    },
+    project: function (p) { Object.assign(PROJ, p || {}); projForm(); },
+    /* toolbar buttons */
+    newUnit: function (type) {
+      clearTimeout(liveT); selPid = null;
+      var p = I.PRESETS.filter(function (x) { return x.u.type === type && !x.u.rb; })[0];
+      var keep = cur ? { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, bt: cur.bt, range: cur.range, hdl: cur.hdl } : {};
+      cur = Object.assign(blank(type), keep, p ? p.u : {}, { name: p ? p.n : '' });
+      toForm(); render(); call('place', payload());
+    },
+    addSide: function (side) { var p = payload(); p.side = side; call('place', p); },
+    /* Ruby says whether the last change went onto the unit */
+    updated: function (ok) {
+      clearTimeout(ackT);
+      if (ok) status('ok', 'Updated ✓ <b>' + esc(selName || '') + '</b>. Keep changing it here, or click another unit.');
+      else status('warn', 'Didn\'t update: see the message box or Window > Ruby Console.');
     },
     exportJob: function (list, jobName) { call('save_export', buildExport(list, jobName)); },
     version: function (v) { $('ver').textContent = 'v' + v; },
+    _proj: function () { return PROJ; }, _blank: blank,
     _buildExport: buildExport, _payload: payload, _cur: function () { return cur; }
   };
 
@@ -157,7 +224,8 @@
     $('types').onclick = function (e) {
       var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;
       var keep = { mat: cur.mat, bmat: cur.bmat, fmat: cur.fmat, fstyle: cur.fstyle, t: cur.t, bt: cur.bt, range: cur.range, ft: cur.ft };
-      cur = Object.assign(blank(t), keep, { name: '' }); if (t === 'tall' && cur.ft === 'drawers') cur.ft = 'door2';
+      cur = Object.assign(blank(t), keep, { name: '' });
+      if ((t === 'tall' || t === 'wardrobe') && /drawers|corner|flap/.test(cur.ft)) cur.ft = 'door2';
       toForm(); render(); changed();
     };
     $('fronts').onclick = function (e) {
@@ -171,6 +239,27 @@
     $('bLeft').onclick = function () { var p = payload(); p.side = 'left'; call('place', p); };
     $('bRight').onclick = function () { var p = payload(); p.side = 'right'; call('place', p); };
     $('bExport').onclick = function () { call('export_request', {}); };
+    $('bWalls').onclick = function () { call('tool', 'walls'); };
+    $('bMove').onclick = function () { call('tool', 'move'); };
+    var pins = document.querySelectorAll('[data-p]');
+    for (i = 0; i < pins.length; i++) pins[i].addEventListener('change', function () {
+      var v = +this.value; if (!isFinite(v) || this.value === '') { projForm(); return; }
+      PROJ[this.getAttribute('data-p')] = v; projForm(); call('save_project', PROJ);
+    });
+    $('opType').onchange = opVis;
+    ['w', 'h', 'sill', 'd'].forEach(function (k) { $('opi_' + k).addEventListener('input', function () { this.dataset.typed = 1; }); });
+    $('bAddOp').onclick = function () {
+      if (!wallSel) return;
+      var t = $('opType').value, o = { type: t };
+      OPF[t].forEach(function (k) { o[k] = +$('opi_' + k).value || 0; });
+      if (!(o.w > 0)) return;
+      call('add_opening', { pid: wallSel.pid, o: o });
+    };
+    $('opList').onclick = function (e) {
+      var i = e.target.getAttribute && e.target.getAttribute('data-i'); if (i == null || !wallSel) return;
+      call('remove_opening', { pid: wallSel.pid, i: +i });
+    };
+    projForm(); opVis();
     toForm(); render();
     call('ready', {});
   }

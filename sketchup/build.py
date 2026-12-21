@@ -38,7 +38,9 @@ def build_engine():
         sys.exit('engine: could not switch on DEV (website code changed?)')
     expose = ('return {_i:{layoutOf:layoutOf,drStack:drStack,unitSVG:unitSVG,cjBuild:cjBuild,EG:EG,EGC:EGC,'
               'eggerFix:eggerFix,eggCode:eggCode,colourOf:colourOf,uprPos:uprPos,hasUpr:hasUpr,PRESETS:PRESETS,'
-              'STD:STD,DSYS:DSYS,KSTK:KSTK,a50NL:a50NL,finOf:finOf},wrFit:')
+              'STD:STD,DSYS:DSYS,KSTK:KSTK,a50NL:a50NL,finOf:finOf,golaBase:golaBase,golaWall:golaWall,golaTall:golaTall,golaVSide:golaVSide,'
+              'golaStack:golaStack,golaFronts:golaFronts,GOLA:GOLA,gwd:gwd,rbOn:rbOn,rbShelf:rbShelf,cornerW:cornerW,idrGap:idrGap,idrSb:idrSb,'
+              'idrDep:idrDep,insideDepth:insideDepth,ceilX:ceilX,PULLS:PULLS},wrFit:')
     if 'return {wrFit:' not in js:
         sys.exit('engine: return block not found (website code changed?)')
     js = js.replace('return {wrFit:', expose, 1)

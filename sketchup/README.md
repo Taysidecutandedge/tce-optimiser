@@ -7,7 +7,16 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   fillers come out exactly as on the website. `ui/place.js` only decides where each part sits in 3D.
 - **Egger boards** as SketchUp materials, with the swatch images the website uses (grain runs along each part's length).
 - **PWS check.** Pick a PWS range and any door or drawer front that isn't a standard PWS size is flagged.
-- **Edit in place.** Click a cabinet and change it in the panel: the change goes straight onto it.
+- **Edit in place.** Click a cabinet and change it in the panel: the change goes straight onto it and the panel says "Updated ✓" (or why not).
+- **Interact tool.** Doors swing open on their hinge side, flaps lift and drawers slide out (Dynamic Components onClick).
+- **Walls first, like Cabinet Sense (v0.5).** *Draw walls*: click a corner, type each length (locked to the red/green
+  axes), Enter, next wall; Ctrl flips which side the 100mm thickness goes. Select a wall to add windows, doors, pipe boxes
+  and bulkheads. Walls are locked groups with `tce_wall` attributes.
+- **Placing tool (v0.5).** New units follow the mouse; near a wall they turn so the back sits on the wall, click into wall
+  ends, tight to units on the same wall, and stop the corner gap past the run on the other wall. Type a number to leave
+  that gap. *Move unit* picks a placed unit up the same way.
+- **Project settings (v0.5)** saved in the model: default heights/depths per unit type, legs, kicker set back from the door
+  face, ceiling, wall thickness, corner gap. Wall units sit at legs + tall height - wall height so their tops line up with the talls.
 - **Snap together.** With a cabinet selected, *Add left* / *Add right* puts a new unit tight up against it (end panels and fillers allowed for).
 - **Cutlist export.** Extensions > TCE Cabinets > Export cutlist (or the button in the panel) writes:
   - `<model> cutlist.csv` for the optimiser's *Import Spreadsheet* button (Label Description, Length, Width, Qty, Material, Thickness, Grain, L1, L2, W1, W2)
@@ -26,11 +35,15 @@ python3 build.py          # regenerate engine.js, download swatches, write dist/
 node test/test_place.js   # 3D placement checks against the real website engine
 NODE_PATH=$(npm root -g) node test/test_panel.js   # panel in Chromium with a fake SketchUp
 ruby test/test_ruby_stub.rb                         # main.rb against a fake SketchUp API
+ruby test/test_tools_stub.rb                        # walls tool, openings, project, placing/move tool snapping
 ```
 
 To pick up website builder changes: drop the newer `page-cabinet-builder-vX.Y.html` into `vendor/` and rebuild.
 
-## Version 1 scope
+## What it draws (v0.3)
 
-Base (door, 2 doors, drawers, sink), wall and tall larder units, carcass only. Wardrobes, corner units, flaps, Gola,
-rooms and one-click dimensions come in later versions. Parts the panel can't draw yet are still in the cutlist.
+Base (door, 2 doors, drawers, sink, corner with blanking panel and L corner post, lift-up flap), wall, tall larder,
+wardrobes (hanging, double hang, half shelves, internal drawer carcass with L packers, LED listed), Gola (base drawers,
+wall, tall), handleless pulls, floor-to-ceiling ends/fillers with the top filler, robot garage shelf. Toolbar: panel,
+draw walls, new base / wall / tall / wardrobe, move unit, add left / right, export. Fill/runs, worktops and one-click dimensions come later.
+Anything the panel can't draw yet is still in the cutlist and listed as "not drawn".
