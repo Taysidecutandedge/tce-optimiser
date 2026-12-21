@@ -115,7 +115,14 @@ module UI
     def initialize(_n, &_b); end
   end
   class Toolbar; def initialize(_n); end; def add_item(_c); end; def add_separator; end; def restore; end; end
-  class Menu; def add_submenu(_n) = self; def add_item(_c); end; def add_separator; end; end
+  class Menu
+    attr_reader :items
+    def initialize = (@items = {})
+    def add_submenu(_n) = self
+    def add_item(c, &b) = (@items[c.is_a?(String) ? c : c.object_id] = b)
+    def add_separator; end
+  end
+  def self.add_context_menu_handler(&b) = (($ctx ||= []) << b)
   def self.menu(_n) = Menu.new
   def self.messagebox(m) = ($calls << [:msg, m])
   def self.savepanel(*) = '/tmp/tce-test-out.csv'

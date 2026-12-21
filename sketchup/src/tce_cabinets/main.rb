@@ -70,7 +70,7 @@ module TCE
         verbose = $VERBOSE
         $VERBOSE = nil # quiet 'method redefined' noise in the Ruby Console
         begin
-          %w[walls place_tool dims drawings main].each { |f| load File.join(DIR, "#{f}.rb") }
+          %w[walls place_tool dims drawings runs ease layout_send main].each { |f| load File.join(DIR, "#{f}.rb") }
         ensure
           $VERBOSE = verbose
         end
@@ -116,6 +116,7 @@ module TCE
           guard('Change boards') { JSON.parse(j).each { |d| update(d); n += 1 } }
           js("TCEUI.bulkDone(#{n})")
         end
+        @dialog.add_action_callback('place_many') { |_c, j| guard('Fill') { place_many(JSON.parse(j)) } }
         @dialog.add_action_callback('tool') { |_c, j| guard('Tool') { start_tool(j.to_s.delete('"')) } }
         @dialog.set_on_closed { detach_observer }
         @dialog.show
@@ -213,9 +214,17 @@ module TCE
         when 'walls_toggle'
           on = toggle_walls
           Sketchup.status_text = { some: 'Selected walls hidden. Walls on/off with nothing selected shows them all again.', true => 'Walls shown', false => 'Walls hidden (Walls on/off again to show them)' }[on].to_s
+        when 'fill'
+          fill_gap
+        when 'worktops'
+          l = make_worktops
+          Sketchup.status_text = "TCE worktops: #{l.size} piece#{l.size == 1 ? '' : 's'} (#{l.map { |w| "#{w[:length]}x#{w[:depth]}" }.join(', ')}). Press Worktops again after moving units." if l
         when 'dims_toggle'
           on = toggle_dims
           Sketchup.status_text = on ? 'Dimensions shown' : 'Dimensions hidden' unless on.nil?
+        when 'layout'
+          out = send_to_layout
+          Sketchup.status_text = "TCE: drawings sent to LayOut (#{File.basename(out)})" if out
         when 'dims'
           n = dimension_room
           Sketchup.status_text = "TCE dimensions: #{n} units dimensioned. Tags 'TCE plan dimensions' and 'TCE heights' switch them on/off." if n
@@ -244,7 +253,7 @@ module TCE
         items = list.map do |e|
           { pid: e.persistent_id, name: e.definition.get_attribute(DICT, 'label') || e.definition.name, c: JSON.parse(e.definition.get_attribute(DICT, 'cab')) }
         end
-        js("TCEUI.bulk(#{JSON.generate(items)}, #{JSON.generate(d['changes'] || {})})")
+        panel_js("TCEUI.bulk(#{JSON.generate(items)}, #{JSON.generate(d['changes'] || {})})")
       end
 
       # A cabinet definition that never got placed (Esc while placing).
@@ -548,6 +557,15 @@ module TCE
     require File.join(DIR, 'place_tool')
     require File.join(DIR, 'dims')
     require File.join(DIR, 'drawings')
+    require File.join(DIR, 'runs')
+    require File.join(DIR, 'ease')
+    require File.join(DIR, 'layout_send')
+
+    # Right-click menu: added once per SketchUp session (also after Update/Reload, which skip the block below)
+    unless TCE::Cabinets.instance_variable_get(:@ctx_menu)
+      UI.add_context_menu_handler { |m| TCE::Cabinets.guard('Right-click menu') { TCE::Cabinets.context_menu(m) } }
+      TCE::Cabinets.instance_variable_set(:@ctx_menu, true)
+    end
 
     # ---------------------------------------------------------------- menus
     unless file_loaded?(__FILE__)
@@ -581,8 +599,16 @@ module TCE
       move = make.call('Move unit', 'move', 'Pick up the selected unit: it snaps to walls, units and corner gaps again') { TCE::Cabinets.guard('Move') { TCE::Cabinets.start_tool('move') } }
       dims = make.call('Dimension the room', 'dims', 'Plan dimensions for every wall run (wall, units, gaps, windows/doors) and heights up each wall. Click again after changes to redo them') { TCE::Cabinets.guard('Dimensions') { TCE::Cabinets.start_tool('dims') } }
       drw = make.call('Drawings (plan, elevations, sides)', 'drawings', 'Makes scenes: Plan, an Elevation for each wall with units, and Side views, all dimensioned and flat for LayOut') { TCE::Cabinets.guard('Drawings') { TCE::Cabinets.start_tool('drawings') } }
+      fillc = make.call('Fill gap', 'fill', 'Click a unit on a wall: fills the space beside it with equal units, up to the next unit or the wall end') { TCE::Cabinets.guard('Fill') { TCE::Cabinets.panel_js("TCEUI.tool('fill')") } }
+      wtop = make.call('Worktops', 'worktops', 'Draws worktops over every run of base units (thickness and overhang from Room settings). Press again after changes') { TCE::Cabinets.guard('Worktops') { TCE::Cabinets.start_tool('worktops') } }
+      lay = make.call('Send drawings to LayOut', 'layout', 'Saves the model, then makes an A3 LayOut file next to it: a page for the plan, each elevation and side, with a TCE title block') { TCE::Cabinets.guard('LayOut') { TCE::Cabinets.start_tool('layout') } }
       dtog = make.call('Dimensions on/off', 'dims_toggle', 'Hide or show the dimensions') { TCE::Cabinets.guard('Dimensions on/off') { TCE::Cabinets.start_tool('dims_toggle') } }
       wtog = make.call('Walls on/off', 'walls_toggle', 'Hide or show all the walls and the floor') { TCE::Cabinets.guard('Walls on/off') { TCE::Cabinets.start_tool('walls_toggle') } }
+      copyc = UI::Command.new('Copy unit settings') { TCE::Cabinets.guard('Copy') { TCE::Cabinets.copy_settings } }
+      pastef = UI::Command.new('Paste boards & finish') { TCE::Cabinets.guard('Paste') { TCE::Cabinets.paste_settings(:finish) } }
+      pastea = UI::Command.new('Paste all but size') { TCE::Cabinets.guard('Paste') { TCE::Cabinets.paste_settings(:all) } }
+      swaph = UI::Command.new('Swap hinge side') { TCE::Cabinets.guard('Swap hinges') { TCE::Cabinets.swap_hinges } }
+      [copyc, pastef, pastea, swaph].each { |c| c.status_bar_text = 'TCE Cabinets: works on the selected units (give it a shortcut in Window > Preferences > Shortcuts)' }
       exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
         TCE::Cabinets.show_panel
         UI.start_timer(1.0, false) { TCE::Cabinets.guard('Export') { TCE::Cabinets.export_request } }
@@ -595,13 +621,18 @@ module TCE
       menu.add_item(wtog)
       units.each { |u| menu.add_item(u) }
       menu.add_item(move)
+      menu.add_item(fillc)
+      menu.add_item(wtop)
       menu.add_item(left)
       menu.add_item(right)
+      menu.add_separator
+      [copyc, pastef, pastea, swaph].each { |c| menu.add_item(c) }
       menu.add_separator
       menu.add_item('Update TCE Cabinets from .rbz file...') { TCE::Cabinets.guard('Update') { TCE::Cabinets.update_from_file } }
       menu.add_item('Reload TCE Cabinets (no restart)') { TCE::Cabinets.guard('Reload') { TCE::Cabinets.reload! } }
       menu.add_separator
       menu.add_item(drw)
+      menu.add_item(lay)
       menu.add_item(dtog)
       menu.add_item(dims)
       menu.add_item(exp)
@@ -615,10 +646,13 @@ module TCE
       units.each { |u| tb.add_item(u) }
       tb.add_separator
       tb.add_item(move)
+      tb.add_item(fillc)
+      tb.add_item(wtop)
       tb.add_item(left)
       tb.add_item(right)
       tb.add_separator
       tb.add_item(drw)
+      tb.add_item(lay)
       tb.add_item(dtog)
       tb.add_item(exp)
       tb.restore

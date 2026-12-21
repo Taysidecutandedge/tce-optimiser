@@ -73,6 +73,10 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   const bu = (await p.evaluate(() => window.__calls)).find(c => c[0] === 'bulk_update');
   if (!(bu && bu[1].length === 2 && bu[1][0].pid === 3 && bu[1][0].c.W === 1000 && bu[1].every(x => x.c.fmat === 'Egger W1000 Premium White' && x.boxes.some(b => b.m === 'Egger W1000 Premium White')))) errs.push('bulk update payloads');
   if ((await p.evaluate(() => TCEUI._cur().W)) !== before) errs.push('bulk changed the form');
+  /* fill: payloads keep where Ruby said they go */
+  await p.evaluate(() => { window.__calls = []; TCEUI.fill([{ c: Object.assign(TCB._blank('base'), { W: 575, ft: 'door1' }), name: 'Base 575', o: [1, 2, 0], x: [1, 0, 0], y: [0, 1, 0] }]); });
+  const pm = (await p.evaluate(() => window.__calls)).find(c => c[0] === 'place_many');
+  if (!(pm && pm[1].length === 1 && pm[1][0].c.W === 575 && pm[1][0].o[1] === 2 && pm[1][0].boxes.length > 3)) errs.push('fill payloads');
   await p.click('#types button[data-t="wardrobe"]');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
