@@ -35,6 +35,7 @@ module Geom
     def initialize(x = 0, y = 0, z = 0) = (@x, @y, @z = x.to_f, y.to_f, z.to_f)
     def offset(v, d = nil)
       return clone if d && d.to_f.zero?
+      raise ArgumentError, 'negative offset length (not safe in SketchUp)' if d && d.to_f < 0
       v = v.normalize.tap { |u| u.length = d.to_f.abs }.then { |u| d.to_f < 0 ? u.reverse : u } if d
       Point3d.new(x + v.x, y + v.y, z + v.z)
     end
@@ -73,7 +74,7 @@ module Sketchup
   class SelectionObserver; end
   class AppObserver; end
   class Color; def initialize(*a) = (@a = a); end
-  class Material; attr_accessor :color, :name; def initialize(n) = (@name = n); end
+  class Material; attr_accessor :color, :name, :alpha; def initialize(n) = (@name = n); end
   class Materials; def initialize = (@h = {}); def [](n) = @h[n]; def add(n) = (@h[n] = Material.new(n)); end
   class Face
     def initialize(n) = (@n = n)
@@ -167,6 +168,19 @@ def ok(cond, what) = (raise "FAIL: #{what}" unless cond; puts "ok  #{what}")
 def near(a, b, tol = 0.6) = (a - b).abs < tol
 
 # project settings
+# a room drawn clockwise: thickness still ends up outside
+cw = C::WallTool.new
+m.select_tool(cw)
+cw.onLButtonDown(0, 10000, 0, V)
+cw.onMouseMove(0, 10000, 900, V); cw.onUserText('2000', V)
+cw.onMouseMove(0, 11500, 2000, V); cw.onUserText('3000', V)
+cw.onMouseMove(0, 13000, 1000, V); cw.onUserText('2000', V)
+cw.onMouseMove(0, 11000, 0, V); cw.onUserText('3000', V)
+cwalls = C.walls.last(4)
+g = C.wall_geom(cwalls[0]) # runs +Y along x=10000; room is +X
+ok cwalls.size == 4 && near(g[:n].x, 1, 0.01), 'clockwise room: thickness flipped to the outside'
+cwalls.each { |w| m.entities.items.delete(w) }
+
 ok C.project['wallT'] == 100 && C.project['cornerGap'] == 30, 'project defaults'
 C.save_project('ceil' => 2500, 'junk' => 5, 'wallT' => 'x')
 ok C.project['ceil'] == 2500 && C.project['wallT'] == 100 && !C.project.key?('junk'), 'project save keeps only known numbers'
@@ -205,9 +219,16 @@ C.walls.last(4).each { |g| g.locked = false; Sketchup.active_model.entities.item
 # openings
 C.add_opening(ws[0], { 'type' => 'window', 'at' => 1000, 'w' => 1200, 'h' => 1200, 'sill' => 1050 })
 blocks = ws[0].entities.items.size
-ok blocks == 4, "window splits the wall into 4 blocks (got #{blocks})"
+win = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Window' }
+ok blocks == 5 && win && win.entities.items.size == 7, "window: wall in 4 blocks round the hole + a real window (frame, mullion, glass, board)"
+ok win.entities.items.any? { |e| e.material&.name == 'TCE glass' }, 'window has glass'
+C.add_opening(ws[0], { 'type' => 'door', 'at' => 2300, 'w' => 600, 'h' => 2000 })
+door = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Door' }
+ok door && door.entities.items.any? { |e| e.material&.name == 'TCE door' }, 'door has lining, leaf and architraves'
+C.remove_opening(ws[0], 1)
+blocks = ws[0].entities.items.size
 C.add_opening(ws[0], { 'type' => 'pipebox', 'at' => 0, 'w' => 150, 'd' => 150, 'h' => 2400 })
-ok ws[0].entities.items.size == 5 && C.wall_info(ws[0])[:openings].size == 2, 'pipe box added on the room side'
+ok ws[0].entities.items.size == blocks + 1 && C.wall_info(ws[0])[:openings].size == 2, 'pipe box added on the room side'
 C.remove_opening(ws[0], 0)
 ok C.openings_of(ws[0]).map { |o| o['type'] } == ['pipebox'], 'opening removed'
 $sel = [ws[1]]
