@@ -10,6 +10,7 @@
   header{background:var(--ink);color:#fff;padding:8px 12px;display:flex;align-items:center;gap:8px}
   header b{font-size:14px;letter-spacing:.3px}
   header span{opacity:.7;font-size:11px;margin-left:auto}
+  header a{color:#f0c27a;font-size:11px;text-decoration:none}
   main{padding:10px 12px 70px}
   .row{display:flex;gap:8px;margin-bottom:8px}
   .row>label{flex:1;min-width:0}
@@ -50,7 +51,7 @@
 </style>
 </head>
 <body>
-<header><b>TCE Cabinets</b><span id="ver"></span></header>
+<header><b>TCE Cabinets</b><span id="ver"></span><a href="#" id="bUpd" title="Install a new .rbz over this one without restarting SketchUp">Update…</a></header>
 <main>
   <div id="sel">Nothing selected. Build a cabinet and press <b>Place</b>.</div>
 
@@ -58,7 +59,9 @@
     <summary>Room &amp; project settings</summary>
     <div class="tools"><button id="bWalls" title="Click a corner, type each wall length, Enter. Locked to the red/green axes.">Draw walls</button>
       <button id="bMove" title="Pick up the selected unit so it snaps to walls and units again">Move unit</button>
-      <button id="bDims" title="Plan dimensions for every wall run and heights up each wall (click again to redo)">Dimensions</button></div>
+      <button id="bWtog" title="Hide or show all the walls and the floor">Walls on/off</button></div>
+    <div class="tools"><button id="bDrw" title="Scenes: Plan, an Elevation for each wall with units, Side views. All dimensioned and flat, ready for LayOut">Drawings</button>
+      <button id="bDims" title="Plan dimensions only">Plan dimensions</button></div>
     <div class="row"><label>Ceiling<input data-p="ceil" type="number"></label><label>Wall thickness<input data-p="wallT" type="number"></label><label>Corner gap<input data-p="cornerGap" type="number"></label></div>
     <div class="row"><label>Legs<input data-p="legH" type="number"></label><label>Kicker back from door face<input data-p="plinthSet" type="number"></label></div>
     <div class="row"><label>Base H<input data-p="baseH" type="number"></label><label>Base D<input data-p="baseD" type="number"></label><label>Wall H<input data-p="wallH" type="number"></label><label>Wall D<input data-p="wallD" type="number"></label></div>

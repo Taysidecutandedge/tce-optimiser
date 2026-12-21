@@ -5,12 +5,14 @@ require 'json'
 
 module TCE
   module Cabinets
-    DIR = File.dirname(__FILE__)
-    UI_DIR = File.join(DIR, 'ui')
-    TEX_DIR = File.join(DIR, 'textures')
-    DICT = 'tce'.freeze           # on cabinet definitions: 'cab' (JSON settings), 'name', 'version'
-    PART_DICT = 'tce_part'.freeze # on each part group: name, board, sizes, edging, grain
-    TEX_MM = 600.0                # one swatch image covers 600 x 600 mm of board
+    unless defined?(DIR) # (Reload loads this file again)
+      DIR = File.dirname(__FILE__)
+      UI_DIR = File.join(DIR, 'ui')
+      TEX_DIR = File.join(DIR, 'textures')
+      DICT = 'tce'.freeze           # on cabinet definitions: 'cab' (JSON settings), 'name', 'version'
+      PART_DICT = 'tce_part'.freeze # on each part group: name, board, sizes, edging, grain
+      TEX_MM = 600.0                # one swatch image covers 600 x 600 mm of board
+    end
 
     # ------------------------------------------------------------ selection
     class SelectionWatcher < Sketchup::SelectionObserver
@@ -39,6 +41,42 @@ module TCE
 
     class << self
       attr_reader :dialog
+
+      # ---------------------------------------------------------------- updating
+      # Update without restarting SketchUp: pick the new .rbz, SketchUp installs it over the old one,
+      # then the plugin's code and panel are loaded again.
+      def update_from_file
+        path = UI.openpanel('Pick the new TCE Cabinets .rbz', '', 'SketchUp extension|*.rbz||')
+        return unless path
+        Sketchup.install_from_archive(path, false)
+        v = reload!
+        UI.messagebox("TCE Cabinets updated to v#{v}.\n\nNew toolbar buttons (if any) show after the next SketchUp restart; everything else is live now.")
+      end
+
+      # Load the plugin's Ruby files again and reopen the panel fresh.
+      def reload!
+        if @dialog
+          @dialog.close if @dialog.visible?
+          @dialog = nil
+        end
+        @ready = false
+        @pending = []
+        vfile = File.join(File.dirname(DIR), 'tce_cabinets.rb')
+        v = File.exist?(vfile) ? File.read(vfile, encoding: 'UTF-8')[/VERSION = '([^']+)'/, 1] : nil
+        if v
+          TCE::Cabinets.send(:remove_const, :VERSION) if TCE::Cabinets.const_defined?(:VERSION, false)
+          TCE::Cabinets.const_set(:VERSION, v)
+        end
+        verbose = $VERBOSE
+        $VERBOSE = nil # quiet 'method redefined' noise in the Ruby Console
+        begin
+          %w[walls place_tool dims drawings main].each { |f| load File.join(DIR, "#{f}.rb") }
+        ensure
+          $VERBOSE = verbose
+        end
+        show_panel
+        TCE::Cabinets::VERSION
+      end
 
       # ---------------------------------------------------------------- panel
       def show_panel
@@ -161,6 +199,14 @@ module TCE
         case name
         when 'walls'
           model.select_tool(WallTool.new)
+        when 'update'
+          UI.start_timer(0.1, false) { guard('Update') { update_from_file } } # not from inside the panel's own callback
+        when 'drawings'
+          n = make_drawings
+          UI.messagebox("TCE drawings: Plan, plus an Elevation and a Side scene for #{n} wall run#{n == 1 ? '' : 's'}.\n\nClick the scene tabs along the top of the drawing to switch views. Press Drawings again after changes. In LayOut, File > Send to LayOut and pick these scenes for approval drawings.") if n
+        when 'walls_toggle'
+          on = toggle_walls
+          Sketchup.status_text = on ? 'Walls shown' : 'Walls hidden (Walls on/off again to show them)' unless on.nil?
         when 'dims'
           n = dimension_room
           Sketchup.status_text = "TCE dimensions: #{n} units dimensioned. Tags 'TCE plan dimensions' and 'TCE heights' switch them on/off." if n
@@ -474,6 +520,7 @@ module TCE
     require File.join(DIR, 'walls')
     require File.join(DIR, 'place_tool')
     require File.join(DIR, 'dims')
+    require File.join(DIR, 'drawings')
 
     # ---------------------------------------------------------------- menus
     unless file_loaded?(__FILE__)
@@ -506,6 +553,8 @@ module TCE
       walls = make.call('Draw walls', 'walls', 'Click a corner, type each wall length (locked to the red/green axes), Enter. Ctrl flips the wall thickness side') { TCE::Cabinets.guard('Walls') { TCE::Cabinets.start_tool('walls') } }
       move = make.call('Move unit', 'move', 'Pick up the selected unit: it snaps to walls, units and corner gaps again') { TCE::Cabinets.guard('Move') { TCE::Cabinets.start_tool('move') } }
       dims = make.call('Dimension the room', 'dims', 'Plan dimensions for every wall run (wall, units, gaps, windows/doors) and heights up each wall. Click again after changes to redo them') { TCE::Cabinets.guard('Dimensions') { TCE::Cabinets.start_tool('dims') } }
+      drw = make.call('Drawings (plan, elevations, sides)', 'drawings', 'Makes scenes: Plan, an Elevation for each wall with units, and Side views, all dimensioned and flat for LayOut') { TCE::Cabinets.guard('Drawings') { TCE::Cabinets.start_tool('drawings') } }
+      wtog = make.call('Walls on/off', 'walls_toggle', 'Hide or show all the walls and the floor') { TCE::Cabinets.guard('Walls on/off') { TCE::Cabinets.start_tool('walls_toggle') } }
       exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
         TCE::Cabinets.show_panel
         UI.start_timer(1.0, false) { TCE::Cabinets.guard('Export') { TCE::Cabinets.export_request } }
@@ -515,11 +564,16 @@ module TCE
       menu.add_item(cmd)
       menu.add_separator
       menu.add_item(walls)
+      menu.add_item(wtog)
       units.each { |u| menu.add_item(u) }
       menu.add_item(move)
       menu.add_item(left)
       menu.add_item(right)
       menu.add_separator
+      menu.add_item('Update TCE Cabinets from .rbz file...') { TCE::Cabinets.guard('Update') { TCE::Cabinets.update_from_file } }
+      menu.add_item('Reload TCE Cabinets (no restart)') { TCE::Cabinets.guard('Reload') { TCE::Cabinets.reload! } }
+      menu.add_separator
+      menu.add_item(drw)
       menu.add_item(dims)
       menu.add_item(exp)
 
@@ -527,6 +581,7 @@ module TCE
       tb.add_item(cmd)
       tb.add_separator
       tb.add_item(walls)
+      tb.add_item(wtog)
       tb.add_separator
       units.each { |u| tb.add_item(u) }
       tb.add_separator
@@ -534,7 +589,7 @@ module TCE
       tb.add_item(left)
       tb.add_item(right)
       tb.add_separator
-      tb.add_item(dims)
+      tb.add_item(drw)
       tb.add_item(exp)
       tb.restore
       file_loaded(__FILE__)
