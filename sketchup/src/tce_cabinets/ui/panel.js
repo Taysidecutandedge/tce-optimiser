@@ -6,7 +6,7 @@
   var EXTRA = { range: '', wz: 1400 }; /* plugin-only fields on top of the website unit */
   /* Project settings (Rob, 18 Dec): wall unit tops in line with the talls, kicker 50 back from the door face */
   var PROJ = { legH: 150, baseH: 720, baseD: 560, wallH: 720, wallD: 300, tallH: 1970, tallD: 560, wardH: 2000, wardD: 600,
-    ceil: 2400, wallT: 100, plinthSet: 50, worktopT: 38, worktopOver: 20, cornerGap: 30 };
+    ceil: 2400, wallT: 100, plinthSet: 50, worktopT: 38, worktopOver: 20, cornerGap: 30, skirtH: 120, skirtT: 18, coveH: 100 };
   var wallSel = null;
 
   function $(id) { return document.getElementById(id); }
@@ -195,6 +195,17 @@
       status('', 'Wall selected: add windows, doors, pipe boxes and bulkheads below.');
       show('wallBox', true); show('unitBox', false); wallForm(w);
     },
+    /* Change boards: Ruby sends the units; work out each one's parts with the new boards and send them back */
+    bulk: function (list, ch) {
+      var keep = cur, out = [];
+      list.forEach(function (it) {
+        cur = Object.assign(blank(it.c.type || 'base'), it.c, ch);
+        var p = payload(); p.pid = it.pid; p.name = it.name || p.name; out.push(p);
+      });
+      cur = keep; $('bkNote').textContent = 'Changing ' + out.length + ' unit' + (out.length === 1 ? '' : 's') + '…';
+      call('bulk_update', out);
+    },
+    bulkDone: function (n) { $('bkNote').textContent = 'Changed ' + n + ' unit' + (n === 1 ? '' : 's') + ' ✓'; },
     project: function (p) { Object.assign(PROJ, p || {}); projForm(); },
     /* toolbar buttons */
     newUnit: function (type) {
@@ -244,7 +255,13 @@
     $('bUpd').onclick = function (e) { e.preventDefault(); call('tool', 'update'); };
     $('bDrw').onclick = function () { call('tool', 'drawings'); };
     $('bWtog').onclick = function () { call('tool', 'walls_toggle'); };
-    $('bDims').onclick = function () { call('tool', 'dims'); };
+    $('bDtog').onclick = function () { call('tool', 'dims_toggle'); };
+    $('bBulk').onclick = function () {
+      var ch = {};
+      [['mat', 'bk_mat'], ['fmat', 'bk_fmat'], ['fstyle', 'bk_fstyle'], ['hdl', 'bk_hdl']].forEach(function (k) { var v = $(k[1]).value.trim(); if (v) ch[k[0]] = v; });
+      if (!Object.keys(ch).length) { $('bkNote').textContent = 'Pick at least one board, style or handle to change.'; return; }
+      $('bkNote').textContent = ''; call('bulk_request', { changes: ch, all: $('bk_all').checked });
+    };
     var pins = document.querySelectorAll('[data-p]');
     for (i = 0; i < pins.length; i++) pins[i].addEventListener('change', function () {
       var v = +this.value; if (!isFinite(v) || this.value === '') { projForm(); return; }

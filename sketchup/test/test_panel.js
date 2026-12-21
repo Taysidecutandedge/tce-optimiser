@@ -63,6 +63,16 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   await p.screenshot({ path: path.join(__dirname, 'panel-wall.png'), fullPage: true });
   await p.evaluate(() => TCEUI.select(null));
   if (await p.isHidden('#unitBox')) errs.push('unit box not back');
+  /* change boards on many units */
+  await p.evaluate(() => { window.__calls = []; document.getElementById('bulkBox').open = true; });
+  await p.fill('#bk_fmat', 'Egger W1000 Premium White'); await p.click('#bBulk');
+  let bc = (await p.evaluate(() => window.__calls)).find(c => c[0] === 'bulk_request');
+  if (!(bc && bc[1].changes.fmat === 'Egger W1000 Premium White' && !bc[1].all)) errs.push('bulk request');
+  const before = await p.evaluate(() => TCEUI._cur().W);
+  await p.evaluate(() => { window.__calls = []; TCEUI.bulk([{ pid: 3, name: 'Sink', c: Object.assign(TCB._blank('base'), { W: 1000, ft: 'door2', fmat: 'Egger H1145 Natural Bardolino Oak' }) }, { pid: 4, name: 'W', c: Object.assign(TCB._blank('wall'), { W: 600, ft: 'door2' }) }], { fmat: 'Egger W1000 Premium White' }); });
+  const bu = (await p.evaluate(() => window.__calls)).find(c => c[0] === 'bulk_update');
+  if (!(bu && bu[1].length === 2 && bu[1][0].pid === 3 && bu[1][0].c.W === 1000 && bu[1].every(x => x.c.fmat === 'Egger W1000 Premium White' && x.boxes.some(b => b.m === 'Egger W1000 Premium White')))) errs.push('bulk update payloads');
+  if ((await p.evaluate(() => TCEUI._cur().W)) !== before) errs.push('bulk changed the form');
   await p.click('#types button[data-t="wardrobe"]');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');

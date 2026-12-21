@@ -94,7 +94,7 @@ module Sketchup
     def initialize = (@items = [])
     def each(&b) = @items.each(&b)
     def add_group = (g = Group.new; @items << g; g)
-    def add_face(pts) = (f = Face.new(Geom::Vector3d.new(0, 0, -1)); @items << f; f)
+    def add_face(*pts) = (f = Face.new(Geom::Vector3d.new(0, 0, -1)); @items << f; f)
     def clear! = @items.clear
     def add_instance(d, t) = (i = ComponentInstance.new(d, t); @items << i; i)
     def add_dimension_linear(a, b, off) = (x = Dim.new(a, b, off); @items << x; x)
@@ -245,7 +245,7 @@ C.walls.last(4).each { |g| g.locked = false; Sketchup.active_model.entities.item
 C.add_opening(ws[0], { 'type' => 'window', 'at' => 1000, 'w' => 1200, 'h' => 1200, 'sill' => 1050 })
 blocks = ws[0].entities.items.size
 win = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Window' }
-ok blocks == 5 && win && win.entities.items.size == 7, "window: wall in 4 blocks round the hole + a real window (frame, mullion, glass, board)"
+ok blocks == 7 && win && win.entities.items.size == 7, "window: wall in 4 blocks round the hole + a real window (frame, mullion, glass, board)"
 ok win.entities.items.any? { |e| e.material&.name == 'TCE glass' }, 'window has glass'
 C.add_opening(ws[0], { 'type' => 'door', 'at' => 2300, 'w' => 600, 'h' => 2000 })
 door = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Door' }
@@ -329,4 +329,22 @@ ok sd.include?(560) && sd.include?(18) && sd.include?(598), "side depths #{sd.un
 ok m.entities.items.grep(Sketchup::ComponentInstance).all? { |e| e.layer && e.layer.name.start_with?('TCE units') }, 'units tagged by wall'
 ok C.toggle_walls == false && m.layers['TCE wall A'].visible? == false && m.layers['TCE floor'].visible? == false, 'Walls on/off hides walls and floor'
 ok C.toggle_walls == true, 'and shows them again'
+# skirting and coving, walls/dims on-off, change boards
+sk = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Skirting' }
+cv = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Coving' }
+ok sk && cv && sk.entities.items.size >= 1, 'walls get skirting and coving'
+C.save_project('coveH' => 0)
+ok ws[0].entities.items.none? { |e| e.is_a?(Sketchup::Group) && e.name == 'Coving' }, 'coving 0 = none, walls redrawn'
+$sel = [ws[2]]
+ok C.toggle_walls == :some && !m.layers['TCE wall C'].visible? && m.layers['TCE wall A'].visible?, 'Walls on/off with a wall selected hides just that wall'
+$sel = []
+ok C.toggle_walls == true && m.layers['TCE wall C'].visible?, 'with nothing selected it shows them all again'
+C.make_drawings
+ok C.toggle_dims == false && !m.layers['TCE plan dimensions'].visible?, 'Dimensions on/off hides dimensions'
+ok C.toggle_dims == true && m.layers['TCE plan dimensions'].visible?, 'and shows them'
+$js = []
+C.define_singleton_method(:js) { |code| $js << code }
+$sel = m.entities.items.grep(Sketchup::ComponentInstance)
+C.bulk_request('changes' => { 'fmat' => 'Egger W1000 Premium White' }, 'all' => false)
+ok $js.last.start_with?('TCEUI.bulk(') && $js.last.include?('W1000'), 'Change boards sends the selected units to the panel'
 puts 'tools stub: all ok'
