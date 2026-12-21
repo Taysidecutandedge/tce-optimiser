@@ -120,6 +120,16 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   if (ud.length || !/Add 105mm/.test(note)) errs.push('bad heights accepted');
   const six = await p.evaluate(() => { var c = Object.assign(TCB._blank('base'), { W: 600, ft: 'drawers', dn: 6, dsys: 'bb' }); return TCEP.boxes(c).boxes.filter(b => /drawer front/i.test(b.n)).length; });
   console.log('6 drawers:', six, 'fronts'); if (six !== 6) errs.push('6 drawers');
+  /* kicker follows the fronts unless set to carcass */
+  const km = await p.evaluate(() => { var c = Object.assign(TCB._blank('base'), { W: 600, ft: 'door1', mat: 'Egger W1000 Premium White', fmat: 'Egger U702 Cashmere Grey' });
+    var k1 = TCEP.boxes(c).boxes.find(b => /kicker/i.test(b.n)).m; c.kmat = 'carcass'; var k2 = TCEP.boxes(c).boxes.find(b => /kicker/i.test(b.n)).m; return [k1, k2]; });
+  console.log('kicker board:', km.join(' | ')); if (!(/U702/.test(km[0]) && /W1000/.test(km[1]))) errs.push('kicker colour');
+  /* Change boards on the selected unit: the unit form reloads with the new boards (force), not left stale */
+  await p.evaluate(() => { TCEUI.select({ name: 'Base unit', pid: 21, c: Object.assign(TCB._blank('base'), { W: 700, mat: 'Egger W1000 Premium White' }) }); TCEUI.select({ name: 'Base unit', pid: 21, force: true, c: Object.assign(TCB._blank('base'), { W: 700, mat: 'Egger H1181 Tobacco Halifax Oak' }) }); });
+  const mv2 = await p.inputValue('[data-k="mat"]'); console.log('after Change boards the form shows', mv2); if (!/H1181/.test(mv2)) errs.push('stale form after change boards');
+  await p.evaluate(() => { window.__calls = []; }); await p.fill('[data-k="mat"]', ''); await p.dispatchEvent('[data-k="mat"]', 'change'); await p.waitForTimeout(600);
+  const ue = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update'); const mv3 = await p.inputValue('[data-k="mat"]');
+  console.log('empty board box: updates', ue.length, 'box back to', mv3); if (ue.length || !/H1181/.test(mv3)) errs.push('empty board');
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
   await b.close(); process.exit(errs.length ? 1 : 0);
 })();

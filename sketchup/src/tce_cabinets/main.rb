@@ -121,6 +121,7 @@ module TCE
           n = 0
           guard('Change boards') { JSON.parse(j).each { |d| update(d); n += 1 } }
           js("TCEUI.bulkDone(#{n})")
+          send_selection(true) # the unit form shows the new boards (Rob 21 Dec: the two board boxes were fighting)
         end
         @dialog.add_action_callback('place_many') { |_c, j| guard('Fill') { place_many(JSON.parse(j)) } }
         @dialog.add_action_callback('tool') { |_c, j| guard('Tool') { start_tool(j.to_s.delete('"')) } }
@@ -287,7 +288,7 @@ module TCE
         model.commit_operation
       end
 
-      def send_selection
+      def send_selection(force = false)
         return unless @dialog && @dialog.visible?
         inst = selected_cabinet
         wall = inst ? nil : selected_wall
@@ -297,6 +298,7 @@ module TCE
           d = inst.definition
           info = { name: inst.name.to_s.empty? ? d.get_attribute(DICT, 'name') : inst.name,
                    c: JSON.parse(d.get_attribute(DICT, 'cab')), pid: inst.persistent_id }
+          info[:force] = true if force
           js("TCEUI.select(#{JSON.generate(info)})")
         else
           count = Sketchup.active_model ? Sketchup.active_model.selection.size : 0
@@ -370,6 +372,12 @@ module TCE
           return
         end
         model = Sketchup.active_model
+        # Opened the unit to click a part (e.g. the kicker): step back out before redrawing it, or SketchUp
+        # redraws the parts under the open edit and the unit jumps (Rob 21 Dec).
+        5.times do
+          break unless model.active_path && model.active_path.include?(inst)
+          model.close_active
+        end
         model.start_operation('TCE: update cabinet', true)
         inst.make_unique if inst.definition.count_instances > 1
         defn = inst.definition

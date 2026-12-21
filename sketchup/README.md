@@ -22,6 +22,9 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   dimensions), *Elevation A, B…* per wall with units (that wall and its units only; widths along the top and bottom,
   overall, heights up the side) and *Side A, B…* (carcass/door/worktop depths and heights). Walls, floor and units sit on
   tags per wall; *Walls on/off* hides all walls and the floor.
+- **v0.11.1:** kicker in the front colour by default (Kicker colour: Same as fronts / Carcass board); after Change
+  boards the unit form reloads so the two board boxes don't fight; an emptied board box is refused; editing a unit
+  while opened inside it (e.g. clicked the kicker) steps out first instead of redrawing under the open edit.
 - **v0.11:** drawers: up to 6, your own front heights top first ("139 283 283", or "139 139 *" where * takes what's
   left; they must add up to H-5 with 5mm gaps), runner length, soft close / push to open, Legrabox height and colour,
   who supplies. Paste all but size keeps each unit's own front heights.

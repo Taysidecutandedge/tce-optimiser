@@ -151,7 +151,7 @@
     show('fVoid', c.back === 'inset');
     show('fSetback', (+c.shelves || 0) > 0);
     show('fUpr', (c.type === 'base' || c.type === 'wall') && c.W > 600 && c.ft !== 'drawers');
-    show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0);
+    show('fLeg', c.type !== 'wall'); show('fPlinth', c.type !== 'wall' && c.leg > 0); show('fKmat', c.type !== 'wall' && c.leg > 0 && c.plinth !== 'no' && c.ft && c.ft !== 'none');
     show('fWz', c.type === 'wall'); show('fSink', c.type === 'base');
     var wr = c.type === 'wardrobe';
     show('fWr', wr); show('fIdr', wr && c.interior !== 'double'); show('fCeil', c.type === 'tall' || wr);
@@ -202,6 +202,7 @@
         return;
       }
     }
+    if ((k === 'mat' || k === 'fmat') && !String(v).trim()) { if (commit && cur[k]) { el.value = cur[k]; status('warn', 'Pick a board (type part of its name). Kept ' + esc(cur[k]) + '.'); } return; }
     if ((k === 'mat' || k === 'fmat') && I.eggerFix) v = I.eggerFix(v);
     cur[k] = v;
     if (k === 'mat') cur.bmat = v; /* backs match the carcass (Rob) */
@@ -282,7 +283,7 @@
       if (o && o.c) noteUsed(o.c);
       wallSel = null; show('wallBox', false); show('unitBox', true);
       if (o && o.c) {
-        var same = o.pid && o.pid === selPid;
+        var same = o.pid && o.pid === selPid && !o.force; /* force: Ruby changed it (Change boards, Paste, Swap hinge) */
         selPid = o.pid || null; selName = o.name;
         status('', 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.');
         $('bLeft').disabled = $('bRight').disabled = $('bApply').disabled = false;

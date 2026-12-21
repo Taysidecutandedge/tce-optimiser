@@ -258,7 +258,7 @@ window.TCB=(function(){
       P.push({n:'Blanking panel ('+cbs+', corner)',q:1,l:dH,w:R(W-cdw-3),th:fstyle==='shaker'?18:fth,m:fstyle==='shaker'?'18mm MR MDF (plain, to paint)':fmat,e:(fstyle==='shaker'||fstyle==='painted')?'-':fedge});}
     if(RBo&&rbDoorOn(c)&&ft!=='drawers'){var BD=rbBay(c);if(BD.l>100)P.push(sx({n:dName+' (robot bay, clear of the floor)',q:1,l:BD.l,w:w1,th:fth,m:fmat,e:fedge,_td:R((H-BD.top)*10)/10}));}
     var legH=c.leg;if(RBo&&c.rbFt!=='floor')P.push({n:'Levelling feet — edge-mount, inside the robot bay',q:4,l:'-',w:'-',th:'-',m:RB.lev+' · front and back of each gable · supply TBC',e:'-'});
-    if(legH>0&&ptype!=='wall'&&c.plinth!=='no'&&!RBo)P.push({n:'Kicker / plinth',q:1,l:R(W),w:R(legH),th:t,m:mat,e:'Long edges'});
+    if(legH>0&&ptype!=='wall'&&c.plinth!=='no'&&!RBo)P.push({n:'Kicker / plinth',q:1,l:R(W),w:R(legH),th:t,m:(c.kmat!=='carcass'&&c.ft&&c.ft!=='none'&&c.fmat)?c.fmat:mat,e:'Long edges'});
     var feetH=(legH>0&&ptype!=='wall')?legH:0;
     var ep=c.ep,epq=(ep==='both')?2:((ep==='left'||ep==='right')?1:0);
     var FN=finOf(c),CX=ceilX(c),CL=R(num(c.ceil));var SC=scrOf(c);if(epq>0)P.push({n:'End panel (decor)'+(CX?' — floor to ceiling, scribe round the coving at the back top':'')+(SC?' ('+SC+'mm over in length, 40 in depth, to scribe)':''),q:epq,l:CX?R(CL+SC):R(H+feetH+(feetH>0?SC:0)),w:R(D+40),th:FN.th,m:FN.m,e:FN.e});
