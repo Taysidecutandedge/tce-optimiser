@@ -12,7 +12,7 @@ module TCE
         'legH' => 150, 'baseH' => 720, 'baseD' => 560, 'wallH' => 720, 'wallD' => 300,
         'tallH' => 1970, 'tallD' => 560, 'wardH' => 2000, 'wardD' => 600, 'ceil' => 2400, 'wallT' => 100,
         'plinthSet' => 50, 'worktopT' => 38, 'worktopOver' => 20, 'cornerGap' => 30,
-        'skirtH' => 120, 'skirtT' => 18, 'coveH' => 100
+        'skirtH' => 120, 'skirtT' => 18, 'coveH' => 0
       }.freeze
 
       def project
@@ -183,6 +183,8 @@ module TCE
       def draw_trims(g, w, ops)
         pr = project
         sh = pr['skirtH'].to_f; st = pr['skirtT'].to_f; ch = pr['coveH'].to_f
+        sh = 0 if g.get_attribute(WALL, 'skirt') == 'off'
+        ch = 0 if g.get_attribute(WALL, 'cove') == 'off'
         len = w[:len].to_mm
         white = mat('TCE skirting', [246, 245, 240])
         if sh > 0 && st > 0
@@ -197,15 +199,41 @@ module TCE
         end
         return unless ch > 0 && len > 1
         ents = g.entities.add_group.tap { |x| x.name = 'Coving' }.entities
-        top = w[:h]
         up = Geom::Vector3d.new(0, 0, 1)
-        a = along(w[:s], up, top)
-        b = along(a, w[:n], mm(ch))
-        c = along(a, up, -mm(ch))
-        f = ents.add_face(a, b, c)
+        a = along(w[:s], up, w[:h])                          # ceiling/wall corner on the room face
+        ctr = along(along(a, w[:n], mm(ch)), up, -mm(ch))   # centre of the hollow, out in the room
+        pts = [a]
+        (0..8).each do |i|                                   # quarter-round hollow from the ceiling down to the wall
+          ang = Math::PI / 2 * i / 8.0
+          pts << along(along(ctr, w[:n], -mm(ch) * Math.sin(ang)), up, mm(ch) * Math.cos(ang))
+        end
+        f = ents.add_face(*pts)
         f.reverse! if f.normal.dot(w[:d]) < 0
         f.pushpull(w[:len])
         ents.each { |e| e.material = white if e.respond_to?(:material=) }
+      end
+
+      # Turn skirting or coving on/off for one wall (k = 'skirt' or 'cove').
+      def set_wall_trim(g, k, on)
+        Sketchup.active_model.start_operation('TCE: wall trims', true)
+        g.locked = false
+        g.set_attribute(WALL, k, on ? 'on' : 'off')
+        build_wall(g)
+        Sketchup.active_model.commit_operation
+      end
+
+      # Swap which side of these walls is the room: the line you drew stays the room face, the thickness
+      # goes to the other side, and skirting, coving and window boards move to the new room side.
+      def flip_walls(list)
+        return if list.empty?
+        Sketchup.active_model.start_operation('TCE: flip wall side', true)
+        list.each do |g|
+          g.locked = false
+          g.set_attribute(WALL, 'nx', -g.get_attribute(WALL, 'nx').to_f)
+          g.set_attribute(WALL, 'ny', -g.get_attribute(WALL, 'ny').to_f)
+          build_wall(g)
+        end
+        Sketchup.active_model.commit_operation
       end
 
       # Window: 70mm frame set in the middle of the wall, glass, and a window board on the room side.
@@ -279,10 +307,35 @@ module TCE
         Sketchup.active_model.commit_operation
       end
 
+      # Open run of walls (not closed): the room is on the inside of the bend, so set each wall's room side
+      # from the run's turn direction. A straight single run keeps what was drawn.
+      def orient_walls(ws)
+        at = ->(g, k) { g.get_attribute(WALL, k).to_f }
+        pts = ws.map { |g| [at.call(g, 'sx'), at.call(g, 'sy')] } + [[at.call(ws.last, 'ex'), at.call(ws.last, 'ey')]]
+        area = pts.each_with_index.sum { |(x0, y0), i| x1, y1 = pts[(i + 1) % pts.size]; x0 * y1 - x1 * y0 } / 2.0
+        return if area.abs < 1.0
+        Sketchup.active_model.start_operation('TCE: room side', true, false, true)
+        ws.each do |g|
+          dx = at.call(g, 'ex') - at.call(g, 'sx'); dy = at.call(g, 'ey') - at.call(g, 'sy')
+          len = Math.hypot(dx, dy)
+          next if len <= 0
+          nx, ny = area >= 0 ? [-dy / len, dx / len] : [dy / len, -dx / len]
+          next if nx.round == at.call(g, 'nx').round && ny.round == at.call(g, 'ny').round
+          g.locked = false
+          g.set_attribute(WALL, 'nx', nx.round)
+          g.set_attribute(WALL, 'ny', ny.round)
+          g.set_attribute(WALL, 'ext0', 0)
+          g.set_attribute(WALL, 'ext1', 0)
+          build_wall(g)
+        end
+        Sketchup.active_model.commit_operation
+      end
+
       def wall_info(g)
         w = wall_geom(g)
         { len: (w[:len].to_mm).round, h: (w[:h].to_mm).round, t: (w[:t].to_mm).round,
-          openings: openings_of(g), pid: g.persistent_id }
+          openings: openings_of(g), pid: g.persistent_id,
+          skirt: g.get_attribute(WALL, 'skirt') != 'off', cove: g.get_attribute(WALL, 'cove') != 'off' }
       end
     end
 
@@ -387,6 +440,12 @@ module TCE
       end
 
       def finish(view)
+        # Stopped without closing the room: still put the thickness, skirting and coving on the outside/inside
+        # the right way round, whichever way the walls were drawn (Rob, 21 Dec: coving came out on the outside).
+        if @made.size >= 2 && !@closed
+          TCE::Cabinets.orient_walls(@made)
+          @made = []
+        end
         Sketchup.active_model.select_tool(nil)
         view.invalidate
       end
@@ -425,6 +484,11 @@ module TCE
         model = Sketchup.active_model
         pr = TCE::Cabinets.project
         e = @start.offset(@dir, len)
+        # within 100mm of the first corner on a room of 3+ walls: close it exactly (typed lengths that are a bit out)
+        if @first && @made.size >= 2 && e.distance(@first) < 100.mm && @start.vector_to(@first).parallel?(@dir)
+          e = @first.clone
+          len = @start.distance(e)
+        end
         n = room_normal(@dir)
         model.start_operation('TCE: wall', true)
         g = TCE::Cabinets.add_wall(@start.x.to_mm, @start.y.to_mm, e.x.to_mm, e.y.to_mm, n.x.round, n.y.round, pr['ceil'], pr['wallT'])
@@ -441,6 +505,7 @@ module TCE
         @made << g
         if @first && e.distance(@first) < 1.mm && @made.size > 2 # room closed
           close_room(@made, pr['wallT'])
+          @closed = true
           finish(view)
           return
         end

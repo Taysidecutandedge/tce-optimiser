@@ -96,6 +96,11 @@ module TCE
           sub.add_separator unless cabs.empty?
           act.call('Windows, doors, pipe boxes...') { show_panel }
           act.call(wl.size == 1 ? 'Hide this wall' : "Hide these #{wl.size} walls") { hide_selected_walls }
+          act.call('Swap room side (thickness, skirting, coving)') { flip_walls(wl) }
+          sk = wl.all? { |g| g.get_attribute(WALL, 'skirt') != 'off' }
+          cv = wl.all? { |g| g.get_attribute(WALL, 'cove') != 'off' }
+          act.call(sk ? 'Skirting off on this wall' : 'Skirting on') { wl.each { |g| set_wall_trim(g, 'skirt', !sk) } }
+          act.call(cv ? 'Coving off on this wall' : 'Coving on') { wl.each { |g| set_wall_trim(g, 'cove', !cv) } }
         end
         act.call('Show all walls') { show_all_walls } if walls.any?
       end

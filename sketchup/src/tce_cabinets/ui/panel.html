@@ -70,7 +70,7 @@
     <div class="row"><label>Legs<input data-p="legH" type="number"></label><label>Kicker back from door face<input data-p="plinthSet" type="number"></label></div>
     <div class="row"><label>Base H<input data-p="baseH" type="number"></label><label>Base D<input data-p="baseD" type="number"></label><label>Wall H<input data-p="wallH" type="number"></label><label>Wall D<input data-p="wallD" type="number"></label></div>
     <div class="row"><label>Tall H<input data-p="tallH" type="number"></label><label>Tall D<input data-p="tallD" type="number"></label><label>Wardrobe H<input data-p="wardH" type="number"></label><label>Wardrobe D<input data-p="wardD" type="number"></label></div>
-    <div class="row"><label>Skirting height<input data-p="skirtH" type="number"></label><label>Skirting thick<input data-p="skirtT" type="number"></label><label>Coving (0 = none)<input data-p="coveH" type="number"></label></div>
+    <div class="row"><label>Skirting height<input data-p="skirtH" type="number"></label><label>Skirting thick<input data-p="skirtT" type="number"></label><label>Coving size (0 = none)<input data-p="coveH" type="number"></label></div>
     <p class="note" id="wzNote"></p>
     <p class="note">These are the starting sizes for new units in this model. You can still change any unit.</p>
   </details>
@@ -92,6 +92,9 @@
   <div id="wallBox" class="hide">
     <h3>Wall</h3>
     <p class="note" id="wallInfo"></p>
+    <div class="row"><label><input type="checkbox" id="wSkirt"> Skirting on this wall</label><label><input type="checkbox" id="wCove"> Coving on this wall</label></div>
+    <p class="note">Coving size is in Room &amp; project settings (0 = no coving anywhere).</p>
+    <button id="bFlipW" title="The thickness, skirting and coving go to the other side of this wall">Swap room side</button>
     <div id="opList"></div>
     <div class="row">
       <label>Add<select id="opType"><option value="window">Window</option><option value="door">Door</option><option value="pipebox">Pipe box</option><option value="bulkhead">Bulkhead</option></select></label>
@@ -202,6 +205,7 @@
 </main>
 <footer>
   <button id="bLeft" disabled title="New unit tight up against the left of the selected one">◀ Add left</button>
+  <button class="pri" id="bApply" disabled title="Apply the changes to the selected unit (Enter in a box does the same)">Update unit</button>
   <button class="pri" id="bPlace" title="New unit that follows the mouse: click to drop it">Place</button>
   <button id="bRight" disabled title="New unit tight up against the right of the selected one">Add right ▶</button>
   <button id="bExport" title="Cutlist of every TCE unit in the model">Export</button>

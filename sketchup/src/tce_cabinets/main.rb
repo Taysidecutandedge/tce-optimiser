@@ -104,6 +104,12 @@ module TCE
         @dialog.add_action_callback('save_project') do |_c, j|
           guard('Project settings') { save_project(JSON.parse(j)); js("TCEUI.project(#{JSON.generate(project)})") }
         end
+        @dialog.add_action_callback('wall_trim') do |_c, j|
+          guard('Wall trims') { d = JSON.parse(j); g = wall_by_pid(d['pid']); set_wall_trim(g, d['k'], d['on']) if g; send_selection }
+        end
+        @dialog.add_action_callback('flip_wall') do |_c, j|
+          guard('Swap room side') { d = JSON.parse(j); g = wall_by_pid(d['pid']); flip_walls([g]) if g; send_selection }
+        end
         @dialog.add_action_callback('add_opening') do |_c, j|
           guard('Add opening') { d = JSON.parse(j); g = wall_by_pid(d['pid']); add_opening(g, d['o']) if g; send_selection }
         end
@@ -341,6 +347,11 @@ module TCE
         inst ||= selected_cabinet
         unless inst
           UI.messagebox('Select a TCE cabinet first (click it once).')
+          return
+        end
+        c = data['c']
+        if Array(data['boxes']).empty? || (c && %w[W H D].any? { |k| c.key?(k) && c[k].to_f <= 0 })
+          Sketchup.status_text = 'TCE: not updated, the unit needs a width, height and depth.'
           return
         end
         model = Sketchup.active_model

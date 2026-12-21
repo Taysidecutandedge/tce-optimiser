@@ -6,7 +6,7 @@
   var EXTRA = { range: '', wz: 1400 }; /* plugin-only fields on top of the website unit */
   /* Project settings (Rob, 18 Dec): wall unit tops in line with the talls, kicker 50 back from the door face */
   var PROJ = { legH: 150, baseH: 720, baseD: 560, wallH: 720, wallD: 300, tallH: 1970, tallD: 560, wardH: 2000, wardD: 600,
-    ceil: 2400, wallT: 100, plinthSet: 50, worktopT: 38, worktopOver: 20, cornerGap: 30, skirtH: 120, skirtT: 18, coveH: 100 };
+    ceil: 2400, wallT: 100, plinthSet: 50, worktopT: 38, worktopOver: 20, cornerGap: 30, skirtH: 120, skirtT: 18, coveH: 0 };
   var wallSel = null;
 
   function $(id) { return document.getElementById(id); }
@@ -41,6 +41,7 @@
   }
   function wallForm(w) {
     $('wallInfo').innerHTML = 'Wall <b>' + w.len + '</b> long, ' + w.h + ' high, ' + w.t + ' thick. Openings measure from the wall\'s start corner (the end you clicked first).';
+    $('wSkirt').checked = w.skirt !== false; $('wCove').checked = w.cove !== false;
     $('opList').innerHTML = (w.openings || []).map(function (o, i) {
       var s = OPN[o.type] + ' ' + o.w + ' wide at ' + o.at + (o.type === 'window' ? ', sill ' + o.sill : '') + (o.h ? ', ' + (o.type === 'bulkhead' ? 'drop ' : '') + o.h + ' high' : '') + (o.d ? ', ' + o.d + ' deep' : '');
       return '<div class="op">' + esc(s) + ' <button data-i="' + i + '" title="Remove">✕</button></div>';
@@ -105,26 +106,43 @@
     show('fFw', c.fil !== 'none');
   }
   var NUM = { W: 1, H: 1, D: 1, t: 1, bt: 1, void: 1, shelves: 1, setback: 1, upr: 1, leg: 1, wz: 1, dn: 1, fw: 1, ceil: 1, idr: 1, idrH: 1, cdw: 1 };
-  function fromInput(el) {
+  var SIZE = { W: 1, H: 1, D: 1 };
+  /* commit = Enter / Tab / leaving the box (or a dropdown): the unit in SketchUp changes.
+     While typing (commit false) only the preview changes, and an empty or 0 size is ignored (v0.10.1:
+     clearing the width box used to update the unit to nothing, which looked like it deleted it). */
+  function fromInput(el, commit) {
     var k = el.getAttribute('data-k'), v = el.value;
-    if (NUM[k]) v = parseFloat(v) || 0;
+    if (NUM[k]) {
+      v = parseFloat(v);
+      if (isNaN(v) || (SIZE[k] && !(v > 0))) {
+        if (commit) { el.value = cur[k]; status('warn', 'Type a size bigger than 0. Kept ' + cur[k] + '.'); }
+        return;
+      }
+    }
     if ((k === 'mat' || k === 'fmat') && I.eggerFix) v = I.eggerFix(v);
     cur[k] = v;
     if (k === 'mat') cur.bmat = v; /* backs match the carcass (Rob) */
     if (k === 't') cur.bt = v;
     if (k === 'W' && !(cur.W > 600)) cur.upr = 0;
-    vis(); render(); changed();
+    vis(); render();
+    if (commit) changed(); else if (selPid) status('', 'Editing <b>' + esc(selName) + '</b>: press Enter or <b>Update unit</b> to apply.');
   }
   /* v0.2: changes go straight onto the selected cabinet (Rob: clicking a unit loaded it but it looked like it couldn't be edited) */
   function changed() {
     if (!selPid) return;
     clearTimeout(liveT);
     status('', 'Editing <b>' + esc(selName) + '</b>: updating…');
-    liveT = setTimeout(function () {
+    liveT = setTimeout(apply, 450);
+  }
+  function apply() {
+    clearTimeout(liveT);
+    if (!selPid) return;
+    if (!(cur.W > 0 && cur.H > 0 && cur.D > 0)) { status('warn', 'Type a width, height and depth first.'); return; }
+    {
       var p = payload(); p.pid = selPid; selName = p.name; call('update', p);
       clearTimeout(ackT);
       ackT = setTimeout(function () { status('warn', 'Didn\'t update. If this keeps happening, restart SketchUp and check Window > Ruby Console.'); }, 4000);
-    }, 450);
+    }
   }
 
   /* ---------- preview ---------- */
@@ -181,17 +199,17 @@
         var same = o.pid && o.pid === selPid;
         selPid = o.pid || null; selName = o.name;
         status('', 'Editing <b>' + esc(o.name) + '</b>: changes go straight onto it. <b>Add left / right</b> puts a new unit tight up against it.');
-        $('bLeft').disabled = $('bRight').disabled = false;
+        $('bLeft').disabled = $('bRight').disabled = $('bApply').disabled = false;
         if (!same) { cur = Object.assign(blank(o.c.type || 'base'), o.c); toForm(); render(); } /* don't reload the form under the user's fingers */
       } else {
-        clearTimeout(liveT); selPid = null; selName = null; $('bLeft').disabled = $('bRight').disabled = true;
+        clearTimeout(liveT); selPid = null; selName = null; $('bLeft').disabled = $('bRight').disabled = $('bApply').disabled = true;
         status('', o && o.count ? 'Selection is not a TCE cabinet.' : 'Nothing selected. Build a cabinet and press <b>Place</b>.');
       }
     },
     /* a TCE wall is selected: show its openings */
     selectWall: function (w) {
       clearTimeout(liveT); selPid = null; wallSel = w;
-      $('bLeft').disabled = $('bRight').disabled = true;
+      $('bLeft').disabled = $('bRight').disabled = $('bApply').disabled = true;
       status('', 'Wall selected: add windows, doors, pipe boxes and bulkheads below.');
       show('wallBox', true); show('unitBox', false); wallForm(w);
     },
@@ -255,13 +273,14 @@
       toForm(); render(); changed();
     };
     var ins = document.querySelectorAll('[data-k]');
-    for (var i = 0; i < ins.length; i++) { ins[i].addEventListener('change', function () { fromInput(this); }); ins[i].addEventListener('input', function () { if (this.type === 'number') fromInput(this); }); }
+    for (var i = 0; i < ins.length; i++) { ins[i].addEventListener('change', function () { fromInput(this, true); }); ins[i].addEventListener('input', function () { if (this.type === 'number') fromInput(this, false); }); }
     $('bPlace').onclick = function () { call('place', payload()); };
     $('bLeft').onclick = function () { var p = payload(); p.side = 'left'; call('place', p); };
     $('bRight').onclick = function () { var p = payload(); p.side = 'right'; call('place', p); };
     $('bExport').onclick = function () { call('export_request', {}); };
     $('bWalls').onclick = function () { call('tool', 'walls'); };
     $('bMove').onclick = function () { call('tool', 'move'); };
+    $('bApply').onclick = function () { var a = document.activeElement; if (a && a.getAttribute && a.getAttribute('data-k')) fromInput(a, false); apply(); };
     $('bUpd').onclick = function (e) { e.preventDefault(); call('tool', 'update'); };
     $('bDrw').onclick = function () { call('tool', 'drawings'); };
     $('bWtog').onclick = function () { call('tool', 'walls_toggle'); };
@@ -289,6 +308,10 @@
       if (!(o.w > 0)) return;
       call('add_opening', { pid: wallSel.pid, o: o });
     };
+    ['wSkirt', 'wCove'].forEach(function (id) {
+      $(id).onchange = function () { if (wallSel) call('wall_trim', { pid: wallSel.pid, k: id === 'wSkirt' ? 'skirt' : 'cove', on: this.checked }); };
+    });
+    $('bFlipW').onclick = function () { if (wallSel) call('flip_wall', { pid: wallSel.pid }); };
     $('opList').onclick = function (e) {
       var i = e.target.getAttribute && e.target.getAttribute('data-i'); if (i == null || !wallSel) return;
       call('remove_opening', { pid: wallSel.pid, i: +i });

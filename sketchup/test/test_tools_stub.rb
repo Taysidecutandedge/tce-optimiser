@@ -221,9 +221,34 @@ cwalls = C.walls.last(4)
 g = C.wall_geom(cwalls[0]) # runs +Y along x=10000; room is +X
 ok cwalls.size == 4 && near(g[:n].x, 1, 0.01), 'clockwise room: thickness flipped to the outside'
 cwalls.each { |w| m.entities.items.delete(w) }
+# clockwise again, last length typed 40mm short: still closes the room (and flips the thickness out)
+cw = C::WallTool.new
+m.select_tool(cw)
+cw.onLButtonDown(0, 10000, 0, V)
+cw.onMouseMove(0, 10000, 900, V); cw.onUserText('2000', V)
+cw.onMouseMove(0, 11500, 2000, V); cw.onUserText('3000', V)
+cw.onMouseMove(0, 13000, 1000, V); cw.onUserText('2000', V)
+cw.onMouseMove(0, 11000, 0, V); cw.onUserText('2960', V)
+cwalls = C.walls.last(4)
+ok near(C.wall_geom(cwalls[0])[:n].x, 1, 0.01) && near(C.wall_geom(cwalls[3])[:e].x.to_mm, 10000, 0.5), 'a last wall typed a bit short still closes the room the right way round'
+cwalls.each { |w| m.entities.items.delete(w) }
+# clockwise U of 3 walls, then Esc (room not closed): thickness, skirting and coving still go the right way
+cw = C::WallTool.new
+m.select_tool(cw)
+cw.onLButtonDown(0, 10000, 0, V)
+cw.onMouseMove(0, 10000, 900, V); cw.onUserText('2000', V)
+cw.onMouseMove(0, 11500, 2000, V); cw.onUserText('3000', V)
+cw.onMouseMove(0, 13000, 1000, V); cw.onUserText('2000', V)
+cw.onCancel(0, V)
+cwalls = C.walls.last(3)
+ok near(C.wall_geom(cwalls[0])[:n].x, 1, 0.01) && near(C.wall_geom(cwalls[1])[:n].y, -1, 0.01), 'open run stopped with Esc: room side is inside the bend'
+C.flip_walls([cwalls[0]])
+ok near(C.wall_geom(cwalls[0])[:n].x, -1, 0.01), 'Swap room side flips one wall'
+cwalls.each { |w| m.entities.items.delete(w) }
 
 ok C.project['wallT'] == 100 && C.project['cornerGap'] == 30, 'project defaults'
-C.save_project('ceil' => 2500, 'junk' => 5, 'wallT' => 'x')
+ok C.project['coveH'] == 0, 'coving off by default'
+C.save_project('ceil' => 2500, 'junk' => 5, 'wallT' => 'x', 'coveH' => 100)
 ok C.project['ceil'] == 2500 && C.project['wallT'] == 100 && !C.project.key?('junk'), 'project save keeps only known numbers'
 
 # walls tool: room 3000 x 2000, drawn anticlockwise from 0,0 (room on the left = inside)
@@ -351,6 +376,10 @@ ok C.toggle_walls == true, 'and shows them again'
 sk = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Skirting' }
 cv = ws[0].entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Coving' }
 ok sk && cv && sk.entities.items.size >= 1, 'walls get skirting and coving'
+C.set_wall_trim(ws[0], 'cove', false)
+ok ws[0].entities.items.none? { |e| e.is_a?(Sketchup::Group) && e.name == 'Coving' } && ws[1].entities.items.any? { |e| e.is_a?(Sketchup::Group) && e.name == 'Coving' }, 'coving off on one wall only'
+ok C.wall_info(ws[0])[:cove] == false && C.wall_info(ws[0])[:skirt] == true, 'wall panel sees the per-wall trims'
+C.set_wall_trim(ws[0], 'cove', true)
 C.save_project('coveH' => 0)
 ok ws[0].entities.items.none? { |e| e.is_a?(Sketchup::Group) && e.name == 'Coving' }, 'coving 0 = none, walls redrawn'
 $sel = [ws[2]]
