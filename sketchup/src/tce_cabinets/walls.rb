@@ -11,7 +11,8 @@ module TCE
       PROJECT_DEFAULTS = {
         'legH' => 150, 'baseH' => 720, 'baseD' => 560, 'wallH' => 720, 'wallD' => 300,
         'tallH' => 1970, 'tallD' => 560, 'wardH' => 2000, 'wardD' => 600, 'ceil' => 2400, 'wallT' => 100,
-        'plinthSet' => 50, 'worktopT' => 38, 'worktopOver' => 20, 'cornerGap' => 30
+        'plinthSet' => 50, 'worktopT' => 38, 'worktopOver' => 20, 'cornerGap' => 30,
+        'skirtH' => 120, 'skirtT' => 18, 'coveH' => 100
       }.freeze
 
       def project
@@ -25,7 +26,10 @@ module TCE
         clean = {}
         PROJECT_DEFAULTS.each_key { |k| clean[k] = h[k].to_f if h.key?(k) && h[k].to_s =~ /\A-?\d+(\.\d+)?\z/ }
         model.start_operation('TCE: project settings', true)
-        model.set_attribute('tce_project', 'json', JSON.generate(project.merge(clean)))
+        before = project
+        model.set_attribute('tce_project', 'json', JSON.generate(before.merge(clean)))
+        # skirting / coving sizes changed: redraw the walls
+        walls.each { |g| build_wall(g) } if %w[skirtH skirtT coveH].any? { |k| clean.key?(k) && clean[k] != before[k].to_f }
         model.commit_operation
       end
 
@@ -142,6 +146,7 @@ module TCE
           next if wd <= 0 || hh <= 0
           o['type'] == 'door' ? draw_door(g, w, a, wd, z0, hh, o) : draw_window(g, w, a, wd, z0, hh)
         end
+        draw_trims(g, w, ops)
         # boxed-in bits stand on the room side
         ops.each do |o|
           case o['type']
@@ -172,6 +177,35 @@ module TCE
         out = w[:n].reverse
         o = along(along(along(w[:s], w[:d], mm(u)), out, mm(y)), up, mm(z))
         obox(ents, o, vec(w[:d], mm(du)), vec(out, mm(dy)), vec(up, mm(dz))).material = m
+      end
+
+      # Skirting along the room face (stopping at doors) and coving along the top (project sizes; 0 = none).
+      def draw_trims(g, w, ops)
+        pr = project
+        sh = pr['skirtH'].to_f; st = pr['skirtT'].to_f; ch = pr['coveH'].to_f
+        len = w[:len].to_mm
+        white = mat('TCE skirting', [246, 245, 240])
+        if sh > 0 && st > 0
+          ents = g.entities.add_group.tap { |x| x.name = 'Skirting' }.entities
+          doors = ops.select { |o| o['type'] == 'door' }.map { |o| [o['at'].to_f, o['at'].to_f + o['w'].to_f] }
+          cuts = ([0.0, len] + doors.flatten).map { |v| v.clamp(0.0, len) }.uniq.sort
+          cuts.each_cons(2) do |u0, u1|
+            mid = (u0 + u1) / 2
+            next if doors.any? { |a, b| mid > a && mid < b } || u1 - u0 < 1
+            wbox(ents, w, u0, -st, 0, u1 - u0, st, sh, white)
+          end
+        end
+        return unless ch > 0 && len > 1
+        ents = g.entities.add_group.tap { |x| x.name = 'Coving' }.entities
+        top = w[:h]
+        up = Geom::Vector3d.new(0, 0, 1)
+        a = along(w[:s], up, top)
+        b = along(a, w[:n], mm(ch))
+        c = along(a, up, -mm(ch))
+        f = ents.add_face(a, b, c)
+        f.reverse! if f.normal.dot(w[:d]) < 0
+        f.pushpull(w[:len])
+        ents.each { |e| e.material = white if e.respond_to?(:material=) }
       end
 
       # Window: 70mm frame set in the middle of the wall, glass, and a window board on the room side.

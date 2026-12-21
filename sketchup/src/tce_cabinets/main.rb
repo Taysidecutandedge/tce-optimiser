@@ -110,6 +110,12 @@ module TCE
         @dialog.add_action_callback('remove_opening') do |_c, j|
           guard('Remove opening') { d = JSON.parse(j); g = wall_by_pid(d['pid']); remove_opening(g, d['i'].to_i) if g; send_selection }
         end
+        @dialog.add_action_callback('bulk_request') { |_c, j| guard('Change boards') { bulk_request(JSON.parse(j)) } }
+        @dialog.add_action_callback('bulk_update') do |_c, j|
+          n = 0
+          guard('Change boards') { JSON.parse(j).each { |d| update(d); n += 1 } }
+          js("TCEUI.bulkDone(#{n})")
+        end
         @dialog.add_action_callback('tool') { |_c, j| guard('Tool') { start_tool(j.to_s.delete('"')) } }
         @dialog.set_on_closed { detach_observer }
         @dialog.show
@@ -206,7 +212,10 @@ module TCE
           UI.messagebox("TCE drawings: Plan, plus an Elevation and a Side scene for #{n} wall run#{n == 1 ? '' : 's'}.\n\nClick the scene tabs along the top of the drawing to switch views. Press Drawings again after changes. In LayOut, File > Send to LayOut and pick these scenes for approval drawings.") if n
         when 'walls_toggle'
           on = toggle_walls
-          Sketchup.status_text = on ? 'Walls shown' : 'Walls hidden (Walls on/off again to show them)' unless on.nil?
+          Sketchup.status_text = { some: 'Selected walls hidden. Walls on/off with nothing selected shows them all again.', true => 'Walls shown', false => 'Walls hidden (Walls on/off again to show them)' }[on].to_s
+        when 'dims_toggle'
+          on = toggle_dims
+          Sketchup.status_text = on ? 'Dimensions shown' : 'Dimensions hidden' unless on.nil?
         when 'dims'
           n = dimension_room
           Sketchup.status_text = "TCE dimensions: #{n} units dimensioned. Tags 'TCE plan dimensions' and 'TCE heights' switch them on/off." if n
@@ -218,6 +227,24 @@ module TCE
             UI.messagebox('Click a TCE unit first, then Move unit picks it up so it snaps to walls and units again.')
           end
         end
+      end
+
+      # Change boards: the panel works out each unit's parts with the new boards, then sends them back.
+      def bulk_request(d)
+        model = Sketchup.active_model
+        list = if d['all']
+                 model.active_entities.grep(Sketchup::ComponentInstance).select { |e| cabinet?(e) }
+               else
+                 model.selection.to_a.grep(Sketchup::ComponentInstance).select { |e| cabinet?(e) }
+               end
+        if list.empty?
+          UI.messagebox(d['all'] ? 'There are no TCE units in this model yet.' : 'Select the units to change first (click, or Ctrl+click for several, or drag a box round them).')
+          return
+        end
+        items = list.map do |e|
+          { pid: e.persistent_id, name: e.definition.get_attribute(DICT, 'label') || e.definition.name, c: JSON.parse(e.definition.get_attribute(DICT, 'cab')) }
+        end
+        js("TCEUI.bulk(#{JSON.generate(items)}, #{JSON.generate(d['changes'] || {})})")
       end
 
       # A cabinet definition that never got placed (Esc while placing).
@@ -554,6 +581,7 @@ module TCE
       move = make.call('Move unit', 'move', 'Pick up the selected unit: it snaps to walls, units and corner gaps again') { TCE::Cabinets.guard('Move') { TCE::Cabinets.start_tool('move') } }
       dims = make.call('Dimension the room', 'dims', 'Plan dimensions for every wall run (wall, units, gaps, windows/doors) and heights up each wall. Click again after changes to redo them') { TCE::Cabinets.guard('Dimensions') { TCE::Cabinets.start_tool('dims') } }
       drw = make.call('Drawings (plan, elevations, sides)', 'drawings', 'Makes scenes: Plan, an Elevation for each wall with units, and Side views, all dimensioned and flat for LayOut') { TCE::Cabinets.guard('Drawings') { TCE::Cabinets.start_tool('drawings') } }
+      dtog = make.call('Dimensions on/off', 'dims_toggle', 'Hide or show the dimensions') { TCE::Cabinets.guard('Dimensions on/off') { TCE::Cabinets.start_tool('dims_toggle') } }
       wtog = make.call('Walls on/off', 'walls_toggle', 'Hide or show all the walls and the floor') { TCE::Cabinets.guard('Walls on/off') { TCE::Cabinets.start_tool('walls_toggle') } }
       exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
         TCE::Cabinets.show_panel
@@ -574,6 +602,7 @@ module TCE
       menu.add_item('Reload TCE Cabinets (no restart)') { TCE::Cabinets.guard('Reload') { TCE::Cabinets.reload! } }
       menu.add_separator
       menu.add_item(drw)
+      menu.add_item(dtog)
       menu.add_item(dims)
       menu.add_item(exp)
 
@@ -590,6 +619,7 @@ module TCE
       tb.add_item(right)
       tb.add_separator
       tb.add_item(drw)
+      tb.add_item(dtog)
       tb.add_item(exp)
       tb.restore
       file_loaded(__FILE__)

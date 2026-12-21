@@ -61,13 +61,29 @@
       <button id="bMove" title="Pick up the selected unit so it snaps to walls and units again">Move unit</button>
       <button id="bWtog" title="Hide or show all the walls and the floor">Walls on/off</button></div>
     <div class="tools"><button id="bDrw" title="Scenes: Plan, an Elevation for each wall with units, Side views. All dimensioned and flat, ready for LayOut">Drawings</button>
-      <button id="bDims" title="Plan dimensions only">Plan dimensions</button></div>
+      <button id="bDtog" title="Hide or show the dimensions">Dimensions on/off</button></div>
+
     <div class="row"><label>Ceiling<input data-p="ceil" type="number"></label><label>Wall thickness<input data-p="wallT" type="number"></label><label>Corner gap<input data-p="cornerGap" type="number"></label></div>
     <div class="row"><label>Legs<input data-p="legH" type="number"></label><label>Kicker back from door face<input data-p="plinthSet" type="number"></label></div>
     <div class="row"><label>Base H<input data-p="baseH" type="number"></label><label>Base D<input data-p="baseD" type="number"></label><label>Wall H<input data-p="wallH" type="number"></label><label>Wall D<input data-p="wallD" type="number"></label></div>
     <div class="row"><label>Tall H<input data-p="tallH" type="number"></label><label>Tall D<input data-p="tallD" type="number"></label><label>Wardrobe H<input data-p="wardH" type="number"></label><label>Wardrobe D<input data-p="wardD" type="number"></label></div>
+    <div class="row"><label>Skirting height<input data-p="skirtH" type="number"></label><label>Skirting thick<input data-p="skirtT" type="number"></label><label>Coving (0 = none)<input data-p="coveH" type="number"></label></div>
     <p class="note" id="wzNote"></p>
     <p class="note">These are the starting sizes for new units in this model. You can still change any unit.</p>
+  </details>
+
+  <details class="room" id="bulkBox">
+    <summary>Change boards on many units</summary>
+    <p class="note">Select the units first (Ctrl+click or drag a box), or tick All units. Leave a box empty to keep what each unit has.</p>
+    <div class="row"><label>Carcass board<input id="bk_mat" list="boards" placeholder="(keep)"></label></div>
+    <div class="row"><label>Front board / colour<input id="bk_fmat" list="boards" placeholder="(keep)"></label></div>
+    <div class="row">
+      <label>Front style<select id="bk_fstyle"><option value="">(keep)</option><option value="mfc">Egger slab</option><option value="painted">Painted slab</option><option value="shaker">Painted shaker</option></select></label>
+      <label>Handles<select id="bk_hdl"><option value="">(keep)</option><option value="handles">Handles</option><option value="push">Push to open</option><option value="gola">Gola rail</option><option value="notch">Finger notch (CNC)</option><option value="jpull">J-pull (CNC)</option><option value="chamfer">Chamfer pull (CNC)</option></select></label>
+    </div>
+    <div class="row"><label style="text-transform:none"><input type="checkbox" id="bk_all" style="width:auto"> All units in the model</label></div>
+    <div class="tools"><button id="bBulk">Apply</button></div>
+    <p class="note" id="bkNote"></p>
   </details>
 
   <div id="wallBox" class="hide">

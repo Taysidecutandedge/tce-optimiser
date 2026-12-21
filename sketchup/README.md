@@ -22,6 +22,9 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   dimensions), *Elevation A, B…* per wall with units (that wall and its units only; widths along the top and bottom,
   overall, heights up the side) and *Side A, B…* (carcass/door/worktop depths and heights). Walls, floor and units sit on
   tags per wall; *Walls on/off* hides all walls and the floor.
+- **v0.8:** skirting (120×18) and coving (100) on every wall (Room settings, 0 = none); Walls on/off hides the selected
+  walls (all if none selected); Dimensions on/off; *Change boards on many units* (carcass board, front board, front style,
+  handles) for the selected units or all units.
 - **Project settings (v0.5)** saved in the model: default heights/depths per unit type, legs, kicker set back from the door
   face, ceiling, wall thickness, corner gap. Wall units sit at legs + tall height - wall height so their tops line up with the talls.
 - **Snap together.** With a cabinet selected, *Add left* / *Add right* puts a new unit tight up against it (end panels and fillers allowed for).

@@ -34,13 +34,28 @@ module TCE
         Sketchup.active_model.layers.to_a.select { |l| l.name.start_with?('TCE ') }
       end
 
-      # Walls on/off (all walls and the floor).
+      # Walls on/off: hides the selected walls; with no wall selected, hides or shows them all (and the floor).
       def toggle_walls
         tag_walls
+        sel = Sketchup.active_model.selection.to_a.select { |e| wall?(e) }
+        unless sel.empty?
+          sel.each { |g| g.layer.visible = false if g.layer }
+          Sketchup.active_model.selection.clear
+          return :some
+        end
         ls = tce_tags.select { |l| l.name.start_with?('TCE wall ') || l.name == 'TCE floor' }
         return if ls.empty?
         on = !ls.all?(&:visible?)
         ls.each { |l| l.visible = on }
+        on
+      end
+
+      # Dimensions on/off: plan dimensions (elevation and side dimensions show in their own scenes).
+      def toggle_dims
+        ls = tce_tags.select { |l| l.name == 'TCE plan dimensions' || l.name.start_with?('TCE elevation ', 'TCE side ') || l.name == 'TCE heights' }
+        return if ls.empty?
+        on = !ls.any?(&:visible?)
+        ls.each { |l| l.visible = on && !l.name.start_with?('TCE elevation ', 'TCE side ') }
         on
       end
 
