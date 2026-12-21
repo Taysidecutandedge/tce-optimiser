@@ -6,7 +6,7 @@
 module TCE
   module Cabinets
     class PlaceTool
-      SNAP = 60.mm     # how close before it clicks to something
+      SNAP = 100.mm     # how close before it clicks to something
       WALL_REACH = 900.mm
 
       # defn: the cabinet definition to place. inst: an existing instance to move (nil = new one).
@@ -64,6 +64,8 @@ module TCE
           el: mm(TCE::Cabinets.extra(c, 'left')), er: mm(TCE::Cabinets.extra(c, 'right')), type: c['type'] }
       end
 
+      # The wall face the mouse is in front of. Either face of a wall works: if the mouse is on the far
+      # side (walls drawn the other way round, or a unit on the outside of a wall) the unit goes on that face.
       def nearest_wall(p)
         best = nil
         TCE::Cabinets.walls.each do |g|
@@ -71,10 +73,17 @@ module TCE
           next if w[:len] <= 0
           v = w[:s].vector_to(p)
           u = v.dot(w[:d])
-          next if u < -SNAP || u > w[:len] + SNAP
-          dist = v.dot(w[:n]) # how far into the room
+          next if u < -WALL_REACH / 2 || u > w[:len] + WALL_REACH / 2
+          dist = v.dot(w[:n]) # in front of the face drawn
+          if dist > -w[:t] / 2
+            face = w
+          else # behind it: use the other face
+            dist = -(dist + w[:t])
+            o = TCE::Cabinets.along(w[:s], w[:n].reverse, w[:t])
+            face = w.merge(s: o, n: w[:n].reverse)
+          end
           next if dist < -w[:t] || dist > WALL_REACH
-          best = [dist.abs, w] if best.nil? || dist.abs < best[0]
+          best = [dist.abs, face] if best.nil? || dist.abs < best[0]
         end
         best && best[1]
       end
@@ -91,12 +100,12 @@ module TCE
           # unit's left/right along its own X, measured from the wall start
           a = (@wall[:s].vector_to(p)).dot(xv) - @w / 2
           a = snap_along(a, xv, yv)
-          foot = @wall[:s].offset(xv, a)
-          origin = foot.offset(n, @d)
+          foot = TCE::Cabinets.along(@wall[:s], xv, a)
+          origin = TCE::Cabinets.along(foot, n, @d)
           @axes = [xv, yv]
         else
           xv, yv = @axes
-          origin = p.offset(xv, -@w / 2).offset(yv, -@d / 2)
+          origin = TCE::Cabinets.along(TCE::Cabinets.along(p, xv, -@w / 2), yv, -@d / 2)
           origin = snap_free(origin, xv, yv)
         end
         @tr = Geom::Transformation.axes(origin, xv, yv, Geom::Vector3d.new(0, 0, 1))
@@ -118,14 +127,14 @@ module TCE
           o = info(e)
           if o[:y].parallel?(yv) && o[:y].dot(yv) > 0
             # same wall line? its back must be on this wall too
-            back = o[:o].offset(o[:y], o[:d])
+            back = TCE::Cabinets.along(o[:o], o[:y], o[:d])
             next unless (ref.vector_to(back)).dot(@wall[:n]).abs < 30.mm
             b = (ref.vector_to(o[:o])).dot(xv)
             cands << [b + o[:w] + o[:er] + @el, e.definition.name, :left, b + o[:w] + o[:er]]
             cands << [b - o[:el] - @er - @w, e.definition.name, :right, b - o[:el]]
           elsif o[:y].parallel?(xv) && (o[:type] == 'wall') == (@c['type'] == 'wall')
             # a unit on the wall round the corner: stop short of its fronts by the corner gap
-            front = o[:o].offset(o[:y], -18.mm)
+            front = TCE::Cabinets.along(o[:o], o[:y], -18.mm)
             f = (ref.vector_to(front)).dot(xv)
             if (f - lo).abs < (f - hi).abs
               cands << [f + gap + @el, "corner gap #{TCE::Cabinets.project['cornerGap'].round} past #{e.definition.name}", :left, f + gap]
@@ -153,7 +162,7 @@ module TCE
           [[o[:w] + o[:er] + @el, :left], [-(o[:el] + @er + @w), :right]].each do |t, side|
             next unless (a - t).abs < SNAP
             @snap = { what: e.definition.name, side: side, xv: xv }
-            return o[:o].offset(xv, t)
+            return TCE::Cabinets.along(o[:o], xv, t)
           end
         end
         origin

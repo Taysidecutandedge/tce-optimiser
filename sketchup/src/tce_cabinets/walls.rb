@@ -81,12 +81,18 @@ module TCE
 
       # Draw a box from origin o along three vectors (inches).
       def obox(ents, o, u, v, w)
-        ents = ents.add_group.entities # each block on its own so neighbouring blocks don't merge
+        grp = ents.add_group # each block on its own so neighbouring blocks don't merge
+        e = grp.entities
         pts = [o, o + u, o + u + v, o + v]
-        face = ents.add_face(pts)
+        face = e.add_face(pts)
         face.reverse! if face.normal.dot(w) < 0
         face.pushpull(w.length)
-        face
+        grp
+      end
+
+      # p + v * k (v a unit vector, k a signed length in inches)
+      def along(p, v, k)
+        Geom::Point3d.new(p.x + v.x * k, p.y + v.y * k, p.z + v.z * k)
       end
 
       def vec(v, len)
@@ -122,9 +128,18 @@ module TCE
           spans = hole ? [[0, hole[2]], [hole[3], w[:h]]] : [[0, w[:h]]]
           spans.each do |z0, z1|
             next if z1 - z0 < 0.01
-            o = w[:s].offset(w[:d], u0).offset(up, z0)
+            o = along(along(w[:s], w[:d], u0), up, z0)
             obox(g.entities, o, vec(w[:d], u1 - u0), vec(out, w[:t]), vec(up, z1 - z0))
           end
+        end
+        # real windows and doors in the holes
+        ops.each do |o|
+          next unless %w[window door].include?(o['type'])
+          a = mm(o['at'].to_f); wd = mm(o['w'].to_f)
+          z0 = o['type'] == 'door' ? 0 : mm(o['sill'].to_f)
+          hh = mm(o['h'].to_f)
+          next if wd <= 0 || hh <= 0
+          o['type'] == 'door' ? draw_door(g, w, a, wd, z0, hh, o) : draw_window(g, w, a, wd, z0, hh)
         end
         # boxed-in bits stand on the room side
         ops.each do |o|
@@ -137,11 +152,55 @@ module TCE
           end
           wd = mm(o['w'].to_f); dp = mm(o['d'].to_f)
           next if wd <= 0 || dp <= 0 || z1 <= z0
-          obox(g.entities, w[:s].offset(w[:d], a).offset(up, z0), vec(w[:d], wd), vec(w[:n], dp), vec(up, z1 - z0))
+          obox(g.entities, along(along(w[:s], w[:d], a), up, z0), vec(w[:d], wd), vec(w[:n], dp), vec(up, z1 - z0))
         end
         mat = wall_material
         g.material = mat if mat
         g.locked = true
+      end
+
+      def mat(name, rgb, alpha = nil)
+        m = Sketchup.active_model.materials
+        m[name] || m.add(name).tap { |x| x.color = Sketchup::Color.new(*rgb); x.alpha = alpha if alpha }
+      end
+
+      # One block (u along the wall from the start, y in from the room face, z up), all in mm, with a material.
+      def wbox(ents, w, u, y, z, du, dy, dz, m)
+        return if du <= 0 || dy <= 0 || dz <= 0
+        up = Geom::Vector3d.new(0, 0, 1)
+        out = w[:n].reverse
+        o = along(along(along(w[:s], w[:d], mm(u)), out, mm(y)), up, mm(z))
+        obox(ents, o, vec(w[:d], mm(du)), vec(out, mm(dy)), vec(up, mm(dz))).material = m
+      end
+
+      # Window: 70mm frame set in the middle of the wall, glass, and a window board on the room side.
+      def draw_window(g, w, a, wd, z0, hh)
+        ents = g.entities.add_group.tap { |x| x.name = 'Window' }.entities
+        a = a.to_mm; wd = wd.to_mm; z0 = z0.to_mm; hh = hh.to_mm; t = w[:t].to_mm
+        f = 60.0; fd = 70.0; fy = [(t - fd) / 2, 0].max
+        white = mat('TCE window frame', [245, 245, 242]); glass = mat('TCE glass', [170, 205, 225], 0.35)
+        wbox(ents, w, a, fy, z0, f, fd, hh, white)
+        wbox(ents, w, a + wd - f, fy, z0, f, fd, hh, white)
+        wbox(ents, w, a + f, fy, z0, wd - 2 * f, fd, f, white)
+        wbox(ents, w, a + f, fy, z0 + hh - f, wd - 2 * f, fd, f, white)
+        wbox(ents, w, a + wd / 2 - f / 2, fy, z0 + f, f, fd, hh - 2 * f, white) if wd > 900 # mullion
+        wbox(ents, w, a + f, fy + fd / 2 - 3, z0 + f, wd - 2 * f, 6, hh - 2 * f, glass)
+        wbox(ents, w, a - 30, -25, z0 - 25, wd + 60, fy + 25, 25, white) # window board
+      end
+
+      # Door: lining round the hole, the door leaf (closed) and architraves on the room side.
+      def draw_door(g, w, a, wd, _z0, hh, o)
+        ents = g.entities.add_group.tap { |x| x.name = 'Door' }.entities
+        a = a.to_mm; wd = wd.to_mm; hh = hh.to_mm; t = w[:t].to_mm
+        lin = 18.0; arc = 70.0; leaf = 40.0
+        white = mat('TCE door lining', [245, 245, 242]); oak = mat('TCE door', [196, 160, 112])
+        wbox(ents, w, a, 0, 0, lin, t, hh, white)
+        wbox(ents, w, a + wd - lin, 0, 0, lin, t, hh, white)
+        wbox(ents, w, a + lin, 0, hh - lin, wd - 2 * lin, t, lin, white)
+        wbox(ents, w, a + lin + 2, 0, 8, wd - 2 * lin - 4, leaf, hh - lin - 10, oak) unless o['leaf'] == 'none'
+        wbox(ents, w, a - arc + lin, -15, 0, arc, 15, hh + arc - lin, white)
+        wbox(ents, w, a + wd - lin, -15, 0, arc, 15, hh + arc - lin, white)
+        wbox(ents, w, a + lin, -15, hh - lin, wd - 2 * lin, 15, arc, white)
       end
 
       def wall_material
@@ -282,6 +341,31 @@ module TCE
         view.invalidate
       end
 
+      # A closed room: make sure the thickness goes outside whichever way round it was drawn, then
+      # square off every outside corner.
+      def close_room(ws, t)
+        model = Sketchup.active_model
+        at = ->(g, k) { g.get_attribute(TCE::Cabinets::WALL, k).to_f }
+        area = ws.sum { |g| at.call(g, 'sx') * at.call(g, 'ey') - at.call(g, 'ex') * at.call(g, 'sy') } / 2.0
+        model.start_operation('TCE: close room', true, false, true)
+        ws.each_with_index do |g, i|
+          dx = at.call(g, 'ex') - at.call(g, 'sx'); dy = at.call(g, 'ey') - at.call(g, 'sy')
+          len = Math.hypot(dx, dy)
+          next if len <= 0
+          nx, ny = area >= 0 ? [-dy / len, dx / len] : [dy / len, -dx / len] # room = inside the loop
+          nxt = ws[(i + 1) % ws.size]
+          ndx = at.call(nxt, 'ex') - at.call(nxt, 'sx'); ndy = at.call(nxt, 'ey') - at.call(nxt, 'sy')
+          nl = Math.hypot(ndx, ndy)
+          ext = nl > 0 && (ndx * nx + ndy * ny) / nl > 0.5 ? t : 0
+          g.locked = false
+          g.set_attribute(TCE::Cabinets::WALL, 'nx', nx.round)
+          g.set_attribute(TCE::Cabinets::WALL, 'ny', ny.round)
+          g.set_attribute(TCE::Cabinets::WALL, 'ext1', ext)
+          TCE::Cabinets.build_wall(g)
+        end
+        model.commit_operation
+      end
+
       def room_normal(dir)
         @room_left ? Geom::Vector3d.new(-dir.y, dir.x, 0) : Geom::Vector3d.new(dir.y, -dir.x, 0)
       end
@@ -305,16 +389,7 @@ module TCE
         model.commit_operation
         @made << g
         if @first && e.distance(@first) < 1.mm && @made.size > 2 # room closed
-          first = @made.first
-          fd = Geom::Vector3d.new(first.get_attribute(TCE::Cabinets::WALL, 'ex').to_f - first.get_attribute(TCE::Cabinets::WALL, 'sx').to_f,
-                                  first.get_attribute(TCE::Cabinets::WALL, 'ey').to_f - first.get_attribute(TCE::Cabinets::WALL, 'sy').to_f, 0)
-          if fd.length > 0 && fd.normalize.dot(n) > 0.5 # the last corner squares off too
-            model.start_operation('TCE: wall', true, false, true)
-            g.locked = false
-            g.set_attribute(TCE::Cabinets::WALL, 'ext1', pr['wallT'])
-            TCE::Cabinets.build_wall(g)
-            model.commit_operation
-          end
+          close_room(@made, pr['wallT'])
           finish(view)
           return
         end
