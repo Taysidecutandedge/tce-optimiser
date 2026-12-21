@@ -242,6 +242,8 @@
     $('bWalls').onclick = function () { call('tool', 'walls'); };
     $('bMove').onclick = function () { call('tool', 'move'); };
     $('bUpd').onclick = function (e) { e.preventDefault(); call('tool', 'update'); };
+    $('bDrw').onclick = function () { call('tool', 'drawings'); };
+    $('bWtog').onclick = function () { call('tool', 'walls_toggle'); };
     $('bDims').onclick = function () { call('tool', 'dims'); };
     var pins = document.querySelectorAll('[data-p]');
     for (i = 0; i < pins.length; i++) pins[i].addEventListener('change', function () {

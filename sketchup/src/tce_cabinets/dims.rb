@@ -38,7 +38,7 @@ module TCE
           a, b = [a, b].minmax
           # end panels / fillers widen the unit along the wall
           left, right = t.xaxis.dot(f[:d]) > 0 ? [extra(c, 'left'), extra(c, 'right')] : [extra(c, 'right'), extra(c, 'left')]
-          { c: c, a: a - mm(left), b: b + mm(right), wall: c['type'] == 'wall' }
+          { c: c, a: a - mm(left), b: b + mm(right), wall: c['type'] == 'wall', e: e }
         end
       end
 
@@ -59,36 +59,17 @@ module TCE
         stops.each_cons(2) { |u0, u1| dim(ents, along(base, f[:d], u0), along(base, f[:d], u1), ov, layer) }
       end
 
-      def dimension_room
-        model = Sketchup.active_model
-        faces = wall_faces
-        if faces.empty?
-          UI.messagebox('Draw the walls first (Draw walls button), then Dimensions measures each wall and the units on it.')
-          return
-        end
-        model.start_operation('TCE: dimensions', true)
-        old = dims_group
-        if old
-          old.locked = false
-          old.erase!
-        end
-        grp = model.entities.add_group
-        grp.name = 'TCE dimensions'
-        grp.set_attribute(DICT, 'dims', true)
+      # Plan chains for every wall face into ents (no operation of its own).
+      def plan_dims(ents, faces)
         plan = tag('TCE plan dimensions')
-        hts = tag('TCE heights')
-        pr = project
         count = 0
         faces.each do |f|
           us = units_on(f)
-          ops = f[:face] == :room ? openings_of(f[:g]) : []
           next if f[:face] == :back && us.empty?
-          ents = grp.entities
-          up = Geom::Vector3d.new(0, 0, 1)
           if f[:face] == :room
             # behind the wall: overall length, then the windows and doors
             chain(ents, f, [0, f[:len]], -(f[:t] + mm(550)), 0, plan)
-            holes = ops.select { |o| %w[window door].include?(o['type']) }
+            holes = openings_of(f[:g]).select { |o| %w[window door].include?(o['type']) }
             unless holes.empty?
               stops = [0, f[:len]] + holes.flat_map { |o| [mm(o['at'].to_f), mm(o['at'].to_f + o['w'].to_f)] }
               chain(ents, f, stops, -(f[:t] + mm(300)), 0, plan)
@@ -102,26 +83,36 @@ module TCE
             chain(ents, f, stops, depth + mm(250 + 250 * i), z, plan)
             count += row.size
           end
-          # heights up the left end of the room face
-          zs = [0.0, f[:h].to_mm]
-          us.each do |u|
-            c = u[:c]
-            leg = c['type'] == 'wall' ? 0 : c['leg'].to_f
-            z0 = c['type'] == 'wall' ? c['wz'].to_f : leg
-            zs += [z0, z0 + c['H'].to_f]
-            zs << z0 + c['H'].to_f + pr['worktopT'].to_f if c['type'] == 'base'
-          end
-          ops.each { |o| zs += [o['sill'].to_f, o['sill'].to_f + o['h'].to_f] if o['type'] == 'window' }
-          next if zs.size <= 2 && f[:face] == :back
-          col = along(f[:s], f[:n], mm(5))
-          side = f[:d].reverse
-          side.length = mm(300)
-          hz = zs.map { |v| mm(v) }.uniq { |v| (v * 100).round }.sort
-          hz.each_cons(2) { |z0, z1| dim(ents, along(col, up, z0), along(col, up, z1), side, hts) }
         end
+        count
+      end
+
+      # Plan dimensions only (the Drawings button does elevations and scenes too).
+      def dimension_room
+        model = Sketchup.active_model
+        faces = wall_faces
+        if faces.empty?
+          UI.messagebox('Draw the walls first (Draw walls button), then Dimensions measures each wall and the units on it.')
+          return
+        end
+        model.start_operation('TCE: dimensions', true)
+        grp = fresh_dims_group
+        n = plan_dims(grp.entities, faces)
         grp.locked = true
         model.commit_operation
-        count
+        n
+      end
+
+      def fresh_dims_group
+        old = dims_group
+        if old
+          old.locked = false
+          old.erase!
+        end
+        grp = Sketchup.active_model.entities.add_group
+        grp.name = 'TCE dimensions'
+        grp.set_attribute(DICT, 'dims', true)
+        grp
       end
     end
   end

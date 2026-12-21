@@ -62,6 +62,7 @@ module Geom
     def initialize = (@p = [])
     def add(p) = @p << p
     def corner(_i) = Point3d.new
+    def center = Point3d.new(1500.mm, 1000.mm, 0)
   end
 end
 module Sketchup
@@ -100,9 +101,14 @@ module Sketchup
     def to_a = @items
   end
   class Dim; attr_accessor :layer; attr_reader :a, :b, :off; def initialize(a, b, o) = (@a, @b, @off = a, b, o); def length = a.distance(b); end
-  class Layers; def initialize = (@h = {}); def [](n) = @h[n]; def add(n) = (@h[n] = n); end
+  class Layer; attr_accessor :name, :visible; def initialize(n) = (@name = n; @visible = true); def visible? = @visible; def ==(o) = o.is_a?(String) ? name == o : equal?(o); end
+  class Layers; def initialize = (@h = {}); def [](n) = @h[n]; def add(n) = (@h[n] = Layer.new(n)); def to_a = @h.values; end
+  class Camera; attr_accessor :perspective; attr_reader :eye, :target, :up; def initialize(e, t, u) = (@eye, @target, @up = e, t, u); end
+  class Page; attr_reader :name, :vis, :cam; def initialize(n) = (@name = n); def update(*) = (@vis = Sketchup.active_model.layers.to_a.select(&:visible?).map(&:name); @cam = Sketchup.active_model.active_view.camera); end
+  class Pages; attr_accessor :selected_page; def initialize = (@l = []); def [](n) = @l.find { |p| p.name == n }; def add(n) = (p = Page.new(n); @l << p; p.update; p); def to_a = @l; end
   class Group
     include Attr; attr_accessor :name, :material, :locked, :layer
+    def bounds = Geom::BoundingBox.new
     def erase! = Sketchup.active_model.entities.items.delete(self)
     @@pid = 100
     def initialize = (@pid = (@@pid += 1))
@@ -121,7 +127,7 @@ module Sketchup
     def bounds = Geom::BoundingBox.new
   end
   class ComponentInstance
-    include Attr; attr_accessor :name, :definition, :transformation, :hidden
+    include Attr; attr_accessor :name, :definition, :transformation, :hidden, :layer
     def initialize(d, t = Geom::Transformation.new) = (@definition = d; @transformation = t; @name = ''; d.instances << self)
     def make_unique = self
     def persistent_id = 42
@@ -149,6 +155,8 @@ module Sketchup
     def find_entity_by_persistent_id(i) = @entities.find { |e| e.persistent_id == i }
     def active_path = nil
     def layers = (@layers ||= Layers.new)
+    def pages = (@pages ||= Pages.new)
+    def active_view = (@view ||= View.new)
   end
   class InputPoint
     def pick(_v, x, y) = (@p = Geom::Point3d.new(x.mm, y.mm, 0))
@@ -156,7 +164,7 @@ module Sketchup
     def display? = false
     def tooltip = ''
   end
-  class View; attr_accessor :line_width, :drawing_color; def invalidate; end; def tooltip=(_t); end; def draw(_m, pts) = ($drawn = ($drawn || 0) + pts.size); end
+  class View; attr_accessor :line_width, :drawing_color, :camera; def zoom(_e) = nil; def invalidate; end; def tooltip=(_t); end; def draw(_m, pts) = ($drawn = ($drawn || 0) + pts.size); end
 end
 module UI
   class HtmlDialog
@@ -295,15 +303,30 @@ ok m.entities.items.any? { |e| e.is_a?(Sketchup::Group) && e.name == 'TCE floor'
 n = C.dimension_room
 dg = C.dims_group
 dl = dg.entities.items.grep(Sketchup::Dim)
-lens = dl.select { |d| d.layer == 'TCE plan dimensions' }.map { |d| d.length.to_mm.round }
+lens = dl.select { |d| d.layer.name == 'TCE plan dimensions' }.map { |d| d.length.to_mm.round }
 ok n >= 2 && lens.include?(3000), "overall wall length dimensioned (#{lens.sort.uniq.first(12).join(', ')})"
 ok lens.include?(600), 'unit widths along the wall dimensioned'
-hs = dl.select { |d| d.layer == 'TCE heights' }.map { |d| d.length.to_mm.round }
-ok hs.any?, "heights dimensioned (#{hs.uniq.join(', ')})"
 C.dimension_room
 ok m.entities.items.count { |e| e.is_a?(Sketchup::Group) && e.get_attribute('tce', 'dims') } == 1, 'running it again replaces the old dimensions'
 # update in place: install the picked .rbz and load the code again, no restart
 C.show_panel
 C.start_tool('update')
 ok $installed == '/tmp/new.rbz' && $dialogs == 2 && C.respond_to?(:dimension_room) && C::VERSION =~ /\A\d+\.\d+\.\d+\z/, "Update installs the .rbz, reloads the code and reopens the panel (v#{C::VERSION})"
+# drawings: scenes + elevation and side dimensions, walls on/off
+runs = C.make_drawings
+names = m.pages.to_a.map(&:name)
+ok runs >= 1 && names.include?('Plan') && names.include?('Elevation A') && names.include?('Side A'), "scenes made: #{names.join(', ')}"
+el = m.pages['Elevation A']
+ok el.vis.include?('TCE wall A') && el.vis.include?('TCE units A') && !el.vis.include?('TCE wall B') && !el.vis.include?('TCE plan dimensions'), "elevation A shows only wall A, its units and its dims (#{el.vis.join(', ')})"
+ok el.cam.perspective == false && m.pages['Plan'].cam.perspective == false, 'scenes are flat (parallel projection)'
+eg = C.dims_group.entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Elevation A' }
+ed = eg.entities.items.grep(Sketchup::Dim)
+w = ed.select { |d| (d.a.z - d.b.z).abs < 0.01 }.map { |d| d.length.to_mm.round }
+h = ed.select { |d| (d.a.z - d.b.z).abs > 0.01 }.map { |d| d.length.to_mm.round }
+ok w.include?(600) && w.include?(500) && h.include?(150) && h.include?(720) && h.include?(38), "elevation widths #{w.join('/')} and heights #{h.join('/')}"
+sd = C.dims_group.entities.items.find { |e| e.is_a?(Sketchup::Group) && e.name == 'Side A' }.entities.items.grep(Sketchup::Dim).map { |d| d.length.to_mm.round }
+ok sd.include?(560) && sd.include?(18) && sd.include?(598), "side depths #{sd.uniq.join('/')} (carcass, door, worktop)"
+ok m.entities.items.grep(Sketchup::ComponentInstance).all? { |e| e.layer && e.layer.name.start_with?('TCE units') }, 'units tagged by wall'
+ok C.toggle_walls == false && m.layers['TCE wall A'].visible? == false && m.layers['TCE floor'].visible? == false, 'Walls on/off hides walls and floor'
+ok C.toggle_walls == true, 'and shows them again'
 puts 'tools stub: all ok'

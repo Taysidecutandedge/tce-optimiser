@@ -76,6 +76,7 @@ module TCE
         { 'sx' => sx, 'sy' => sy, 'ex' => ex, 'ey' => ey, 'nx' => nx, 'ny' => ny, 'h' => h, 't' => t,
           'ext0' => 0, 'ext1' => 0, 'openings' => '[]' }.each { |k, v| g.set_attribute(WALL, k, v) }
         build_wall(g)
+        g.layer = tag("TCE wall #{wall_letter(g)}") if respond_to?(:wall_letter)
         g
       end
 
@@ -213,7 +214,7 @@ module TCE
         f = g.entities.add_face(pts)
         f.reverse! if f.respond_to?(:normal) && f.normal.z < 0
         g.material = mat('TCE floor', [205, 200, 190])
-        g.layer = tag('TCE floor') if g.respond_to?(:layer=)
+        g.layer = tag('TCE floor')
         g.locked = true
         g
       end
