@@ -205,6 +205,16 @@
       cur = keep; $('bkNote').textContent = 'Changing ' + out.length + ' unit' + (out.length === 1 ? '' : 's') + '…';
       call('bulk_update', out);
     },
+    /* Fill gap: Ruby worked out the widths and places; make each unit's parts and send them back */
+    fill: function (items) {
+      var keep = cur, out = [];
+      items.forEach(function (it) {
+        cur = Object.assign(blank(it.c.type || 'base'), it.c);
+        var p = payload(); p.name = it.name || p.name; p.o = it.o; p.x = it.x; p.y = it.y; out.push(p);
+      });
+      cur = keep; call('place_many', out);
+    },
+    tool: function (name) { call('tool', name); },
     bulkDone: function (n) { $('bkNote').textContent = 'Changed ' + n + ' unit' + (n === 1 ? '' : 's') + ' ✓'; },
     project: function (p) { Object.assign(PROJ, p || {}); projForm(); },
     /* toolbar buttons */
@@ -255,6 +265,8 @@
     $('bUpd').onclick = function (e) { e.preventDefault(); call('tool', 'update'); };
     $('bDrw').onclick = function () { call('tool', 'drawings'); };
     $('bWtog').onclick = function () { call('tool', 'walls_toggle'); };
+    $('bFill').onclick = function () { call('tool', 'fill'); };
+    $('bWtop').onclick = function () { call('tool', 'worktops'); };
     $('bDtog').onclick = function () { call('tool', 'dims_toggle'); };
     $('bBulk').onclick = function () {
       var ch = {};

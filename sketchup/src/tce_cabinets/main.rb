@@ -70,7 +70,7 @@ module TCE
         verbose = $VERBOSE
         $VERBOSE = nil # quiet 'method redefined' noise in the Ruby Console
         begin
-          %w[walls place_tool dims drawings main].each { |f| load File.join(DIR, "#{f}.rb") }
+          %w[walls place_tool dims drawings runs main].each { |f| load File.join(DIR, "#{f}.rb") }
         ensure
           $VERBOSE = verbose
         end
@@ -116,6 +116,7 @@ module TCE
           guard('Change boards') { JSON.parse(j).each { |d| update(d); n += 1 } }
           js("TCEUI.bulkDone(#{n})")
         end
+        @dialog.add_action_callback('place_many') { |_c, j| guard('Fill') { place_many(JSON.parse(j)) } }
         @dialog.add_action_callback('tool') { |_c, j| guard('Tool') { start_tool(j.to_s.delete('"')) } }
         @dialog.set_on_closed { detach_observer }
         @dialog.show
@@ -213,6 +214,11 @@ module TCE
         when 'walls_toggle'
           on = toggle_walls
           Sketchup.status_text = { some: 'Selected walls hidden. Walls on/off with nothing selected shows them all again.', true => 'Walls shown', false => 'Walls hidden (Walls on/off again to show them)' }[on].to_s
+        when 'fill'
+          fill_gap
+        when 'worktops'
+          l = make_worktops
+          Sketchup.status_text = "TCE worktops: #{l.size} piece#{l.size == 1 ? '' : 's'} (#{l.map { |w| "#{w[:length]}x#{w[:depth]}" }.join(', ')}). Press Worktops again after moving units." if l
         when 'dims_toggle'
           on = toggle_dims
           Sketchup.status_text = on ? 'Dimensions shown' : 'Dimensions hidden' unless on.nil?
@@ -548,6 +554,7 @@ module TCE
     require File.join(DIR, 'place_tool')
     require File.join(DIR, 'dims')
     require File.join(DIR, 'drawings')
+    require File.join(DIR, 'runs')
 
     # ---------------------------------------------------------------- menus
     unless file_loaded?(__FILE__)
@@ -581,6 +588,8 @@ module TCE
       move = make.call('Move unit', 'move', 'Pick up the selected unit: it snaps to walls, units and corner gaps again') { TCE::Cabinets.guard('Move') { TCE::Cabinets.start_tool('move') } }
       dims = make.call('Dimension the room', 'dims', 'Plan dimensions for every wall run (wall, units, gaps, windows/doors) and heights up each wall. Click again after changes to redo them') { TCE::Cabinets.guard('Dimensions') { TCE::Cabinets.start_tool('dims') } }
       drw = make.call('Drawings (plan, elevations, sides)', 'drawings', 'Makes scenes: Plan, an Elevation for each wall with units, and Side views, all dimensioned and flat for LayOut') { TCE::Cabinets.guard('Drawings') { TCE::Cabinets.start_tool('drawings') } }
+      fillc = make.call('Fill gap', 'fill', 'Click a unit on a wall: fills the space beside it with equal units, up to the next unit or the wall end') { TCE::Cabinets.guard('Fill') { TCE::Cabinets.panel_js("TCEUI.tool('fill')") } }
+      wtop = make.call('Worktops', 'worktops', 'Draws worktops over every run of base units (thickness and overhang from Room settings). Press again after changes') { TCE::Cabinets.guard('Worktops') { TCE::Cabinets.start_tool('worktops') } }
       dtog = make.call('Dimensions on/off', 'dims_toggle', 'Hide or show the dimensions') { TCE::Cabinets.guard('Dimensions on/off') { TCE::Cabinets.start_tool('dims_toggle') } }
       wtog = make.call('Walls on/off', 'walls_toggle', 'Hide or show all the walls and the floor') { TCE::Cabinets.guard('Walls on/off') { TCE::Cabinets.start_tool('walls_toggle') } }
       exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
@@ -595,6 +604,8 @@ module TCE
       menu.add_item(wtog)
       units.each { |u| menu.add_item(u) }
       menu.add_item(move)
+      menu.add_item(fillc)
+      menu.add_item(wtop)
       menu.add_item(left)
       menu.add_item(right)
       menu.add_separator
@@ -615,6 +626,8 @@ module TCE
       units.each { |u| tb.add_item(u) }
       tb.add_separator
       tb.add_item(move)
+      tb.add_item(fillc)
+      tb.add_item(wtop)
       tb.add_item(left)
       tb.add_item(right)
       tb.add_separator

@@ -177,6 +177,7 @@ module UI
     def respond_to_missing?(*) = true
   end
   def self.openpanel(*) = '/tmp/new.rbz'
+  def self.inputbox(_p, d, *) = ($inputs || d)
   def self.start_timer(*, &b) = b.call
   class Command; attr_accessor :small_icon, :large_icon, :tooltip, :status_bar_text; def initialize(_n, &_b); end; end
   class Toolbar; def initialize(_n); end; def add_item(_c); end; def add_separator; end; def restore; end; end
@@ -347,4 +348,21 @@ C.define_singleton_method(:js) { |code| $js << code }
 $sel = m.entities.items.grep(Sketchup::ComponentInstance)
 C.bulk_request('changes' => { 'fmat' => 'Egger W1000 Premium White' }, 'all' => false)
 ok $js.last.start_with?('TCEUI.bulk(') && $js.last.include?('W1000'), 'Change boards sends the selected units to the panel'
+# fill a gap and worktops
+u1 = m.entities.items.grep(Sketchup::ComponentInstance).first
+gl = C.gap_beside(u1, 'left'); gr = C.gap_beside(u1, 'right')
+ok gr.round == 0 && gl > 100, "gaps beside the corner unit: right #{gr.round}, left #{gl.round}"
+$sel = [u1]; $js = []; $inputs = ['left', '2']
+n = C.fill_gap
+items = JSON.parse($js.last[/TCEUI\.fill\((.*)\)\z/m, 1])
+ok n == 2 && items.all? { |i| (i['c']['W'] * 2 - gl.floor).abs <= 1 }, "Fill makes 2 equal units (#{items.map { |i| i['c']['W'] }.join(' + ')}) for the #{gl.round}mm gap"
+before = m.entities.items.grep(Sketchup::ComponentInstance).size
+C.place_many(items.map { |i| i.merge('boxes' => [], 'mats' => {}) })
+after = m.entities.items.grep(Sketchup::ComponentInstance)
+f0, = C.face_of(u1)
+xs = C.units_on(f0).map { |u| [u[:a].to_mm.round, u[:b].to_mm.round] }.sort
+ok after.size == before + 2 && xs.each_cons(2).all? { |p, q| q[0] >= p[1] - 1 }, "filled units sit side by side on the wall without overlapping #{xs.inspect}"
+wl = C.make_worktops
+ok wl.size >= 1 && wl.first[:depth] == 560 + 18 + 20 && wl.first[:thickness] == 38, "worktops over the base run #{wl.inspect}"
+ok C.worktop_group && C.make_worktops && m.entities.items.count { |e| e.is_a?(Sketchup::Group) && e.get_attribute('tce', 'worktops') } == 1, 'pressing Worktops again replaces them'
 puts 'tools stub: all ok'
