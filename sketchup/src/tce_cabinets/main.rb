@@ -161,6 +161,9 @@ module TCE
         case name
         when 'walls'
           model.select_tool(WallTool.new)
+        when 'dims'
+          n = dimension_room
+          Sketchup.status_text = "TCE dimensions: #{n} units dimensioned. Tags 'TCE plan dimensions' and 'TCE heights' switch them on/off." if n
         when 'move'
           inst = selected_cabinet
           if inst && inst.parent.is_a?(Sketchup::Model)
@@ -470,6 +473,7 @@ module TCE
 
     require File.join(DIR, 'walls')
     require File.join(DIR, 'place_tool')
+    require File.join(DIR, 'dims')
 
     # ---------------------------------------------------------------- menus
     unless file_loaded?(__FILE__)
@@ -501,6 +505,7 @@ module TCE
       right = make.call('Add unit to the right', 'add_right', 'New unit tight up against the right of the selected one') { TCE::Cabinets.panel_js("TCEUI.addSide('right')") }
       walls = make.call('Draw walls', 'walls', 'Click a corner, type each wall length (locked to the red/green axes), Enter. Ctrl flips the wall thickness side') { TCE::Cabinets.guard('Walls') { TCE::Cabinets.start_tool('walls') } }
       move = make.call('Move unit', 'move', 'Pick up the selected unit: it snaps to walls, units and corner gaps again') { TCE::Cabinets.guard('Move') { TCE::Cabinets.start_tool('move') } }
+      dims = make.call('Dimension the room', 'dims', 'Plan dimensions for every wall run (wall, units, gaps, windows/doors) and heights up each wall. Click again after changes to redo them') { TCE::Cabinets.guard('Dimensions') { TCE::Cabinets.start_tool('dims') } }
       exp = make.call('Export cutlist for the TCE optimiser', 'export', 'Cutlist CSV + cabinet job file for every TCE unit in the model') do
         TCE::Cabinets.show_panel
         UI.start_timer(1.0, false) { TCE::Cabinets.guard('Export') { TCE::Cabinets.export_request } }
@@ -515,6 +520,7 @@ module TCE
       menu.add_item(left)
       menu.add_item(right)
       menu.add_separator
+      menu.add_item(dims)
       menu.add_item(exp)
 
       tb = UI::Toolbar.new('TCE Cabinets')
@@ -528,6 +534,7 @@ module TCE
       tb.add_item(left)
       tb.add_item(right)
       tb.add_separator
+      tb.add_item(dims)
       tb.add_item(exp)
       tb.restore
       file_loaded(__FILE__)
