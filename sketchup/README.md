@@ -22,6 +22,8 @@ A SketchUp 2026 extension that builds cabinets the TCE way and exports the cutli
   dimensions), *Elevation A, B…* per wall with units (that wall and its units only; widths along the top and bottom,
   overall, heights up the side) and *Side A, B…* (carcass/door/worktop depths and heights). Walls, floor and units sit on
   tags per wall; *Walls on/off* hides all walls and the floor.
+- **v0.10.2:** new board picker for every board box: type any part of the code or name (h3131, davos, white),
+  arrows + Enter or click; colour swatch per board; boards already used in the model listed first.
 - **v0.10.1:** walls get their room side right even when the room is drawn clockwise and not closed (Esc after a
   U or L) or the last length is typed a little short (within 100mm closes it). Right-click a wall (or the wall panel):
   *Swap room side*, skirting on/off and coving on/off per wall. Coving is a curved hollow, off by default (size in

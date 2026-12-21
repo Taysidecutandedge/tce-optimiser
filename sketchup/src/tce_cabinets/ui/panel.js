@@ -49,11 +49,71 @@
   }
 
   /* ---------- lists ---------- */
+  /* Board picker (v0.10.2, Rob: the material dropdown / typing didn't work well). Type any part of the code or
+     name ("h3131", "davos", "white"), arrows + Enter or click to pick. Boards already used on this unit or in
+     the model come first. */
+  var BOARDS = [], USED = [], pk = { el: null, list: [], i: 0 };
+  function boardMatches(q) {
+    var w = q.toLowerCase().replace(/^egger\s+/, '').split(/\s+/).filter(Boolean);
+    if (!w.length) return null;
+    return BOARDS.filter(function (b) { return w.every(function (x) { return b.key.indexOf(x) >= 0; }); })
+      .sort(function (a, b) { var q0 = w[0]; return (b.code.toLowerCase().indexOf(q0) === 0) - (a.code.toLowerCase().indexOf(q0) === 0); });
+  }
+  function pickShow(el, all) {
+    pk.el = el;
+    var q = all ? '' : el.value.trim(), m = boardMatches(q), h = '', list = [];
+    if (!m) {
+      var used = USED.filter(function (l) { return l; });
+      if (used.length) { h += '<div class="h">In this job</div>'; used.forEach(function (l) { list.push(BOARDS.find(function (b) { return b.label === l; }) || { label: l, code: '', name: l, hex: hexOf(l) }); }); }
+      list = list.concat(BOARDS.filter(function (b) { return used.indexOf(b.label) < 0; }));
+    } else list = m;
+    list = list.slice(0, 60);
+    if (!list.length) { h = '<div class="h">No board matches "' + esc(q) + '". Keep typing your own name, or press Enter to use it as typed.</div>'; }
+    pk.list = list; pk.i = 0;
+    var used0 = !m && USED.length;
+    h += list.map(function (b, i) {
+      return (used0 && i === USED.filter(Boolean).length ? '<div class="h">All boards</div>' : '') +
+        '<div data-i="' + i + '"' + (i === 0 ? ' class="on"' : '') + '><i style="background:' + (b.hex || '#ccc') + '"></i><b>' + esc(b.code) + '</b>' + esc(b.code ? b.name : b.label) + '</div>';
+    }).join('');
+    var bp = $('bpick'), r = el.getBoundingClientRect();
+    bp.innerHTML = h; bp.style.left = (r.left + window.scrollX) + 'px'; bp.style.top = (r.bottom + window.scrollY + 2) + 'px';
+    bp.style.width = Math.max(r.width, 260) + 'px'; bp.classList.remove('hide');
+  }
+  function hexOf(l) { var h = TCEP.colourHex(l) || ''; return h && h[0] !== '#' ? '#' + h : h; }
+  function noteUsed(c) { if (!c) return; [c.mat, c.fmat].forEach(function (l) { if (l && USED.indexOf(l) < 0) USED.unshift(l); }); USED = USED.slice(0, 8); }
+  function pickHide() { $('bpick').classList.add('hide'); pk.el = null; }
+  function pickChoose(i) {
+    var b = pk.list[i], el = pk.el; if (!b || !el) return;
+    el.value = b.label; pickHide(); el.dispatchEvent(new Event('change'));
+  }
+  function pickSetup() {
+    var ins = document.querySelectorAll('input.board');
+    for (var j = 0; j < ins.length; j++) (function (el) {
+      el.addEventListener('focus', function () { el.select(); pickShow(el, true); });
+      el.addEventListener('input', function () { pickShow(el); });
+      el.addEventListener('keydown', function (e) {
+        if ($('bpick').classList.contains('hide')) return;
+        var rows = $('bpick').querySelectorAll('div[data-i]');
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault(); if (!rows.length) return;
+          rows[pk.i].classList.remove('on'); pk.i = (pk.i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length;
+          rows[pk.i].classList.add('on'); rows[pk.i].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (el.value.trim() && pk.list.length && boardMatches(el.value)) pickChoose(pk.i); else { pickHide(); el.dispatchEvent(new Event('change')); }
+        } else if (e.key === 'Escape') pickHide();
+      });
+      el.addEventListener('blur', function () { setTimeout(function () { if (pk.el === el) pickHide(); }, 150); });
+    })(ins[j]);
+    $('bpick').addEventListener('mousedown', function (e) {
+      var d = e.target.closest('div[data-i]'); if (!d) return; e.preventDefault(); pickChoose(+d.getAttribute('data-i'));
+    });
+  }
   function fillLists() {
     var h = '';
-    TCEP.eggerList().forEach(function (b) { h += '<option value="' + esc(b.label) + '">'; });
-    h += '<option value="18mm MR MDF (Medite)"><option value="19mm Oak Veneer (crown cut)"><option value="19mm Walnut Veneer (crown cut)"><option value="18mm Birch Ply">';
-    $('boards').innerHTML = h;
+    BOARDS = TCEP.eggerList().map(function (b) { return { label: b.label, code: b.code, name: b.name }; })
+      .concat(['18mm MR MDF (Medite)', '19mm Oak Veneer (crown cut)', '19mm Walnut Veneer (crown cut)', '18mm Birch Ply'].map(function (l) { return { label: l, code: '', name: l }; }));
+    BOARDS.forEach(function (b) { b.hex = hexOf(b.label); b.key = (b.code + ' ' + b.name).toLowerCase(); });
     ['W', 'H', 'D'].forEach(function (k) { $('std' + k).innerHTML = I.STD[k].map(function (v) { return '<option value="' + v + '">'; }).join(''); });
     var r = '<option value="">None (TCE made)</option>';
     Object.keys(TCEP.PWS.ranges).forEach(function (g) {
@@ -193,7 +253,9 @@
 
   window.TCEUI = {
     /* selection changed in SketchUp */
+    used: function (list) { (list || []).slice().reverse().forEach(function (l) { noteUsed({ mat: l }); }); },
     select: function (o) {
+      if (o && o.c) noteUsed(o.c);
       wallSel = null; show('wallBox', false); show('unitBox', true);
       if (o && o.c) {
         var same = o.pid && o.pid === selPid;
@@ -258,7 +320,7 @@
 
   /* ---------- wire up ---------- */
   function init() {
-    fillLists(); presets();
+    fillLists(); pickSetup(); presets();
     cur = Object.assign(blank('base'), { W: 600, ft: 'door1', shelves: 1, name: 'Base unit' });
     $('types').onclick = function (e) {
       var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t || t === cur.type) return;

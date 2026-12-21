@@ -93,6 +93,18 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   if (!(pm && pm[1].length === 1 && pm[1][0].c.W === 575 && pm[1][0].o[1] === 2 && pm[1][0].boxes.length > 3)) errs.push('fill payloads');
   await p.click('#types button[data-t="wardrobe"]');
   await p.screenshot({ path: path.join(__dirname, 'panel.png'), fullPage: true });
+  /* board picker: type part of a name, arrow down, Enter */
+  await p.evaluate(() => { window.__calls = []; TCEUI.used(['Egger U763 Pearl Grey']); TCEUI.select({ name: 'Base unit', pid: 9, c: Object.assign(TCB._blank('base'), { W: 500 }) }); });
+  await p.click('[data-k="mat"]');
+  const top = await p.$$eval('#bpick div[data-i]', d => d.slice(0, 2).map(x => x.textContent));
+  await p.keyboard.type('davos'); await p.waitForTimeout(50);
+  const rows = await p.$$eval('#bpick div[data-i]', d => d.map(x => x.textContent));
+  await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+  const mv = await p.inputValue('[data-k="mat"]');
+  const upM = (await p.evaluate(() => window.__calls)).filter(c => c[0] === 'update');
+  console.log('board picker: first', JSON.stringify(top), '| davos ->', rows.length, 'rows, picked', mv, '| updates', upM.length);
+  if (!(top.some(t => t.includes('U763')) && rows.length >= 1 && rows.every(r => /davos/i.test(r)) && /H3131/.test(mv) && upM.length === 1 && /H3131/.test(upM[0][1].c.mat))) errs.push('board picker');
+  if (!(await p.$eval('#bpick', e => e.classList.contains('hide')))) errs.push('picker stays open');
   console.log(errs.length ? 'PAGE ERRORS: ' + errs.join('; ') : 'no page errors');
   await b.close(); process.exit(errs.length ? 1 : 0);
 })();

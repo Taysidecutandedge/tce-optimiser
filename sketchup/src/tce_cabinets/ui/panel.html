@@ -6,6 +6,12 @@
 <style>
   :root{--ink:#26332f;--acc:#d4820a;--bg:#f6f5f1;--line:#d9dcd8;--mut:#6f7d79}
   *{box-sizing:border-box}
+  #bpick{position:absolute;z-index:50;background:#fff;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.18);max-height:260px;overflow:auto;border-radius:4px;font-size:12px}
+  #bpick div{display:flex;align-items:center;gap:7px;padding:4px 7px;cursor:pointer;white-space:nowrap}
+  #bpick div.on,#bpick div:hover{background:#f3e6d2}
+  #bpick i{width:16px;height:16px;border-radius:3px;border:1px solid rgba(0,0,0,.2);flex:none}
+  #bpick b{min-width:44px}
+  #bpick .h{color:var(--mut);cursor:default;background:none;font-size:11px;padding-top:6px}
   body{margin:0;font:13px/1.35 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
   header{background:var(--ink);color:#fff;padding:8px 12px;display:flex;align-items:center;gap:8px}
   header b{font-size:14px;letter-spacing:.3px}
@@ -78,8 +84,8 @@
   <details class="room" id="bulkBox">
     <summary>Change boards on many units</summary>
     <p class="note">Select the units first (Ctrl+click or drag a box), or tick All units. Leave a box empty to keep what each unit has.</p>
-    <div class="row"><label>Carcass board<input id="bk_mat" list="boards" placeholder="(keep)"></label></div>
-    <div class="row"><label>Front board / colour<input id="bk_fmat" list="boards" placeholder="(keep)"></label></div>
+    <div class="row"><label>Carcass board<input id="bk_mat" class="board" autocomplete="off" placeholder="(keep)"></label></div>
+    <div class="row"><label>Front board / colour<input id="bk_fmat" class="board" autocomplete="off" placeholder="(keep)"></label></div>
     <div class="row">
       <label>Front style<select id="bk_fstyle"><option value="">(keep)</option><option value="mfc">Egger slab</option><option value="painted">Painted slab</option><option value="shaker">Painted shaker</option></select></label>
       <label>Handles<select id="bk_hdl"><option value="">(keep)</option><option value="handles">Handles</option><option value="push">Push to open</option><option value="gola">Gola rail</option><option value="notch">Finger notch (CNC)</option><option value="jpull">J-pull (CNC)</option><option value="chamfer">Chamfer pull (CNC)</option></select></label>
@@ -126,7 +132,7 @@
   </div>
 
   <h3>Carcass</h3>
-  <div class="row"><label>Board<input data-k="mat" list="boards" placeholder="Type or pick a decor"></label></div>
+  <div class="row"><label>Board<input data-k="mat" class="board" autocomplete="off" placeholder="Type or pick a decor"></label></div>
   <div class="row">
     <label>Board thickness<select data-k="t"><option value="18">18mm</option><option value="19">19mm</option></select></label>
     <label>Back<select data-k="back"><option value="inset">Inset</option><option value="overlay">Overlay</option><option value="none">No back</option></select></label>
@@ -183,7 +189,7 @@
     <label id="fHs">Hinge side<select data-k="hs"><option value="left">Left</option><option value="right">Right</option></select></label>
   </div>
   <div class="row" id="fFront2">
-    <label>Front board / colour<input data-k="fmat" list="boards" placeholder="Type or pick a decor"></label>
+    <label>Front board / colour<input data-k="fmat" class="board" autocomplete="off" placeholder="Type or pick a decor"></label>
   </div>
   <div class="row" id="fFront3">
     <label>PWS range (checks door sizes)<select data-k="range" id="range"><option value="">None (TCE made)</option></select></label>
@@ -211,7 +217,7 @@
   <button id="bExport" title="Cutlist of every TCE unit in the model">Export</button>
 </footer>
 
-<datalist id="boards"></datalist>
+<div id="bpick" class="hide"></div>
 <datalist id="stdW"></datalist><datalist id="stdH"></datalist><datalist id="stdD"></datalist>
 
 <script src="engine.js"></script>

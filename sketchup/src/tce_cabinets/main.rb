@@ -144,9 +144,24 @@ module TCE
         js("TCEUI.version(#{VERSION.to_json})")
         js("TCEUI.project(#{JSON.generate(project)})")
         attach_observer
+        send_used_boards
         send_selection
         (@pending || []).each { |code| js(code) }
         @pending = []
+      end
+
+      # Boards already used in this model go to the top of the panel's board picker.
+      def send_used_boards
+        m = Sketchup.active_model
+        return unless m
+        n = Hash.new(0)
+        m.definitions.each do |d|
+          raw = d.get_attribute(DICT, 'cab')
+          next unless raw
+          c = JSON.parse(raw) rescue next
+          [c['mat'], c['fmat']].compact.each { |l| n[l] += d.count_instances }
+        end
+        js("TCEUI.used(#{JSON.generate(n.sort_by { |_, v| -v }.map(&:first).first(8))})")
       end
 
       # Toolbar buttons talk to the panel; open it first if it isn't showing.
