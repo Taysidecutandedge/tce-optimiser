@@ -490,7 +490,7 @@ select option{background:var(--surf2)}
     </div>
     <div style="display:flex;gap:8px;align-items:center">
       <span style="font-size:11px;color:var(--txt3);white-space:nowrap">Customer:</span>
-      <select id="cloudJobCustomer" style="flex:1;background:var(--surf2);border:1px solid var(--brd);color:var(--txt);border-radius:6px;padding:6px 8px;font-size:12px;font-family:var(--sans)">
+      <select id="cloudJobCustomer" onchange="_pickCompany(this.value)" style="flex:1;background:var(--surf2);border:1px solid var(--brd);color:var(--txt);border-radius:6px;padding:6px 8px;font-size:12px;font-family:var(--sans)">
         <option value="">— No customer (retail rates) —</option>
       </select>
     </div>
@@ -717,7 +717,7 @@ select option{background:var(--surf2)}
 // So the app asks the server what the current build is, and if it isn't the one running, it
 // says so in a bar you cannot miss. It never reloads by itself — you might be mid-cut, and
 // that is your decision, not the app's.
-const TCE_BUILD='2026-12-17-a';
+const TCE_BUILD='2026-12-31-a';
 // ── Toast ───────────────────────────────────────────────────────────────────
 // This page never had one. Every message the drag-and-drop was written to show — including
 // the reason a move was refused — was guarded with `typeof toast==='function'` and so showed
@@ -1267,24 +1267,8 @@ async function initCloudLibrary(){
 
 // ── Cloud Jobs ────────────────────────────────
 function openCloudJobs(){
-  // Load customers into save dialog dropdown
-  try {
-    fetch(SB_URL+'/rest/v1/tce_customers?select=id,company_name,tier&order=company_name',{headers:sbAuthH()})
-      .then(r=>r.json()).then(cd=>{
-        const sel = document.getElementById('cloudJobCustomer');
-        if (sel && Array.isArray(cd) && cd.length) {
-          const existing = sel.value;
-          sel.innerHTML = '<option value="">— No customer (retail rates) —</option>' +
-            cd.map(c=>`<option value="${c.company_name||''}" data-tier="${c.tier||'retail'}">${c.company_name||'Unknown'} (${c.tier||'retail'})</option>`).join('');
-          if (existing) sel.value = existing;
-          else if (window._pendingImportCustomer) {
-            const want = String(window._pendingImportCustomer).toLowerCase();
-            const opt = [...sel.options].find(o=>o.value.toLowerCase()===want);
-            if (opt) sel.value = opt.value;
-          }
-        }
-      }).catch(()=>{});
-  } catch(e) {}
+  // The company shown is the open job's own — see _openCompany
+  _custLoad().then(_renderCompanyPicker);
   if(!_sbUser){alert('Please sign in to use cloud jobs.');return;}
   const nm=projectName||'';
   document.getElementById('cloudJobName').value=nm;
@@ -1311,6 +1295,8 @@ async function cjAssign(idsCSV,value){
     for(const id of ids){
       await fetch(SB_URL+'/rest/v1/tce_jobs?id=eq.'+id,{method:'PATCH',headers:{...sbAuthH(),'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({client_name:value||null})});
       const j=(_cjJobs||[]).find(x=>x.id===id); if(j) j.client_name=value||null;
+      // Reassigning the job that's open: the Save box has to follow, or the next save undoes it
+      if(String(id)===String(_loadedCloudJobId)) _setOpenCompany(value||'');
     }
     renderCjList();
   }catch(e){}
@@ -1489,9 +1475,10 @@ async function cloudSaveJob(quiet){
     lamMap, lamCount
   } : null;
 
-  const customerSel = document.getElementById('cloudJobCustomer');
-  const savedCustomer = customerSel ? customerSel.value : '';
-  const savedCustomerTier = customerSel?.selectedOptions?.[0]?.dataset?.tier || 'retail';
+  // Which company this job is saved under. For a job already in the cloud this is settled
+  // further down, against what the job itself says — never against a leftover dropdown.
+  await _custLoad();
+  let company=_openCompany.name, companyKnown=!_loadedCloudJobId, prevCompany=_openCompany.name, prevTier=_openCompany.tier;
 
   const jobData={
     version:2, saved:new Date().toISOString(),
@@ -1505,8 +1492,7 @@ async function cloudSaveJob(quiet){
     palletDest:_palletDest,   // where this job is being delivered — printed on the labels
     handSheets:_handSheets,   // sheets you arranged by hand — the strip order, re-applied after every nest
     keepGroups:_keepGroups,   // panels dragged onto the same sheet — a constraint, not a layout
-    customer: savedCustomer || null,
-    customerTier: savedCustomerTier
+    customer: null, customerTier: 'retail'   // filled in below, once the company is settled
   };
   // Where the job came from is part of the job. Saving used to drop it, so a website
   // enquiry lost its TCE reference and the customer's contact details the first time it
@@ -1538,11 +1524,16 @@ async function cloudSaveJob(quiet){
       const sig=ps=>{ const s=new Set(); (ps||[]).forEach(p=>s.add(String(p.label||'').toLowerCase().trim()
         +'|'+Math.round(p.l||0)+'x'+Math.round(p.w||0))); return s; };
       const now=sig(parts);
-      const r0=await fetch(SB_URL+'/rest/v1/tce_jobs?select=job_data&id=eq.'+_loadedCloudJobId,{headers:sbAuthH()});
+      const r0=await fetch(SB_URL+'/rest/v1/tce_jobs?select=job_data,client_name&id=eq.'+_loadedCloudJobId,{headers:sbAuthH()});
       if(r0.ok){
         const prevRow=(await r0.json())[0];
         let pd=prevRow&&prevRow.job_data;
         if(typeof pd==='string'){ try{ pd=JSON.parse(pd); }catch(e){ pd=null; } }
+        if(prevRow){
+          prevCompany=String(prevRow.client_name||(pd&&pd.customer)||'').trim();
+          prevTier=_sameCompany(prevCompany,pd&&pd.customer)?(pd.customerTier||null):null;
+          companyKnown=true;
+        }
         const was=sig(pd&&pd.parts);
         if(was.size && now.size){
           let shared=0; now.forEach(k=>{ if(was.has(k)) shared++; });
@@ -1564,6 +1555,19 @@ async function cloudSaveJob(quiet){
       }
     }catch(e){ /* cannot check — fall through and save as before */ }
   }
+  // The company belongs to the JOB. Unless you picked a different one for this job, it keeps
+  // the one it has — including one set from the admin since you opened it. The save used to
+  // take whatever the dropdown was left on, so a Swaans job went up as RCC Joinery.
+  // A background save never changes it, whatever is picked.
+  if(_loadedCloudJobId){
+    if(quiet || !_companyPicked) company=prevCompany;
+    else if(prevCompany && !_sameCompany(prevCompany,company)
+      && !confirm('This job belongs to '+prevCompany+'.\n\nSave it under '+(company||'no company')+' instead?')) return;
+  }
+  const _cust=_custFind(company);
+  if(_cust && !quiet) company=_cust.company_name;   // tidy "the Dundee joiner" to the account's own spelling
+  jobData.customer=company||null;
+  jobData.customerTier=(_cust&&_cust.tier) || (_sameCompany(company,prevCompany)&&prevTier) || 'retail';
   // Did the job change while we were gathering all that up (or waiting on a confirm)? Then
   // this save belongs to a job that is no longer open — drop it rather than write it to
   // whichever job happens to be open now.
@@ -1589,7 +1593,7 @@ async function cloudSaveJob(quiet){
       } : {
         user_id:_sbUser.id,
         job_name:name,
-        client_name: savedCustomer || (isUpdate ? undefined : null),   // store the chosen account; leave existing assignment alone on re-save
+        client_name: (companyKnown||_companyPicked) ? (company||null) : undefined,   // couldn't read the job's company → leave it alone
         job_data:jobData,
         // A new row (Save as revision) is a copy of the open job: bring its CNC data along,
         // or the CNC and fixings pages find nothing for it. Updates leave the column alone.
@@ -1603,6 +1607,8 @@ async function cloudSaveJob(quiet){
       throw new Error(errMsg);
     }
     if(quiet){ _setNestSaved('☁ cut plan saved'); return; }
+    if(_saveEpoch===_jobEpoch) _setOpenCompany(company, jobData.customerTier);
+    _setNestSaved('✓ saved — '+(company||'no company, retail rates'));
     loadCloudJobList();
     // Show brief confirmation
     const btn=document.querySelector('.cj-box .btn');
@@ -1647,7 +1653,39 @@ let _jobEpoch=0;
 // Declared here rather than next to the preflight so _resetJobState can't hit the
 // temporal dead zone of a `let` further down the file.
 var _importNotes=[], _pendingImportNotes=[];
+// ── The open job's company ───────────────────────────────────────────────
+// One value, owned by the open job. The dropdown only displays it. client_name on the job
+// is the master copy: admin, the Jobs page and invoicing all go by it.
+var _custRows=[], _openCompany={name:'',tier:null}, _companyPicked=false;
+function _sameCompany(a,b){ const n=x=>String(x||'').toLowerCase().replace(/\s+/g,' ').trim(); return n(a)===n(b); }
+function _custFind(name){ return String(name||'').trim() ? (_custRows.find(c=>_sameCompany(c.company_name,name))||null) : null; }
+async function _custLoad(){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/tce_customers?select=id,company_name,tier&order=company_name',{headers:sbAuthH()});
+    const cd=r.ok?await r.json():null;
+    if(Array.isArray(cd)&&cd.length) _custRows=cd.filter(c=>c.company_name);
+  }catch(e){}
+}
+function _setOpenCompany(name,tier){
+  _openCompany={name:String(name||'').trim(), tier:tier||null}; _companyPicked=false;
+  _renderCompanyPicker();
+}
+function _pickCompany(name){ _openCompany={name:name||'', tier:null}; _companyPicked=true; }
+function _renderCompanyPicker(){
+  const sel=document.getElementById('cloudJobCustomer'); if(!sel) return;
+  // A spreadsheet that names one of our customers pre-picks them, if nothing else has
+  if(!_openCompany.name && !_companyPicked && !_loadedCloudJobId && window._pendingImportCustomer){
+    const c=_custFind(window._pendingImportCustomer); if(c) _openCompany={name:c.company_name,tier:null};
+  }
+  const opts=[new Option('— No customer (retail rates) —','')];
+  _custRows.forEach(c=>opts.push(new Option(c.company_name+' ('+(c.tier||'retail')+')',c.company_name)));
+  const known=_custFind(_openCompany.name);
+  if(_openCompany.name && !known) opts.push(new Option(_openCompany.name+' (not in your customer list)',_openCompany.name));
+  sel.replaceChildren(...opts);
+  sel.value=known?known.company_name:_openCompany.name;
+}
 function _resetJobState(opts){
+  window._pendingImportCustomer=null; _setOpenCompany('');
   _keepGroups=[]; _grpBroken=[]; _handSheets=[]; _handBroken=0;
   _palletDest={address:'',contact:'',phone:'',notes:''};
   const o=opts||{};
@@ -1704,7 +1742,7 @@ async function cloudLoadJob(id){
     (function(){
       const rowName=String((rows[0]&&rows[0].job_name)||'').trim();
       const rowClient=String((rows[0]&&rows[0].client_name)||'').trim();
-      const company=d.customer||rowClient||d.projectName||'';
+      const company=rowClient||d.customer||d.projectName||'';
       const note=(d.contact&&typeof d.contact.notes==='string')?d.contact.notes.trim():'';
       let pn=d.projectName||'';
       const _same=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
@@ -1733,7 +1771,6 @@ async function cloudLoadJob(id){
       _cabinetJob=rows[0].cabinet_job||d.cabinetJob||null;
       if(d.source==='website'){
         pn=_jobRefTxt||_fromRow||note||_pnOwn||company||pn;
-        if(company) window._pendingImportCustomer=company;   // pre-select the customer on Save
       }
       if(pn){ projectName=pn; const ni=document.getElementById('projectNameInput'); if(ni) ni.value=pn; }
       // The SAVE name box must follow the job you just opened. It didn't, so it kept the
@@ -1801,6 +1838,7 @@ async function cloudLoadJob(id){
       }
     })();
     renderPwsOrder();   // restore/refresh the PWS order list
+    _setOpenCompany(rows[0].client_name||d.customer||'', _sameCompany(rows[0].client_name||d.customer,d.customer)?d.customerTier:null);
     _loadedCloudJobId=id; // remember which job we loaded so Save updates rather than creates
     save();renderJobSheets();renderParts();
     let _contactHtml='';
