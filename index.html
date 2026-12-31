@@ -416,7 +416,6 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="saveJob()" title="Save job as a self-contained HTML file">💾 Save Job</button>
     <button class="btn btn-ghost btn-sm" onclick="document.getElementById('xlsxIn').click()">📥 Import Spreadsheet</button>
     <input type="file" id="xlsxIn" accept=".csv,.xlsx,.xls" style="display:none" onchange="handleImport(event)">
-    <button class="btn btn-ghost btn-sm" id="dxfBtn" style="display:none" onclick="exportDXF()" title="Export each sheet layout as a DXF for CNC (Vectric etc.)">📐 Export DXF</button>
     <button class="btn btn-ghost btn-sm" onclick="openPrintLayout()">🖨 Print / Preview</button>
     <button class="btn btn-ghost btn-sm" onclick="openPalletPlan()" title="Stacking plan for collection — bundles, pallet layout, weights & sizes for the haulier" style="border-color:#7a4d1f;color:#d9a066">📦 Pallet Plan</button>
     <button class="btn btn-ghost btn-sm" onclick="openApprovalSheet()" title="Clean item sheet to send the customer for sign-off — doors & panels, sizes, orientation & edged edges, no cut diagrams">✅ Customer Approval</button>
@@ -575,7 +574,7 @@ select option{background:var(--surf2)}
       </div>
       <div style="display:flex;gap:8px;align-items:center;padding:7px 10px;background:rgba(255,106,0,.08);border:1px solid rgba(255,106,0,.3);border-radius:5px">
         <input type="checkbox" id="cncMode" onchange="onCncModeChange()">
-        <label style="font-size:13px;color:var(--txt2);cursor:pointer;flex:1" for="cncMode"><strong>CNC mode</strong> — use CNC kerf for optimisation + DXF export</label>
+        <label style="font-size:13px;color:var(--txt2);cursor:pointer;flex:1" for="cncMode"><strong>CNC mode</strong> — use CNC kerf for optimisation</label>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="checkbox" id="optRot" checked>
