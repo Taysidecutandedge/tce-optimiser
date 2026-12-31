@@ -1129,6 +1129,20 @@ function _draftBadge(job){
   return `<span class="gate-pill gp-ok" title="Drafted and ready to send">✅ ${money} ready</span>`;
 }
 
+// The quote's company and tier come from the job's own company (client_name, the one shown in
+// the list), and are set EVERY time. The quote used to read a second copy kept by the
+// optimiser, and when that was blank it stayed on the last job's customer — the likely way
+// Swaans' Coldwells 1 came to be quoted as The Dundee Joiner.
+function _setQuoteCompany(job, jd){
+  const n=x=>String(x||'').toLowerCase().replace(/\s+/g,' ').trim();
+  const co=(job&&job.client_name)||(jd&&jd.customer)||'';
+  const c=n(co) ? (_customers||[]).find(x=>n(x.name)===n(co)) : null;
+  const custEl=document.getElementById('qCustomer'), tierEl=document.getElementById('qTier');
+  populateCustomerDropdown();
+  if(custEl) custEl.value=c?c.name:'';
+  if(tierEl) tierEl.value=(c&&c.tier) || (jd&&n(jd.customer)===n(co)&&jd.customerTier) || 'retail';
+}
+
 // Price one job by borrowing the quote screen, then putting it back exactly as it was.
 // Never runs while a job is open in front of you — see _draftScan.
 async function _draftOne(job){
@@ -1143,8 +1157,7 @@ async function _draftOne(job){
     _currentJob=job; _quoteOverrides={};
     let jd=null;
     try{ jd = typeof job.job_data==='string'?JSON.parse(job.job_data):job.job_data; }catch(e){}
-    if(custEl){ populateCustomerDropdown(); custEl.value=(jd&&jd.customer)||job.client_name||''; }
-    if(tierEl) tierEl.value=(jd&&jd.customerTier)||'retail';
+    _setQuoteCompany(job, jd);
     await buildQuote();
     const t=document.querySelectorAll('.totals-row span:last-child');
     const num=el=>parseFloat(String(el?el.textContent:'0').replace(/[£,\s]/g,''))||0;
@@ -1200,7 +1213,7 @@ async function _draftScan(force){
       if(!d.blocks.length && d.ex>0){
         try{
           await sbFetch('tce_quotes',{method:'POST',headers:{'Prefer':'return=minimal'},
-            body:{ job_id:j.id, job_name:j.job_name, customer_name:d.customer||null,
+            body:{ job_id:j.id, job_name:j.job_name, customer_name:d.customer||j.client_name||null,
                    customer_tier:d.tier,
                    quote_data:{auto:true, drafted:d.at, tier:d.tier, lines:d.lines,
                                gate:{warns:d.warns}},
@@ -1258,9 +1271,8 @@ async function openJob(id) {
   // 4. Auto-select customer from stored job data
   try {
     const jd = typeof _currentJob.job_data==='string' ? JSON.parse(_currentJob.job_data) : _currentJob.job_data;
-    if (jd && jd.customer) { populateCustomerDropdown(); document.getElementById('qCustomer').value = jd.customer; }
-    if (jd && jd.customerTier) document.getElementById('qTier').value = jd.customerTier;
-  } catch(e) { populateCustomerDropdown(); }
+    _setQuoteCompany(_currentJob, jd);
+  } catch(e) { _setQuoteCompany(_currentJob, null); }
 
   // 5. Build quote
   try { await buildQuote(); } catch(e) {
@@ -2199,7 +2211,7 @@ async function saveQuote() {
   const payload = {
     job_id: _currentJob.id,
     job_name: _currentJob.job_name,
-    customer_name: custName || null,
+    customer_name: custName || _currentJob.client_name || null,
     customer_tier: tier,
     // The board and cutting counts this quote was priced on, per material. Saved because they
     // come from the JOB, not the quote — re-nest the job and they change underneath. Without
@@ -3279,7 +3291,7 @@ async function findCustomerEmails(){
     const c=d&&d.contact; if(!c) return;
     const em=(c.email||'').trim();
     if(_isPlaceholderEmail(em) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return;
-    const who=String(d.customer||j.client_name||c.name||'').trim(); if(!who) return;
+    const who=String(j.client_name||d.customer||c.name||'').trim(); if(!who) return;
     const k=who.toLowerCase().replace(/\s+/g,' ').replace(/\bltd\b\.?/g,'').trim();
     const t=new Date(j.saved_at).getTime()||0;
     if(!best[k] || t>best[k].t) best[k]={who, name:c.name||'', email:em, phone:c.phone||'', t, seen:0};
