@@ -424,7 +424,6 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="recoverNestFromCloud()" title="Mid-job and the cut plan is missing (refreshed, different device)? Rebuild the layout you were cutting from the cloud — without re-nesting." style="border-color:#8a6d3b;color:#d9a066">⟲ Recover Cut Plan</button>
     <button class="btn btn-ghost btn-sm" onclick="openScrapPicker()" title="A panel you had already cut is ruined — edgebander, chipped corner, wrong size. Put it back in the job so the next Calculate includes it again." style="border-color:#7a3b3b;color:#e08a8a">⚠ Scrap / Re-cut</button>
     <button class="btn btn-sm" id="cutModeBtn" style="background:var(--ok);color:#000;font-weight:700;display:none" onclick="openCuttingMode()">✂ Cutting Mode</button>
-    <button class="btn btn-sm" id="labelBtn" style="background:#9c27b0;color:#fff;font-weight:700;display:none" onclick="openLabelPrint()">🏷 Print Labels</button>
     <button class="btn btn-sm" id="wallLblBtn" style="background:#37474f;color:#fff;font-weight:700;display:none" onclick="openWallLabels()" title="Prints one DYMO label per item of each wall (units, worktop, end panels, TV panel): their name, no TCE or manufacturing details">📦 Wall labels</button>
     <button class="btn btn-sm" id="partsListBtn" style="background:#455a64;color:#fff;font-weight:700;display:none" onclick="openPartsLists()" title="One A4 parts list per wall, with tick boxes, to check while packing and put in with the wall">📄 Parts lists</button>
       <a href="tce-admin.html" target="_blank" style="background:#1a2a3a;color:#8ab;border:1px solid #2b4a40;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px">🔒 Admin</a>
@@ -4956,7 +4955,6 @@ function renderResults(sheets,unplaced){
   document.getElementById('cutModeBtn').style.display='inline-flex';
   const adminBtnEl=document.getElementById('adminBtn');
   if(adminBtnEl) adminBtnEl.style.display='inline-flex';
-  document.getElementById('labelBtn').style.display='inline-flex';
   const dxfBtn=document.getElementById('dxfBtn');
   if(dxfBtn) dxfBtn.style.display='inline-flex';
   const main=document.getElementById('mainArea');
