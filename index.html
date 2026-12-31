@@ -416,7 +416,6 @@ select option{background:var(--surf2)}
     <button class="btn btn-ghost btn-sm" onclick="saveJob()" title="Save job as a self-contained HTML file">💾 Save Job</button>
     <button class="btn btn-ghost btn-sm" onclick="document.getElementById('xlsxIn').click()">📥 Import Spreadsheet</button>
     <input type="file" id="xlsxIn" accept=".csv,.xlsx,.xls" style="display:none" onchange="handleImport(event)">
-    <button class="btn btn-ghost btn-sm" onclick="exportCSV()">📤 Export CSV</button>
     <button class="btn btn-ghost btn-sm" id="dxfBtn" style="display:none" onclick="exportDXF()" title="Export each sheet layout as a DXF for CNC (Vectric etc.)">📐 Export DXF</button>
     <button class="btn btn-ghost btn-sm" onclick="openPrintLayout()">🖨 Print / Preview</button>
     <button class="btn btn-ghost btn-sm" onclick="openPalletPlan()" title="Stacking plan for collection — bundles, pallet layout, weights & sizes for the haulier" style="border-color:#7a4d1f;color:#d9a066">📦 Pallet Plan</button>
